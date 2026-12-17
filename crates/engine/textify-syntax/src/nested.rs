@@ -444,18 +444,20 @@ impl<G: Grammar> Document<G> {
             ancestors: 0,
             recovered: false,
         };
-        let mut rest = Some(insert);
-        self.visit_text(range.clone(), &mut |text| {
-            rest = rest.and_then(|r| r.strip_prefix(text))
-        })?;
-        if rest == Some(&[]) {
-            work.mode = Mode::Unchanged;
-            work.old = range.clone();
-            work.new = range;
-            return Some(Self {
-                work,
-                ..self.clone()
-            });
+        if range.len() == insert.len() {
+            let mut rest = Some(insert);
+            self.visit_text(range.clone(), &mut |text| {
+                rest = rest.and_then(|r| r.strip_prefix(text))
+            })?;
+            if rest.is_some() {
+                work.mode = Mode::Unchanged;
+                work.old = range.clone();
+                work.new = range;
+                return Some(Self {
+                    work,
+                    ..self.clone()
+                });
+            }
         }
         let mut path = vec![Frame {
             g: &self.green,
