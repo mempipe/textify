@@ -1,4 +1,4 @@
-// Builds crates/textify-bench against a chosen engine. Timing and allocation
+// Builds crates/tooling/textify-bench against a chosen engine. Timing and allocation
 // counting are always separate builds.
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -38,7 +38,7 @@ export function buildEngine(name, {session, editor, v04}) {
   const dir = join(work, name)
   mkdirSync(dir, {recursive: true})
   const path = value => JSON.stringify(value)
-  const source = file => path(join(root, 'crates/textify-bench/src', file))
+  const source = file => path(join(root, 'crates/tooling/textify-bench/src', file))
   const manifest = join(dir, 'Cargo.toml')
   writeFileSync(manifest, `[workspace]
 [package]

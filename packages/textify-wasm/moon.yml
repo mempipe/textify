@@ -7,12 +7,12 @@ dependsOn:
 
 fileGroups:
   # The two crates above depend on the others by path, so all of them are
-  # inputs. The Yrs bridge and the benchmarks aren't part of this package.
+  # inputs. Extensions and tooling aren't part of this package.
   wasm:
     - 'build.mjs'
     - '/crates/**/*'
-    - '!/crates/textify-bench/**/*'
-    - '!/crates/textify-yrs/**/*'
+    - '!/crates/tooling/**/*'
+    - '!/crates/extensions/**/*'
     - '/Cargo.toml'
     - '/Cargo.lock'
     - '/rust-toolchain.toml'

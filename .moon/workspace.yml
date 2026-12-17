@@ -1,10 +1,11 @@
 # yaml-language-server: $schema=https://moonrepo.dev/schemas/workspace.json
 $schema: 'https://moonrepo.dev/schemas/workspace.json'
 
-# A project's ID is its directory name.
+# A project's ID is its directory name. Crates are grouped into categories, such
+# as crates/engine, which aren't projects themselves.
 projects:
   - 'benchmarks'
-  - 'crates/*'
+  - 'crates/*/*'
   - 'packages/*'
 
 vcs:

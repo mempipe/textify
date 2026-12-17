@@ -33,8 +33,8 @@ for (const [, path] of publicModules) assert(existsSync(path), 'Build the Wasm m
 mkdirSync(work, {recursive: true})
 
 // A variant is one engine in one storage mode. `mode` is the offset that
-// crates/textify-bench/src/lib.rs expects. The current engine comes last.
-const engine = {session: join(root, 'crates/textify-session'), editor: join(root, 'crates/textify-editor')}
+// crates/tooling/textify-bench/src/lib.rs expects. The current engine comes last.
+const engine = {session: join(root, 'crates/adapters/textify-session'), editor: join(root, 'crates/engine/textify-editor')}
 const current = {
   label: 'Current', mode: 4, storage: 'shared',
   script: join(root, 'packages/textify-wasm/src/editor.mjs'), module: join(modules, 'editor.wasm'),
@@ -90,7 +90,7 @@ function time(warm, count, fn) {
   return samples
 }
 
-// The same steps, in the same order, as crates/textify-bench/src/main.rs.
+// The same steps, in the same order, as crates/tooling/textify-bench/src/main.rs.
 function web({src, middle, edits, expected}, mode, path, heap) {
   const w = new WebAssembly.Instance(load(path)).exports
   const len = src.length
@@ -174,14 +174,15 @@ function rotated(measure) {
 }
 
 const git = (...args) => execFileSync('git', args, {cwd: root, encoding: 'utf8'}).trim()
-const engineCrates = ['textify', 'textify-editor', 'textify-json', 'textify-markdown', 'textify-mermaid', 'textify-session']
-  .map(name => `crates/${name}`)
+const enginePaths = ['crates/engine', 'crates/languages', 'crates/adapters/textify-session']
+const engineCommit = git('log', '-1', '--format=%H', '--', ...enginePaths)
+assert(engineCommit, `No commit touches ${enginePaths.join(', ')}. Did the crates move?`)
 const result = {
   date: new Date().toISOString(),
   commit: git('rev-parse', 'HEAD'),
-  engineCommit: git('log', '-1', '--format=%H', '--', ...engineCrates),
+  engineCommit,
   modified: git('status', '--porcelain') !== '',
-  engineModified: git('status', '--porcelain', '--', ...engineCrates) !== '',
+  engineModified: git('status', '--porcelain', '--', ...enginePaths) !== '',
   reference: options.reference ? sourceSum : null,
   cpu: cpus()[0].model, cores: cpus().length, memory: totalmem(),
   os: `${type()} ${release()}`, arch: process.arch, node: process.version,

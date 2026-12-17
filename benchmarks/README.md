@@ -92,7 +92,7 @@ The last three come from a new Node process with one document open in the JavaSc
 
 ## How it fits together
 
-- [`crates/textify-bench`](../crates/textify-bench) has the measured code and the allocation counter. No other crate depends on it.
+- [`crates/tooling/textify-bench`](../crates/tooling/textify-bench) has the measured code and the allocation counter. No other crate depends on it.
 - `build.mjs` builds it against an engine, in a package it generates under `target/`.
 - `run.mjs` measures, `memory.mjs` measures a new process, and `report.mjs` writes the tables.
 - `fixtures.mjs` generates the documents.

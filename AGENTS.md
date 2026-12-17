@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository. [README.md](README.md
 
 ## The rule that matters most
 
-**An incremental edit must match a fresh parse.** After any edit, the tree, the diagnostics and the text must equal what parsing the new text from scratch gives. A change to a parser, to recovery or to tree reuse needs a test that compares the two over a stream of edits, including edits that break the syntax and repair it. `crates/textify-json/tests/edits.rs` shows how.
+**An incremental edit must match a fresh parse.** After any edit, the tree, the diagnostics and the text must equal what parsing the new text from scratch gives. A change to a parser, to recovery or to tree reuse needs a test that compares the two over a stream of edits, including edits that break the syntax and repair it. `crates/languages/textify-json/tests/edits.rs` shows how.
 
 ## Boundaries
 
