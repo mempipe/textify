@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.5.0"
+# The oldest compiler the crates support. rust-toolchain.toml pins the one used
+# for development.
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/mempipe/textify"
+publish = false
+
+[workspace.dependencies]
+textify = { path = "crates/textify" }
+textify-editor = { path = "crates/textify-editor" }
+textify-json = { path = "crates/textify-json" }
+textify-markdown = { path = "crates/textify-markdown" }
+textify-mermaid = { path = "crates/textify-mermaid" }
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"

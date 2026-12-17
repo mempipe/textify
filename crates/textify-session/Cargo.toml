@@ -1,0 +1,18 @@
+[package]
+name = "textify-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+textify.workspace = true
+textify-editor.workspace = true
+textify-json.workspace = true
+textify-markdown.workspace = true
+textify-mermaid.workspace = true

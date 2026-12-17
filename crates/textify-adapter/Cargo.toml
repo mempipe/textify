@@ -1,0 +1,27 @@
+[package]
+name = "textify-adapter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+textify.workspace = true
+textify-json = { workspace = true, optional = true }
+textify-markdown = { workspace = true, optional = true }
+textify-mermaid = { workspace = true, optional = true }
+
+[features]
+default = ["lines", "json"]
+lines = ["dep:textify-markdown", "dep:textify-mermaid"]
+json = ["dep:textify-json"]
+measure = []
+
+[[test]]
+name = "editor"
+required-features = ["lines"]

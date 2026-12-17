@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+dependsOn:
+  - 'textify-adapter'
+  - 'textify-session'
+
+fileGroups:
+  # The two crates above depend on the others by path, so all of them are inputs.
+  wasm:
+    - 'build.mjs'
+    - '/crates/**/*'
+    - '/Cargo.toml'
+    - '/Cargo.lock'
+    - '/rust-toolchain.toml'
+    - '/.prototools'
+  scripts:
+    - 'package.json'
+    - 'src/**/*'
+    - 'test/**/*'
+    - '/package.json'
+    - '/pnpm-lock.yaml'
+    - '/pnpm-workspace.yaml'
+
+tasks:
+  build:
+    command: 'pnpm run build'
+    inputs:
+      - '@group(wasm)'
+      - 'package.json'
+    outputs:
+      - 'dist'
+
+  test:
+    command: 'pnpm run test'
+    deps:
+      - 'build'
+    inputs:
+      - '@group(wasm)'
+      - '@group(scripts)'

@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+tasks:
+  test:
+    deps:
+      - 'test-standalone'
+
+  test-standalone:
+    # The editor must stay usable without any syntax crate.
+    command: 'cargo test --no-default-features --locked'
+    inputs:
+      - '@group(sources)'

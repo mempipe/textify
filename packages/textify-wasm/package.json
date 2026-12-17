@@ -1,0 +1,24 @@
+{
+  "name": "@mempipe/textify",
+  "version": "0.5.0",
+  "private": true,
+  "description": "JavaScript wrappers and WebAssembly builds of the Textify engine.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mempipe/textify.git",
+    "directory": "packages/textify-wasm"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./editor.wasm": "./dist/editor.wasm",
+    "./json.wasm": "./dist/json.wasm",
+    "./lines.wasm": "./dist/lines.wasm",
+    "./syntax.wasm": "./dist/syntax.wasm"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.mjs"
+  }
+}
