@@ -18,6 +18,7 @@ textify-editor = { path = "crates/textify-editor" }
 textify-json = { path = "crates/textify-json" }
 textify-markdown = { path = "crates/textify-markdown" }
 textify-mermaid = { path = "crates/textify-mermaid" }
+textify-session = { path = "crates/textify-session" }
 
 [profile.release]
 opt-level = 3

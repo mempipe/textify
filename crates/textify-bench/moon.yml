@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+tasks:
+  # The normal lint covers the native timing build. These cover the rest, so
+  # that a change elsewhere can't break the benchmarks unnoticed.
+  lint-heap:
+    command: 'cargo clippy --locked --features measure -- --deny warnings'
+    inputs:
+      - '@group(sources)'
+
+  lint-wasm:
+    command: 'cargo clippy --locked --lib --target wasm32-unknown-unknown --features measure -- --deny warnings'
+    inputs:
+      - '@group(sources)'

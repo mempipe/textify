@@ -1,0 +1,32 @@
+[package]
+name = "textify-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# The measured code only. benchmarks/ builds and runs it.
+[lib]
+crate-type = ["rlib", "cdylib"]
+test = false
+doctest = false
+
+[[bin]]
+name = "textify-bench"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+textify-editor.workspace = true
+textify-session.workspace = true
+
+[features]
+# Counts heap allocations. Never on in a timed build.
+measure = []
+
+# benchmarks/build.mjs turns this on in a manifest of its own, which also adds
+# the 0.4 engine from a copy outside the repository.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("reference"))'] }
