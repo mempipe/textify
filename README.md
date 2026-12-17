@@ -161,7 +161,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 
 ## Language limitations
 
-- **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Some broken input makes it parse the whole document again.
+- **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Edits stay local while there are errors elsewhere, except after damage that can change how the rest is read, such as an unclosed quote or bracket, or with 128 problems or more. Each edit then parses the whole document again until that is repaired.
 - **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed.
 - **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
 

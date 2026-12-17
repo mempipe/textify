@@ -104,3 +104,39 @@ fn surrogate_seam_and_error_spans() {
     assert_eq!(x.byte_len(), 6005);
     assert_eq!(x.line_start(1), Some(3001))
 }
+
+#[test]
+fn errors_that_stay_match_in_both_kinds_of_storage() {
+    let items: Vec<_> = (0..200).map(|i| format!(r#"{{"v":{i}}}"#)).collect();
+    let valid = format!("[{}]", items.join(","));
+    let broken = valid
+        .replace(r#""v":20}"#, r#""v":}"#)
+        .replace(r#""v":150}"#, r#""v":tru}"#);
+    let mut text: Vec<_> = broken.encode_utf16().collect();
+    let mut shared = Snapshot::<textify_json::Document>::open(Json, &text);
+    let mut owned = Snapshot::<textify_json::Document>::open_owned(Json, &text);
+    for i in 0..20 {
+        // Two changes at once, on either side of the errors.
+        let end = text.len();
+        let value = [49 + i % 9];
+        let edits = [
+            Change::new(6..7, &value),
+            Change::new(end - 3..end - 2, &value),
+        ];
+        for c in edits.iter().rev() {
+            text.splice(c.range.clone(), c.insert.iter().copied());
+        }
+        let fresh = textify_json::Document::new(Json, &text);
+        assert_eq!(fresh.diagnostics().len(), 2);
+        for d in [&mut shared, &mut owned] {
+            *d = d
+                .apply(d.transaction(Origin::Local, &edits))
+                .unwrap()
+                .snapshot;
+            assert_eq!(d.buffer().slice(0..text.len()).unwrap(), text);
+            assert_eq!(d.syntax().green().source(), text);
+            assert_eq!(d.syntax().diagnostics(), fresh.diagnostics());
+            assert!(d.syntax().work().submitted < 32);
+        }
+    }
+}

@@ -32,6 +32,6 @@ The `textify` crate is now `textify-syntax`. Depend on the new name, and replace
 
 - The API may change.
 - Each language covers a subset. See [Language limitations](README.md#language-limitations).
-- Some broken JSON makes it parse the whole document again.
+- An unclosed quote or bracket in JSON makes each edit parse the whole document again until it is closed. So do 128 errors or more. Other errors don't slow down edits elsewhere.
 - Many scattered edits split the shared text into smaller runs, which makes later reads slower.
 - Rendering, input and undo are left to the host.
