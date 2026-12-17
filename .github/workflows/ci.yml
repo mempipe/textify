@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ['main']
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Each commit on main has a
+# group of its own, so every one is checked.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # moon ci compares a pull request with main, and fails on a shallow clone.
+          fetch-depth: 0
+          persist-credentials: false
+      # Downloads only. Never add target/, dist/ or .moon/cache here: a run must
+      # test what it compiled, not what an earlier checkout left behind.
+      - uses: actions/cache@v6
+        with:
+          # The pinned Rust toolchain's name starts with its version. The runner's
+          # own toolchain is called stable, and isn't worth caching.
+          path: |
+            ~/.rustup/toolchains/[0-9]*
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.local/share/pnpm/store
+          key: downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.prototools', 'Cargo.lock', 'pnpm-lock.yaml') }}
+      # Installs moon, Node and pnpm, and caches them by .prototools.
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+      # Without this, parallel cargo tasks would each try to install the
+      # components and target in rust-toolchain.toml.
+      - run: rustup toolchain install --no-self-update
+      - run: pnpm install --frozen-lockfile
+      - run: moon ci --force
