@@ -83,7 +83,7 @@ The documents, edits, sample counts and checks are the ones from the archive's o
 
 Memory is reported as four separate things. Don't add them up or compare one with another:
 
-- **Rust heap:** the bytes the engine asked for, above the input text. It leaves out the allocator's own overhead. A separate build counts it, so counting never slows a timed run. These numbers are the same on every run.
+- **Rust heap:** the bytes the engine asked for, above the input text. It leaves out the allocator's own overhead. A separate build counts it, so counting never slows a timed run. These numbers are the same on every run. They cover the core alone. The JavaScript editor also keeps up to 16 KiB in Wasm for copying text out.
 - **JS heap:** JavaScript objects, after garbage collection.
 - **Resident memory:** what the operating system assigned to the whole process. It varies between runs.
 - **Wasm memory capacity:** the size of the module's linear memory. It can grow but never shrinks.

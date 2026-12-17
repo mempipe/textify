@@ -1,0 +1,35 @@
+# Changelog
+
+## 0.5.0 (unreleased)
+
+The first version in this repository. It was imported from a prototype, and nothing is published yet.
+
+### What's in it
+
+- Text snapshots, atomic transactions and position mapping, with or without syntax.
+- Incremental syntax for JSON, Markdown and Mermaid mindmaps.
+- Text pages shared between the buffer and the syntax. Reads are several times faster than with 0.4's shared storage, and an open document uses less memory. Most edits take a little longer. The [baseline](benchmarks/results/2026-12-17.md) has the numbers, including the cases where 0.4's separate rope is still faster.
+- WebAssembly modules with JavaScript wrappers.
+- Plain-text collaboration through Yrs, in the optional `textify-yrs` crate.
+
+### Positions are UTF-16
+
+Every position and length counts UTF-16 code units, as JavaScript strings do. An emoji such as 🌎 counts as two.
+
+Textify keeps unpaired surrogates, byte order marks and line endings exactly as they were. Converting a position to UTF-8 bytes counts an unpaired surrogate as U+FFFD, which is three bytes. `textify-yrs` is stricter and rejects unpaired surrogates.
+
+### Moving from 0.4
+
+`Line.source` is now a `textify::Text` instead of a `Box<[u16]>`. This only affects Rust code that names the old type.
+
+- To read it, use it as a `[u16]` slice. `Text` dereferences to one, and implements `AsRef<[u16]>`.
+- To own the units, call `line.source.clone().into_vec()`. This copies them.
+- Cloning a `Text` shares its page. Keeping even a short one alive keeps the whole page in memory, usually 8,192 units.
+
+### Limitations
+
+- The API may change.
+- Each language covers a subset. See [Language limitations](README.md#language-limitations).
+- Some broken JSON makes it parse the whole document again.
+- Many scattered edits split the shared text into smaller runs, which makes later reads slower.
+- Rendering, input and undo are left to the host.
