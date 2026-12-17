@@ -444,6 +444,19 @@ impl<G: Grammar> Document<G> {
             ancestors: 0,
             recovered: false,
         };
+        let mut rest = Some(insert);
+        self.visit_text(range.clone(), &mut |text| {
+            rest = rest.and_then(|r| r.strip_prefix(text))
+        })?;
+        if rest == Some(&[]) {
+            work.mode = Mode::Unchanged;
+            work.old = range.clone();
+            work.new = range;
+            return Some(Self {
+                work,
+                ..self.clone()
+            });
+        }
         let mut path = vec![Frame {
             g: &self.green,
             start: 0,
@@ -533,25 +546,17 @@ impl<G: Grammar> Document<G> {
                     // no width at a window's edge can be a neighbour's. In
                     // both cases a wider fragment has to settle it.
                     let Some(r) = &children else { continue };
-                    let listed = self.diagnostics[old.clone()].iter();
-                    let listed = listed.filter(|d| d.range.is_empty()).count();
+                    let listed = self.diagnostics[old.clone()].iter().map(|d| &d.range);
+                    let listed = listed.filter(|r| r.is_empty());
+                    let shared = listed.clone().any(|r| r.start == start || r.end == old_end);
                     let own = r.clone().map(|i| missing(f.g.child(i).unwrap().1));
-                    if own.sum::<usize>() != listed {
+                    if shared && own.sum::<usize>() != listed.count() {
                         continue;
                     }
                 }
                 buf.clear();
                 f.g.append_range(text, &mut buf)?;
                 let cut = range.start - start..range.end - start;
-                if buf[cut.clone()] == *insert {
-                    work.mode = Mode::Unchanged;
-                    work.old = range.clone();
-                    work.new = range.clone();
-                    return Some(Self {
-                        work,
-                        ..self.clone()
-                    });
-                }
                 buf.splice(cut, insert.iter().copied());
                 work.attempts += 1;
                 work.submitted = work.submitted.saturating_add(buf.len());
