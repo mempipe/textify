@@ -516,25 +516,14 @@ impl<G: Grammar> Document<G> {
                     }
                     depth = lang.child_depth(n, depth);
                 }
-                // After a failure, searching through more than half the document
-                // costs more than starting over.
-                if !root && work.attempts > 0 && work.submitted.max(text.len()) > size / 2 {
+                // After a failure, start over once the failures so far or the
+                // next fragment exceed half the document.
+                let len = text.len() - range.len() + insert.len();
+                if !root && work.attempts > 0 && work.submitted.max(len) > size / 2 {
                     continue;
                 }
                 let start = f.start + text.start;
-                buf.clear();
-                f.g.append_range(text, &mut buf)?;
-                let cut = range.start - start..range.end - start;
-                if buf[cut.clone()] == *insert {
-                    work.mode = Mode::Unchanged;
-                    work.old = range.clone();
-                    work.new = range.clone();
-                    return Some(Self {
-                        work,
-                        ..self.clone()
-                    });
-                }
-                let old_end = start + buf.len();
+                let old_end = f.start + text.end;
                 let old = self.diagnostics.partition_point(|d| d.range.start < start)
                     ..self.diagnostics.partition_point(|d| d.range.end <= old_end);
                 let before = |p: usize| self.diagnostics.partition_point(|d| d.range.end < p);
@@ -550,6 +539,18 @@ impl<G: Grammar> Document<G> {
                     if own.sum::<usize>() != listed {
                         continue;
                     }
+                }
+                buf.clear();
+                f.g.append_range(text, &mut buf)?;
+                let cut = range.start - start..range.end - start;
+                if buf[cut.clone()] == *insert {
+                    work.mode = Mode::Unchanged;
+                    work.old = range.clone();
+                    work.new = range.clone();
+                    return Some(Self {
+                        work,
+                        ..self.clone()
+                    });
                 }
                 buf.splice(cut, insert.iter().copied());
                 work.attempts += 1;

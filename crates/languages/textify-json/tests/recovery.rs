@@ -127,6 +127,16 @@ fn valid_document() {
         next.missing(&[]);
     }
 }
+/// The first attempt fails, because two values can't take the place of one.
+/// The next is small, although the text it replaces isn't.
+#[test]
+fn long_value_becomes_two() {
+    for n in SIZES {
+        let long = format!(r#""{}""#, "x".repeat(20 * n));
+        let e = Editor::open(&format!("[{long},{}", &json(n)[1..]));
+        e.local(1..1 + long.len(), "1,2").missing(&[]);
+    }
+}
 #[test]
 fn error_that_stays() {
     for n in SIZES {
