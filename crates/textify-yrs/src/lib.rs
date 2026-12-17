@@ -7,7 +7,7 @@ use yrs::types::Delta;
 use yrs::updates::decoder::Decode;
 use yrs::{
     Any, Doc, GetString, Observable, OffsetKind, Options, Out, ReadTxn, StateVector, Text, TextRef,
-    Transact, Update,
+    Transact, TransactionMut, Update,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -26,8 +26,18 @@ struct Splice {
     range: Range<usize>,
     text: Vec<u16>,
 }
-type Batch = Result<Vec<Splice>, Error>;
-fn translate(delta: &[Delta]) -> Batch {
+struct Commit {
+    splices: Vec<Splice>,
+    /// Yrs stored more than the splices insert, such as text that the same
+    /// update deletes again.
+    hidden: bool,
+}
+type Batch = Result<Commit, Error>;
+fn stored(txn: &TransactionMut<'_>) -> u64 {
+    let total = |v: &StateVector| v.iter().map(|(_, n)| u64::from(*n)).sum::<u64>();
+    total(txn.after_state()) - total(txn.before_state())
+}
+fn translate(delta: &[Delta]) -> Result<Vec<Splice>, Error> {
     let mut output = vec![];
     let mut pending: Option<Splice> = None;
     let mut pos = 0usize;
@@ -84,8 +94,12 @@ impl<S: Projection> Replica<S> {
         let pending = Arc::new(Mutex::new(Vec::new()));
         let queue = pending.clone();
         text.observe("textify", move |txn, event| {
-            let delta = translate(event.delta(txn));
-            queue.lock().unwrap().push(delta);
+            let batch = translate(event.delta(txn)).map(|splices| {
+                let inserted: usize = splices.iter().map(|s| s.text.len()).sum();
+                let hidden = stored(txn) != inserted as u64;
+                Commit { splices, hidden }
+            });
+            queue.lock().unwrap().push(batch);
         });
         Self {
             doc,
@@ -118,7 +132,15 @@ impl<S: Projection> Replica<S> {
         }
         let mut mapping = None;
         if let Some(batch) = queue.pop() {
-            let splices = batch?;
+            let Commit { splices, hidden } = batch?;
+            // A peer outside the bridge can split a surrogate pair. Yrs turns
+            // each half left in the text into U+FFFD without reporting it.
+            let buffer = self.view.buffer();
+            if splices.iter().any(|s| {
+                buffer.to_byte(s.range.start).is_none() || buffer.to_byte(s.range.end).is_none()
+            }) {
+                return Err(Error::InvalidUnicode);
+            }
             let changes: Vec<_> = splices
                 .iter()
                 .map(|s| Change::new(s.range.clone(), &s.text))
@@ -127,6 +149,15 @@ impl<S: Projection> Replica<S> {
                 .view
                 .apply(self.view.transaction(origin, &changes))
                 .map_err(|_| Error::Projection)?;
+            // Hidden text can split a pair too, with no splice to show where.
+            // Comparing everything is slow, so do it only when that's possible.
+            if hidden {
+                let buffer = update.snapshot.buffer();
+                let projected = buffer.slice(0..buffer.len()).ok_or(Error::Projection)?;
+                if !self.materialize().encode_utf16().eq(projected) {
+                    return Err(Error::InvalidUnicode);
+                }
+            }
             self.view = update.snapshot;
             mapping = Some(update.mapping)
         }
