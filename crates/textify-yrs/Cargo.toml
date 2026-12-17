@@ -1,0 +1,17 @@
+[package]
+name = "textify-yrs"
+version.workspace = true
+edition.workspace = true
+# Yrs 0.28.2 needs 1.95 but doesn't declare it. The other crates keep the
+# workspace's lower minimum.
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+textify-editor.workspace = true
+yrs = "=0.28.2"
+
+[dev-dependencies]
+textify-json.workspace = true

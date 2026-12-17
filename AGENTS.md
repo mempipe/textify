@@ -12,7 +12,8 @@ Instructions for coding agents working in this repository. [README.md](README.md
 - Each language is its own crate on top of `textify`.
 - `textify-editor` must work without syntax, with `--no-default-features`.
 - `textify-session` and `textify-adapter` are separate on purpose. The session edits text in a language chosen at run time. The adapter inspects syntax and has smaller feature variants.
-- Keep JavaScript, Yrs and UI dependencies out of the Rust crates.
+- Only `textify-yrs` may depend on Yrs. `moon run textify-yrs:isolation` checks this. Keep JavaScript and UI dependencies out of every Rust crate.
+- In `textify-yrs`, Yrs is the authority and Textify follows it. Write every edit to Yrs first. If the projection can't follow a commit, stop serving it.
 - `packages/textify-wasm/src` runs in browsers. It imports nothing from Node.
 
 ## Behavior to preserve
@@ -27,7 +28,7 @@ Instructions for coding agents working in this repository. [README.md](README.md
 moon check --all
 ```
 
-This checks formatting, lints each crate and tests it in debug and release, builds the WebAssembly modules and runs the JavaScript tests. It skips tasks whose inputs haven't changed. CI runs the same tasks with `moon ci --force`, which skips nothing.
+This checks formatting, lints each crate and tests it in debug and release, builds the WebAssembly modules, runs the JavaScript tests and checks that only `textify-yrs` depends on Yrs. It skips tasks whose inputs haven't changed. CI runs the same tasks with `moon ci --force`, which skips nothing.
 
 CI has no checks of its own. To add one, make it a moon task, and both commands will run it.
 
@@ -35,8 +36,10 @@ If a change could affect the minimum Rust version, test with the `rust-version` 
 
 ```bash
 rustup toolchain install 1.88
-cargo +1.88 test --workspace --locked
+cargo +1.88 test --workspace --exclude textify-yrs --locked
 ```
+
+`textify-yrs` declares its own, higher minimum, because Yrs needs it. Don't raise the workspace's to match.
 
 ## Build files
 

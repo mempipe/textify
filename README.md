@@ -106,7 +106,7 @@ To see a language defined with the public API, run the example:
 cargo run -p textify --example records
 ```
 
-The crates support Rust 1.88 and later. Development uses the newer version in `rust-toolchain.toml`.
+The crates support Rust 1.88 and later, except `textify-yrs`, which needs 1.95. Development uses the newer version in `rust-toolchain.toml`.
 
 ## Use it from JavaScript
 
@@ -151,6 +151,14 @@ Each function takes a compiled module:
 - **`openOutline`** does the same for a Mermaid mindmap. It uses `lines.wasm` or `syntax.wasm`.
 - **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`.
 
+## Edit together
+
+`textify-yrs` is an optional crate for plain-text collaboration through [Yrs](https://docs.rs/yrs/0.28.2/yrs/). Yrs holds the shared text and merges concurrent edits. Textify follows it with an incremental projection for the editor. Your host sends the updates between peers.
+
+Its [README](crates/textify-yrs/README.md) has an example, and covers failures and limits.
+
+No other crate depends on Yrs, and neither do the WebAssembly modules. Building only the core doesn't download or compile Yrs. In a checkout, Cargo does need the crates.io index once, because the workspace shares one lockfile.
+
 ## Language limitations
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Some broken input makes it parse the whole document again.
@@ -170,6 +178,7 @@ Rust crates, in `crates/`:
 - **`textify-mermaid`**: Mermaid mindmaps.
 - **`textify-session`**: picks a language at run time. Builds `editor.wasm`.
 - **`textify-adapter`**: syntax inspection. Builds `syntax.wasm`, `lines.wasm` and `json.wasm`.
+- **`textify-yrs`**: optional collaboration through Yrs.
 
 In `packages/`:
 
