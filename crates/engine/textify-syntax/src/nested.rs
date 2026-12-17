@@ -18,10 +18,10 @@ pub type ElementKind<G> = Kind<<G as Grammar>::Token, <G as Grammar>::Node>;
 /// exactly what a full parse would put in this slot, with unchanged neighbours.
 /// Grammars with context-sensitive boundaries should decline unsafe candidates.
 ///
-/// This holds in a document with errors elsewhere too. An error is kept, with
-/// the rest of its window, while the text outside changes. So how a window is
-/// read may depend only on its own text and the one unit that follows, even
-/// where `recover` would decline it.
+/// This holds in a document with errors elsewhere too. They are kept until a
+/// fragment takes them in. So text must be read from left to right. How a
+/// window is read may depend on its own text, the groups it is in and the one
+/// unit that follows, and on nothing else.
 pub trait Grammar: Copy {
     type Token: TokenKind;
     type Node: Copy + Eq + Debug;
@@ -294,10 +294,6 @@ pub struct Document<G: Grammar> {
     grammar: G,
     green: Green<G>,
     diagnostics: Vec<Diagnostic<G::Token>>,
-    // Windows around the errors, in order, with a gap between any two. An edit
-    // that touches one reparses all of it. None if an error has no window or
-    // the diagnostics may be cut short. The next edit then starts over.
-    regions: Option<Vec<Range<usize>>>,
     work: Work,
 }
 #[derive(Clone)]
@@ -349,83 +345,14 @@ struct Frame<'a, G: Grammar> {
     index: usize,
 }
 
-/// Nodes from the root down to the smallest one that holds the range.
-fn path_to<G: Grammar>(g: G, root: &Green<G>, range: Range<usize>) -> Vec<Frame<'_, G>> {
-    let mut path = vec![Frame {
-        g: root,
-        start: 0,
-        depth: 0,
-        index: 0,
-    }];
-    loop {
-        let f = path.last().unwrap();
-        let Kind::Node(n) = f.g.kind() else { break };
-        let local = range.start - f.start;
-        let probe = if range.is_empty() {
-            local.saturating_sub(1)
-        } else {
-            local
-        };
-        let Some(i) = f.g.covering(probe) else { break };
-        let (offset, c) = f.g.child(i).unwrap();
-        let start = f.start + offset;
-        if range.end > start + c.width() {
-            break;
-        }
-        path.push(Frame {
-            g: c,
-            start,
-            depth: g.child_depth(n, f.depth),
-            index: i,
-        })
+/// Errors with no width. Only these leaves are empty.
+fn missing<G: Grammar>(g: &Green<G>) -> usize {
+    match g.kind() {
+        Kind::Token(_) => usize::from(g.width() == 0),
+        Kind::Node(_) => (0..g.child_count())
+            .map(|i| missing(g.child(i).unwrap().1))
+            .sum(),
     }
-    path
-}
-/// The siblings the grammar would parse again for a range, and where they are.
-fn window<G: Grammar>(
-    g: G,
-    f: &Frame<'_, G>,
-    range: &Range<usize>,
-) -> Option<(Window<G::Entry>, Range<usize>)> {
-    let w = g.window(f.g, range.start - f.start..range.end - f.start)?;
-    let start = f.start + f.g.boundary(w.children.start)?;
-    let end = f.start + f.g.boundary(w.children.end)?;
-    let valid = w.children.start <= w.children.end && start <= range.start && end >= range.end;
-    valid.then_some((w, start..end))
-}
-/// The sorted items that meet a range, including at its ends.
-fn meeting<T>(items: &[T], at: impl Fn(&T) -> &Range<usize>, r: &Range<usize>) -> Range<usize> {
-    items.partition_point(|x| at(x).end < r.start)..items.partition_point(|x| at(x).start <= r.end)
-}
-/// The windows around a parsed fragment's errors. Those that meet become one.
-/// `whole` is the fragment's place in the tree. None if an error has no window
-/// in the fragment, or the list of errors may be cut short.
-fn isolate<G: Grammar>(
-    g: G,
-    root: &Green<G>,
-    whole: Range<usize>,
-    diagnostics: &[Diagnostic<G::Token>],
-) -> Option<Vec<Range<usize>>> {
-    if diagnostics.len() >= MAX_DIAGNOSTICS {
-        return None;
-    }
-    let mut regions: Vec<Range<usize>> = Vec::new();
-    for d in diagnostics {
-        let mut target = d.range.clone();
-        loop {
-            let path = path_to(g, root, target.clone());
-            let (_, text) = path.iter().rev().find_map(|f| window(g, f, &target))?;
-            if text.start < whole.start || text.end > whole.end {
-                return None;
-            }
-            let Some(last) = regions.pop_if(|r| r.end >= text.start) else {
-                regions.push(text);
-                break;
-            };
-            target = target.start.min(last.start)..target.end.max(last.end);
-        }
-    }
-    Some(regions)
 }
 impl<G: Grammar> Document<G> {
     pub fn new(grammar: G, src: &[u16]) -> Self {
@@ -444,7 +371,6 @@ impl<G: Grammar> Document<G> {
         match parse(grammar, grammar.root(), 0, src, &mut work) {
             Ok(parsed) => Self {
                 runs: parsed.runs,
-                regions: isolate(grammar, &parsed.tree, 0..src.len(), &parsed.diagnostics),
                 grammar,
                 green: parsed.tree,
                 work,
@@ -467,7 +393,6 @@ impl<G: Grammar> Document<G> {
                         kind: k,
                         range: p..p,
                     }],
-                    regions: None,
                 }
             }
         }
@@ -519,58 +444,86 @@ impl<G: Grammar> Document<G> {
             ancestors: 0,
             recovered: false,
         };
+        let mut path = vec![Frame {
+            g: &self.green,
+            start: 0,
+            depth: 0,
+            index: 0,
+        }];
         let lang = self.grammar;
-        let full_only = self.regions.is_none();
-        let regions = self.regions.as_deref().unwrap_or_default();
-        // Reparse every region the edit touches.
-        let touched = meeting(regions, |r| r, &range);
-        let mut affected = range.clone();
-        for r in &regions[touched.clone()] {
-            affected = affected.start.min(r.start)..affected.end.max(r.end)
-        }
-        let mut path = path_to(lang, &self.green, affected.clone());
-        if full_only {
-            path.truncate(1)
+        // A full list may be cut short. Only a full parse finds the rest.
+        let full_only = self.diagnostics.len() == MAX_DIAGNOSTICS;
+        if !full_only {
+            // Descend only while the edit fits wholly in one child.
+            loop {
+                let f = path.last().unwrap();
+                let Kind::Node(n) = f.g.kind() else { break };
+                let local = range.start - f.start;
+                let probe = if range.is_empty() {
+                    local.saturating_sub(1)
+                } else {
+                    local
+                };
+                let Some(i) = f.g.covering(probe) else { break };
+                let (offset, c) = f.g.child(i)?;
+                let start = f.start + offset;
+                if range.end > start + c.width() {
+                    break;
+                }
+                path.push(Frame {
+                    g: c,
+                    start,
+                    depth: lang.child_depth(n, f.depth),
+                    index: i,
+                })
+            }
         }
         let mut buf = Vec::new();
         for j in (0..path.len()).rev() {
             let f = &path[j];
+            let local = range.start - f.start..range.end - f.start;
             // A sibling window is tried before reparsing an entire group.
-            let siblings = if !full_only {
-                window(lang, f, &affected)
+            let window = if !full_only {
+                lang.window(f.g, local.clone())
             } else {
                 None
             };
             let slot = if j == 0 {
                 Some(lang.root())
-            } else if !touched.is_empty() || (j == 1 && f.g.width() == self.width()) {
+            } else if j == 1 && f.g.width() == self.width() {
                 None
             } else {
                 lang.restart(path[j - 1].g, f.index)
             };
-            for (entry, start, children) in [
-                siblings.map(|(w, text)| (w.entry, text.start, Some(w.children))),
-                slot.map(|e| (e, f.start, None)),
+            for (entry, children) in [
+                window.map(|w| (w.entry, Some(w.children))),
+                slot.map(|e| (e, None)),
             ]
             .into_iter()
             .flatten()
             {
                 let root = j == 0 && children.is_none();
-                // Limit failed speculative parses for malformed nested input.
-                if !root && work.attempts >= 8 {
-                    continue;
-                }
-                buf.clear();
+                let mut text = 0..f.g.width();
                 let mut depth = f.depth;
                 if let Some(r) = &children {
                     let Kind::Node(n) = f.g.kind() else { continue };
-                    depth = lang.child_depth(n, depth);
-                    for i in r.clone() {
-                        f.g.child(i)?.1.append(&mut buf)
+                    if r.start > r.end || r.end > f.g.child_count() {
+                        continue;
                     }
-                } else {
-                    f.g.append(&mut buf)
+                    text = f.g.boundary(r.start)?..f.g.boundary(r.end)?;
+                    if text.start > local.start || text.end < local.end {
+                        continue;
+                    }
+                    depth = lang.child_depth(n, depth);
                 }
+                // After a failure, searching through more than half the document
+                // costs more than starting over.
+                if !root && work.attempts > 0 && work.submitted.max(text.len()) > size / 2 {
+                    continue;
+                }
+                let start = f.start + text.start;
+                buf.clear();
+                f.g.append_range(text, &mut buf)?;
                 let cut = range.start - start..range.end - start;
                 if buf[cut.clone()] == *insert {
                     work.mode = Mode::Unchanged;
@@ -582,17 +535,21 @@ impl<G: Grammar> Document<G> {
                     });
                 }
                 let old_end = start + buf.len();
-                // The fragment can hold regions the edit doesn't touch. It must
-                // hold each one whole. At the fragment's ends that's unclear,
-                // because a missing token has no width.
-                let replaced = meeting(regions, |r| r, &(start..old_end));
-                if !root
-                    && replaced.clone().any(|i| {
-                        let r = &regions[i];
-                        !touched.contains(&i) && (r.start <= start || r.end >= old_end)
-                    })
-                {
-                    continue;
+                let old = self.diagnostics.partition_point(|d| d.range.start < start)
+                    ..self.diagnostics.partition_point(|d| d.range.end <= old_end);
+                let before = |p: usize| self.diagnostics.partition_point(|d| d.range.end < p);
+                let until = |p: usize| self.diagnostics.partition_point(|d| d.range.start <= p);
+                if !root && before(start) < until(old_end) {
+                    // A child can run into an error next to it. An error with
+                    // no width at a window's edge can be a neighbour's. In
+                    // both cases a wider fragment has to settle it.
+                    let Some(r) = &children else { continue };
+                    let listed = self.diagnostics[old.clone()].iter();
+                    let listed = listed.filter(|d| d.range.is_empty()).count();
+                    let own = r.clone().map(|i| missing(f.g.child(i).unwrap().1));
+                    if own.sum::<usize>() != listed {
+                        continue;
+                    }
                 }
                 buf.splice(cut, insert.iter().copied());
                 work.attempts += 1;
@@ -604,6 +561,16 @@ impl<G: Grammar> Document<G> {
                     continue;
                 };
                 let fragment = parsed.tree;
+                // Keep the errors on either side, and move the later ones.
+                let moved = |d: &Diagnostic<G::Token>, from: usize, to: usize| Diagnostic {
+                    kind: d.kind,
+                    range: d.range.start - from + to..d.range.end - from + to,
+                };
+                let mut diagnostics = self.diagnostics[..old.start].to_vec();
+                diagnostics.extend(parsed.diagnostics.iter().map(|d| moved(d, 0, start)));
+                let after = &self.diagnostics[old.end..];
+                diagnostics.extend(after.iter().map(|d| moved(d, range.len(), insert.len())));
+                diagnostics.truncate(MAX_DIAGNOSTICS);
                 let mut g = if let Some(r) = children {
                     work.mode = Mode::Siblings;
                     let Some(node) = f.g.splice(r, fragment) else {
@@ -621,36 +588,10 @@ impl<G: Grammar> Document<G> {
                 work.old = start..old_end;
                 work.new = start..start + buf.len();
                 work.ancestors = j;
-                let mut found = parsed.diagnostics;
-                for d in &mut found {
-                    d.range.start += start;
-                    d.range.end += start
-                }
-                let whole = work.new.clone();
-                let mut fresh =
-                    isolate(lang, &g, whole.clone(), &found).unwrap_or_else(|| vec![whole]);
-                // Keep the errors on either side, and move the later ones.
-                let old = meeting(&self.diagnostics, |d| &d.range, &work.old);
-                let moved = |r: &Range<usize>| {
-                    let at = |p: usize| p - range.len() + insert.len();
-                    at(r.start)..at(r.end)
-                };
-                fresh.extend(regions[replaced.end..].iter().map(moved));
-                found.extend(self.diagnostics[old.end..].iter().map(|d| Diagnostic {
-                    kind: d.kind,
-                    range: moved(&d.range),
-                }));
-                let mut regions = regions[..replaced.start].to_vec();
-                regions.append(&mut fresh);
-                debug_assert!(regions.windows(2).all(|r| r[0].end < r[1].start));
-                let mut diagnostics = self.diagnostics[..old.start].to_vec();
-                diagnostics.append(&mut found);
-                diagnostics.truncate(MAX_DIAGNOSTICS);
                 return Some(Self {
                     runs: self.runs.splice(work.old.clone(), parsed.runs),
                     grammar: lang,
                     green: g,
-                    regions: (diagnostics.len() < MAX_DIAGNOSTICS).then_some(regions),
                     diagnostics,
                     work,
                 });

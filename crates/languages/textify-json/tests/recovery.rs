@@ -242,7 +242,7 @@ fn pasted_error() {
 fn neighboring_errors() {
     for (broken, count, repaired) in [
         (r#",,{"id":500,"v":},x y"#, 6, 5),
-        // The missing comma's region holds the missing value's.
+        // The missing comma's window holds the missing value's.
         (r#"{"id":500,"v":} 5"#, 2, 1),
     ] {
         let text = json(1_000).replacen(r#"{"id":500,"v":1}"#, broken, 1);
@@ -273,6 +273,59 @@ fn errors_around_strings() {
                 e.local(e.value(id), "2").local(1..1, "0,");
             }
         }
+    }
+}
+/// A missing comma or colon beside a large list. Its window holds the whole list.
+#[test]
+fn errors_beside_a_list() {
+    for n in SIZES {
+        let list = json(n);
+        for text in [
+            format!(r#"{{"n":1 "items":{list}}}"#),
+            format!(r#"{{"items":{list} "n":1}}"#),
+            format!(r#"{{"items" {list}}}"#),
+        ] {
+            let e = Editor::open(&text);
+            e.error_count(1);
+            for id in [0, n / 2, n - 1] {
+                let next = e.edit(e.value(id), "2");
+                assert!(next.doc.work().submitted <= MAX_SUBMITTED);
+                next.error_count(1);
+            }
+        }
+    }
+}
+/// Nothing encloses these errors.
+#[test]
+fn errors_at_the_top_level() {
+    for n in SIZES {
+        let list = json(n);
+        for text in [format!("{list} x"), list[..list.len() - 1].into()] {
+            let e = Editor::open(&text);
+            e.error_count(1);
+            for id in [0, n - 2] {
+                let next = e.edit(e.value(id), "2");
+                assert!(next.doc.work().submitted <= MAX_SUBMITTED);
+            }
+        }
+    }
+    // The new digit joins the one after it.
+    Editor::open("01").edit(0..1, "5").error_count(0);
+}
+/// A string is open until its last quote is typed. Each letter may parse the
+/// document once, however many lists it is in.
+#[test]
+fn typing_a_string() {
+    for n in SIZES {
+        let mut e = Editor::open(&format!(r#"{{"a":{{"b":{{"c":{}}}}}}}"#, json(n)));
+        let mut at = e.value(n / 2).start;
+        e = e.edit(at..at + 1, "");
+        for c in [r#"""#, "h", "e", "y"] {
+            e = e.edit(at..at, c);
+            at += 1;
+            assert!(e.doc.work().submitted <= e.text.len() + MAX_SUBMITTED);
+        }
+        e.local(at..at, r#"""#).error_count(0);
     }
 }
 /// An error at every level of a nested item.
@@ -318,9 +371,9 @@ fn more_errors_than_are_listed() {
     }
 }
 
-/// Short cases a fuzzer found, each for a region that was lost or misplaced.
+/// Short cases a fuzzer found, where an error next to an edit was lost.
 #[test]
-fn regions_follow_edits() {
+fn errors_next_to_edits() {
     Editor::open("[1 2,3 4,5]")
         .edit(1..2, r#""b":0"#)
         .edit(12..12, "5");
@@ -328,6 +381,15 @@ fn regions_follow_edits() {
         .edit(12..14, "[]")
         .edit(16..18, "")
         .edit(32..33, ",");
+}
+
+/// One edit can also take the list past its limit.
+#[test]
+fn an_edit_that_fills_the_list() {
+    let e = Editor::open(&json(400).replacen(r#""v":1"#, r#""v":"#, 127));
+    let e = e.edit(e.value(399), "[,,]");
+    e.error_count(128);
+    e.edit(e.value(0), "1").error_count(128);
 }
 
 const PIECES: [&str; 18] = [
