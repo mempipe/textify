@@ -223,3 +223,7 @@ impl<S: Projection> Replica<S> {
         self.flush(Origin::Remote)
     }
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
