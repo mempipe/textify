@@ -189,7 +189,29 @@ moon run textify-wasm:test
 
 `textify-wasm:test` builds the WebAssembly modules first. The `format` task only checks. To fix formatting, run `cargo fmt --all`.
 
-[AGENTS.md](AGENTS.md) has the project's boundaries and the full list of checks.
+### When CI fails
+
+CI checks every pull request and every push to `main` with one command. You can run the same one:
+
+```bash
+moon ci --force
+```
+
+It runs every check, including the tests in release. `--force` ignores moon's cache, so every task really runs.
+
+The summary at the end of the CI log names each failed task, such as `fail RunTask(textify-json:test)`. Run that task alone:
+
+```bash
+moon run textify-json:test --force
+```
+
+If it passes for you but fails in CI:
+
+- **Update your branch.** CI tests a pull request as if it were already merged into `main`.
+- **Try a fresh clone.** CI starts from one, with the steps in [Set up a clone](#set-up-a-clone).
+- **Check the platform.** CI runs on Linux.
+
+[AGENTS.md](AGENTS.md) has the project's boundaries and the checks to run before handing off a change.
 
 ## License
 

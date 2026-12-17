@@ -27,11 +27,9 @@ Instructions for coding agents working in this repository. [README.md](README.md
 moon check --all
 ```
 
-This checks formatting, lints and tests each crate, builds the WebAssembly modules and runs the JavaScript tests. Before handing off an engine change, also run the tests in release:
+This checks formatting, lints each crate and tests it in debug and release, builds the WebAssembly modules and runs the JavaScript tests. It skips tasks whose inputs haven't changed. CI runs the same tasks with `moon ci --force`, which skips nothing.
 
-```bash
-cargo test --workspace --release --locked
-```
+CI has no checks of its own. To add one, make it a moon task, and both commands will run it.
 
 If a change could affect the minimum Rust version, test with the `rust-version` in `Cargo.toml` too:
 
@@ -46,6 +44,7 @@ cargo +1.88 test --workspace --locked
 - A project's moon ID is its directory name. Name a crate's directory after its package.
 - `packages/textify-wasm/build.mjs` is the only way the WebAssembly modules are built. Never commit its output.
 - moon replays a cached result unless an input changed. Add any new file a task reads to its inputs.
+- CI caches downloads only. Never cache `target/`, `dist/` or `.moon/cache` there.
 
 ## Commits
 

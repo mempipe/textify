@@ -30,3 +30,10 @@ tasks:
     command: 'cargo test --locked'
     inputs:
       - '@group(sources)'
+
+  test-release:
+    # The engine ships in release, where overflow checks and debug assertions
+    # are off.
+    command: 'cargo test --release --locked'
+    inputs:
+      - '@group(sources)'
