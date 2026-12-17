@@ -56,14 +56,14 @@ moon check --all
 
 ## Use it from Rust
 
-This is the rename above. It needs `textify`, `textify-editor` and `textify-mermaid` as path dependencies on your checkout.
+This is the rename above. It needs `textify-syntax`, `textify-editor` and `textify-mermaid` as path dependencies on your checkout. The [project map](#project-map) shows where they are.
 
 ```rust
-use textify::Document;
 use textify_editor::{
     Affinity, Change, Origin, Snapshot,
 };
 use textify_mermaid::Mermaid;
+use textify_syntax::Document;
 
 fn main() {
     let text = "mindmap
@@ -103,7 +103,7 @@ For text without syntax, depend on `textify-editor` with `default-features = fal
 To see a language defined with the public API, run the example:
 
 ```bash
-cargo run -p textify --example records
+cargo run -p textify-syntax --example records
 ```
 
 The crates support Rust 1.88 and later, except `textify-yrs`, which needs 1.95. Development uses the newer version in `rust-toolchain.toml`.
@@ -169,23 +169,30 @@ Text a parser doesn't understand is kept as written.
 
 ## Project map
 
-Rust crates, in `crates/`:
+Rust crates, grouped by responsibility in `crates/`:
 
-- **`textify`**: lexer and parser traits, syntax trees and text pages.
-- **`textify-editor`**: the text buffer, transactions and position maps. Syntax is optional.
-- **`textify-json`**: JSON.
-- **`textify-markdown`**: Markdown, with optional embedded Mermaid.
-- **`textify-mermaid`**: Mermaid mindmaps.
-- **`textify-session`**: picks a language at run time. Builds `editor.wasm`.
-- **`textify-adapter`**: syntax inspection. Builds `syntax.wasm`, `lines.wasm` and `json.wasm`.
-- **`textify-yrs`**: optional collaboration through Yrs.
-- **`textify-bench`**: the code the benchmarks measure. No other crate uses it.
+- **`engine/`**
+  - **`textify-syntax`**: lexer and parser traits, syntax trees and text pages.
+  - **`textify-editor`**: the text buffer, transactions and position maps. Syntax is optional.
+- **`languages/`**
+  - **`textify-json`**: JSON.
+  - **`textify-markdown`**: Markdown, with optional embedded Mermaid.
+  - **`textify-mermaid`**: Mermaid mindmaps.
+- **`extensions/`**
+  - **`textify-yrs`**: optional collaboration through Yrs.
+- **`adapters/`**
+  - **`textify-session`**: picks a language at run time. Builds `editor.wasm`.
+  - **`textify-adapter`**: syntax inspection. Builds `syntax.wasm`, `lines.wasm` and `json.wasm`.
+- **`tooling/`**
+  - **`textify-bench`**: the code the benchmarks measure. No other crate uses it.
 
 In `packages/`:
 
 - **`textify-wasm`**: the private JavaScript package `@mempipe/textify`.
 
 [`benchmarks/`](benchmarks/README.md) builds, runs and reports the benchmarks.
+
+[Architecture](docs/architecture.md) explains what each group is for and which crates may depend on which.
 
 ## Development
 

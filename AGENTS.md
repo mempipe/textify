@@ -8,8 +8,12 @@ Instructions for coding agents working in this repository. [README.md](README.md
 
 ## Boundaries
 
-- `textify` is the generic core. It has no dependencies, and it knows no particular language.
-- Each language is its own crate on top of `textify`.
+[docs/architecture.md](docs/architecture.md) describes the groups in `crates/` and where a new crate goes. The groups are only directories. The crates are the boundaries.
+
+- `textify-syntax` is the generic core. It has no dependencies, and it knows no particular language.
+- Each language is its own crate on top of `textify-syntax`.
+- No crate in `crates/engine` may depend on a language, an extension or an adapter, except in its tests.
+- Don't name a crate `textify`. The name is kept for a possible public entry point.
 - `textify-editor` must work without syntax, with `--no-default-features`.
 - `textify-session` and `textify-adapter` are separate on purpose. The session edits text in a language chosen at run time. The adapter inspects syntax and has smaller feature variants.
 - Only `textify-yrs` may depend on Yrs. `moon run textify-yrs:isolation` checks this. Keep JavaScript and UI dependencies out of every Rust crate.
@@ -55,7 +59,7 @@ cargo +1.88 test --workspace --exclude textify-yrs --locked
 ## Build files
 
 - Cargo owns the Rust dependencies, and pnpm owns the JavaScript ones. Commit both lockfiles.
-- A project's moon ID is its directory name. Name a crate's directory after its package.
+- A project's moon ID is its directory name. Name a crate's directory after its package, and put it in one of the groups in `crates/`.
 - `packages/textify-wasm/build.mjs` is the only way the WebAssembly modules are built. Never commit its output.
 - moon replays a cached result unless an input changed. Add any new file a task reads to its inputs.
 - CI caches downloads only. Never cache `target/`, `dist/` or `.moon/cache` there.

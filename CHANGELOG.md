@@ -20,7 +20,9 @@ Textify keeps unpaired surrogates, byte order marks and line endings exactly as 
 
 ### Moving from 0.4
 
-`Line.source` is now a `textify::Text` instead of a `Box<[u16]>`. This only affects Rust code that names the old type.
+The `textify` crate is now `textify-syntax`. Depend on the new name, and replace `textify::` with `textify_syntax::` in your code. `textify-adapter` re-exports it under the new name too. Only the name changed.
+
+`Line.source` is now a `textify_syntax::Text` instead of a `Box<[u16]>`. This only affects Rust code that names the old type.
 
 - To read it, use it as a `[u16]` slice. `Text` dereferences to one, and implements `AsRef<[u16]>`.
 - To own the units, call `line.source.clone().into_vec()`. This copies them.
