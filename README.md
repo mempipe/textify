@@ -2,7 +2,7 @@
 
 Textify is a Rust text engine for building editors that keep text and syntax in sync as you type.
 
-> **Early project.** The implementation has not landed in this repository yet. This README describes the incoming 0.5.0 prototype, and details may change.
+> **Early project.** This is a 0.5.0 prototype. The API may change, and no package is published yet. Use it from a checkout.
 
 ## How it works
 
@@ -23,24 +23,173 @@ A user renames the `Docs` node to `Guides`.
 
 The plain text remains the source of truth. The diagram is a view of it.
 
-## What's in the 0.5.0 prototype
+## What it does
 
 - **Persistent text snapshots:** an edit produces a new snapshot and leaves earlier ones intact.
 - **Atomic transactions:** the changes in a transaction apply together or not at all.
 - **UTF-16 position mapping:** carets and selections carry across edits, in the units JavaScript strings use.
-- **Shared text storage:** text can be shared instead of copied.
-- **Incremental syntax:** syntax updates follow text edits, with support for JSON and subsets of Markdown and Mermaid.
-- **Native Rust and WebAssembly:** the engine targets both.
+- **Shared text storage:** the buffer and the syntax can refer to the same text instead of each keeping a copy.
+- **Incremental syntax:** syntax updates follow text edits.
+- **Native Rust and WebAssembly:** the same engine runs in both.
 
-## What the host handles
+Your editor handles rendering, input and collaboration. The core has no JavaScript, UI or [Yrs](https://github.com/y-crdt/y-crdt) dependency.
 
-Textify handles text and syntax. Your editor handles:
+## Set up a clone
 
-- **Rendering:** drawing text, diagrams and selections.
-- **Input:** keyboard, pointer, clipboard and IME.
-- **Collaboration:** syncing edits between people.
+You need [rustup](https://rustup.rs) and [proto](https://moonrepo.dev/docs/proto/install).
 
-Yrs integration is optional and separate from the core. You don't need it to use Textify.
+```bash
+git clone https://github.com/mempipe/textify.git
+cd textify
+rustup toolchain install
+proto use
+pnpm install --frozen-lockfile
+```
+
+`rustup` installs the Rust version and WebAssembly target in `rust-toolchain.toml`. `proto` installs the versions of moon, Node and pnpm in `.prototools`.
+
+Then check formatting, lint, build and test everything:
+
+```bash
+moon check --all
+```
+
+## Use it from Rust
+
+This is the rename above. It needs `textify`, `textify-editor` and `textify-mermaid` as path dependencies on your checkout.
+
+```rust
+use textify::Document;
+use textify_editor::{
+    Affinity, Change, Origin, Snapshot,
+};
+use textify_mermaid::Mermaid;
+
+fn main() {
+    let text = "mindmap
+  root((Launch))
+    Docs
+    Demo
+";
+    let source: Vec<u16> =
+        text.encode_utf16().collect();
+    let before =
+        Snapshot::<Document<Mermaid>>::open(
+            Mermaid, &source,
+        );
+
+    // Docs is at 29..33. The caret is at 38,
+    // the start of Demo.
+    let guides: Vec<u16> =
+        "Guides".encode_utf16().collect();
+    let rename = [Change::new(29..33, &guides)];
+    let edit =
+        before.transaction(Origin::Local, &rename);
+    let after = before.apply(edit).unwrap();
+
+    let caret =
+        after.mapping.map(38, Affinity::After);
+    assert_eq!(caret, Some(40));
+
+    // The old snapshot is unchanged.
+    let old = before.buffer().len();
+    let new = after.snapshot.buffer().len();
+    assert_eq!(new, old + 2);
+}
+```
+
+For text without syntax, depend on `textify-editor` with `default-features = false` and use `Snapshot::<()>`.
+
+To see a language defined with the public API, run the example:
+
+```bash
+cargo run -p textify --example records
+```
+
+The crates support Rust 1.88 and later. Development uses the newer version in `rust-toolchain.toml`.
+
+## Use it from JavaScript
+
+Build the WebAssembly modules:
+
+```bash
+moon run textify-wasm:build
+```
+
+Save this as `packages/textify-wasm/example.mjs` and run it with `node packages/textify-wasm/example.mjs`:
+
+```js
+import {readFile} from 'node:fs/promises'
+import {openEditor} from '@mempipe/textify'
+
+const path = import.meta.resolve(
+  '@mempipe/textify/editor.wasm')
+const module = await WebAssembly.compile(
+  await readFile(new URL(path)))
+
+const source = `mindmap
+  root((Launch))
+    Docs
+    Demo
+`
+const doc = openEditor(module, source, 'mermaid')
+
+const from = source.indexOf('Docs')
+const caret = source.indexOf('Demo')
+doc.apply([{from, to: from + 4, insert: 'Guides'}])
+
+console.log(doc.slice())
+console.log(caret, '->', doc.map(caret)) // 38 -> 40
+```
+
+In a browser, compile the module with `WebAssembly.compileStreaming(fetch(url))` instead. The package's entry imports nothing from Node.
+
+Each function takes a compiled module:
+
+- **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`.
+- **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
+- **`openOutline`** does the same for a Mermaid mindmap. It uses `lines.wasm` or `syntax.wasm`.
+- **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`.
+
+## Language limitations
+
+- **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Some broken input makes it parse the whole document again.
+- **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed.
+- **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
+
+Text a parser doesn't understand is kept as written.
+
+## Project map
+
+Rust crates, in `crates/`:
+
+- **`textify`**: lexer and parser traits, syntax trees and text pages.
+- **`textify-editor`**: the text buffer, transactions and position maps. Syntax is optional.
+- **`textify-json`**: JSON.
+- **`textify-markdown`**: Markdown, with optional embedded Mermaid.
+- **`textify-mermaid`**: Mermaid mindmaps.
+- **`textify-session`**: picks a language at run time. Builds `editor.wasm`.
+- **`textify-adapter`**: syntax inspection. Builds `syntax.wasm`, `lines.wasm` and `json.wasm`.
+
+In `packages/`:
+
+- **`textify-wasm`**: the private JavaScript package `@mempipe/textify`.
+
+## Development
+
+Run one task everywhere, or in one project:
+
+```bash
+moon run :format
+moon run :lint
+moon run :test
+moon run textify-json:test
+moon run textify-wasm:test
+```
+
+`textify-wasm:test` builds the WebAssembly modules first. The `format` task only checks. To fix formatting, run `cargo fmt --all`.
+
+[AGENTS.md](AGENTS.md) has the project's boundaries and the full list of checks.
 
 ## License
 
