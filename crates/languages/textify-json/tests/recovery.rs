@@ -338,6 +338,18 @@ fn typing_a_string() {
         e.local(at..at, r#"""#).error_count(0);
     }
 }
+/// No single object is over half the document, but together the attempts are.
+#[test]
+fn failures_add_up() {
+    for n in SIZES {
+        let list = json(n);
+        let text = format!(r#"{{"a":{{"b":{{"c":{list}}}}}}}"#);
+        let close = 1 + text.rfind(']').unwrap();
+        let e = Editor::open(&format!(r#"[{text},"{}"]"#, "x".repeat(text.len() + 100)));
+        let next = e.edit(close..close + 1, "");
+        assert!(next.doc.work().submitted <= 2 * e.text.len());
+    }
+}
 /// An error at every level of a nested item.
 #[test]
 fn nested_errors() {

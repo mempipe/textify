@@ -1,6 +1,7 @@
 //! Errors in a grammar of statements. Each one is a word and a `;`, in its own
-//! group. No separator stands between two statements, so a missing word at the
-//! start of one sits exactly where the one before it ends.
+//! group. A capital starts a new word. No separator stands between two
+//! statements, so a missing word at the start of one sits exactly where the one
+//! before it ends, and a missing `;` sits where the next one starts.
 use std::ops::Range;
 use textify_syntax::{
     TokenKind,
@@ -65,8 +66,9 @@ fn statements(b: &mut Builder<'_, Program>, last: bool, strict: bool) -> Result<
     while !b.remaining().is_empty() {
         b.start();
         let s = b.remaining();
-        let width = s.iter().position(|&c| c == 59).unwrap_or(s.len());
-        let word = s[..width].iter().all(|c| matches!(c, 97..=122));
+        let ends = |&i: &usize| s[i] == 59 || i > 0 && matches!(s[i], 65..=90);
+        let width = (0..s.len()).find(ends).unwrap_or(s.len());
+        let word = s[..width].iter().all(|c| matches!(c, 65..=90 | 97..=122));
         match (width, word) {
             (0, _) | (_, false) if strict => return Err(b.position()),
             (0, _) => b.issue(Token::Missing, 0),
@@ -74,9 +76,10 @@ fn statements(b: &mut Builder<'_, Program>, last: bool, strict: bool) -> Result<
             _ => b.token(Token::Word, width),
         }
         match b.peek() {
-            Some(_) => b.token(Token::Semicolon, 1),
-            None if strict || !last => return Err(b.position()),
-            None => b.issue(Token::Missing, 0),
+            Some(59) => b.token(Token::Semicolon, 1),
+            None if !last => return Err(b.position()),
+            _ if strict => return Err(b.position()),
+            _ => b.issue(Token::Missing, 0),
         }
         b.finish(Node::Statement);
     }
@@ -105,21 +108,28 @@ fn verify(d: &Document<Program>, text: &[u16]) {
 
 #[test]
 fn a_neighbor_keeps_its_error() {
-    let edited = Document::new(Program, &u("a;;b;"))
-        .edit(0..1, &u("c"))
-        .unwrap();
-    verify(&edited, &u("c;;b;"));
-    assert_eq!(edited.diagnostics().len(), 1);
+    // The error is after the edited statement, then before it.
+    for (text, at, next) in [("a;;b;", 0, "c;;b;"), ("aBd;e;", 2, "aBc;e;")] {
+        let opened = Document::new(Program, &u(text));
+        let edited = opened.edit(at..at + 1, &u("c")).unwrap();
+        verify(&edited, &u(next));
+        assert_eq!(edited.diagnostics().len(), 1);
+    }
 }
 #[test]
 fn every_small_edit() {
     let mut local = 0;
-    for text in ["a;b;?;c;d;e;;f;g;h", ";a;b;c;;d;e;f;!", "a;;;b;c;d;e;?;?;"] {
+    for text in [
+        "a;b;?;c;d;e;;f;g;h",
+        ";a;b;c;;d;e;f;!",
+        "a;;;b;c;d;e;?;?;",
+        "a;bCd;E;fG",
+    ] {
         let text = u(text);
         let opened = Document::new(Program, &text);
         for i in 0..=text.len() {
             for j in i..=text.len().min(i + 4) {
-                for insert in ["", "x", ";", "?", ";;", "y;?"] {
+                for insert in ["", "x", "X", ";", "?", ";;", "y;?"] {
                     let insert = u(insert);
                     let mut next = text.clone();
                     next.splice(i..j, insert.iter().copied());
