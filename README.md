@@ -179,10 +179,13 @@ Rust crates, in `crates/`:
 - **`textify-session`**: picks a language at run time. Builds `editor.wasm`.
 - **`textify-adapter`**: syntax inspection. Builds `syntax.wasm`, `lines.wasm` and `json.wasm`.
 - **`textify-yrs`**: optional collaboration through Yrs.
+- **`textify-bench`**: the code the benchmarks measure. No other crate uses it.
 
 In `packages/`:
 
 - **`textify-wasm`**: the private JavaScript package `@mempipe/textify`.
+
+[`benchmarks/`](benchmarks/README.md) builds, runs and reports the benchmarks.
 
 ## Development
 
@@ -197,6 +200,14 @@ moon run textify-wasm:test
 ```
 
 `textify-wasm:test` builds the WebAssembly modules first. The `format` task only checks. To fix formatting, run `cargo fmt --all`.
+
+### Measure performance
+
+```bash
+moon run benchmarks:run
+```
+
+This times the editor natively and in WebAssembly, and counts the memory it uses. It only runs when you ask for it. The [benchmark guide](benchmarks/README.md) explains the results and how to compare with older engines, and [`benchmarks/results`](benchmarks/results) has a recorded baseline.
 
 ### When CI fails
 
@@ -221,6 +232,8 @@ If it passes for you but fails in CI:
 - **Check the platform.** CI runs on Linux.
 
 [AGENTS.md](AGENTS.md) has the project's boundaries and the checks to run before handing off a change.
+
+[CHANGELOG.md](CHANGELOG.md) lists what is in each version and how to move from 0.4.
 
 ## License
 

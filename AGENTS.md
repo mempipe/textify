@@ -15,6 +15,7 @@ Instructions for coding agents working in this repository. [README.md](README.md
 - Only `textify-yrs` may depend on Yrs. `moon run textify-yrs:isolation` checks this. Keep JavaScript and UI dependencies out of every Rust crate.
 - In `textify-yrs`, Yrs is the authority and Textify follows it. Write every edit to Yrs first. If the projection can't follow a commit, stop serving it.
 - `packages/textify-wasm/src` runs in browsers. It imports nothing from Node.
+- `textify-bench` and `benchmarks/` only measure. No other crate or package may depend on them, and no older engine's source belongs in this repository.
 
 ## Behavior to preserve
 
@@ -40,6 +41,16 @@ cargo +1.88 test --workspace --exclude textify-yrs --locked
 ```
 
 `textify-yrs` declares its own, higher minimum, because Yrs needs it. Don't raise the workspace's to match.
+
+## Benchmarks
+
+`moon run benchmarks:run` is manual. Keep it out of `moon check` and CI.
+
+- Don't change a document, edit, sample count or check. Recorded results would no longer be comparable.
+- Time and count allocations in separate builds.
+- Compare with 0.4 only through `--reference`. The current `owned` mode is a different engine.
+
+[benchmarks/README.md](benchmarks/README.md) explains how to read the results.
 
 ## Build files
 

@@ -1,0 +1,100 @@
+# Benchmarks
+
+These measure the Textify editor natively and in WebAssembly: how long it takes to open, read and edit a document, and how much memory that uses.
+
+Recorded results are in [`results/`](results).
+
+## Run them
+
+[Set up a clone](../README.md#set-up-a-clone), then:
+
+```bash
+moon run benchmarks:run
+```
+
+This builds everything and prints a report. The measuring itself takes about 15 seconds on an Apple M4 Pro. Use a quiet machine on mains power.
+
+Raw samples go to `target/textify-bench/current.json`, which Git ignores. To print the report again:
+
+```bash
+moon run benchmarks:report -- target/textify-bench/current.json
+```
+
+Options go after `--`:
+
+- `--fixture "JSON pretty"` measures one document. Repeat it for more.
+- `--rounds 12` repeats the timings more often. The default is 3.
+- `--heap-only` skips the timings.
+- `--out path.json` saves the raw samples somewhere else.
+
+Benchmarks never run as part of `moon check` or CI. Those only lint the code and check that the documents haven't changed.
+
+## Compare with an older engine
+
+Two older engines are available for comparison. Their source isn't in this repository. You need `Textify-Pages.zip`, the source archive of the 0.5.0 prototype, or a directory extracted from it. Ask a maintainer for it.
+
+```bash
+moon run benchmarks:run -- --reference path/to/Textify-Pages.zip
+moon run benchmarks:run -- --reference path/to/Textify-Pages.zip --against prototype
+```
+
+- **`--against 0.4`** is the default. It compares the current engine with 0.4 in both of its modes: with its own rope (owned storage), and with text shared between the buffer and the syntax. It uses the frozen copy in the archive's `bench/v04`.
+- **`--against prototype`** compares it with the 0.5 prototype that this repository was imported from.
+
+Relative paths start at the repository root. The run stops if the archive or its sources don't match the checksums in [`reference.mjs`](reference.mjs). It never writes to your copy.
+
+The current engine's own `owned` mode isn't the 0.4 rope. Don't use it as the old baseline.
+
+## What is measured
+
+| Document | UTF-16 units |
+| --- | ---: |
+| Mermaid mindmap, 10,000 nodes | 166,916 |
+| Markdown with Mermaid fences | 138,900 |
+| The same Markdown with Chinese and emoji | 161,400 |
+| JSON, 10,000 records, minified | 738,891 |
+| The same JSON, indented | 1,438,892 |
+| JSON, 10,000 records of about 1 KB | 10,638,891 |
+
+For each document, in this order:
+
+1. **Open:** parse it and replace the previous document.
+2. **First pass:** read it once, 4,096 units at a time.
+3. **Same window again:** read the same 4,096 units in the middle.
+4. **Overlapping scroll:** read 4,096 units, moving 512 at a time.
+5. **Scattered windows:** read 4,096 units, jumping 91,939 at a time.
+6. **Short reads:** read 128 units at a time.
+7. **Local typing:** insert and delete one unit in the middle.
+8. **Distributed edits:** change one unit in each of 512 labels across the document.
+9. **Scroll after those edits:** step 4 again.
+
+After steps 7 and 8, outside the timings, the buffer and the text rebuilt from the syntax must both equal the expected text.
+
+The JavaScript slice is timed separately. It includes copying the text out of Wasm and decoding it into a string, and every result is compared with `String.slice`.
+
+The documents, edits, sample counts and checks are the ones from the archive's own benchmark.
+
+## Read the numbers
+
+- **p50 and p95** are calculated in each round. The report shows the median of the rounds. Variants take turns going first.
+- **Relative times** divide the current engine by the older one. Below 1 is faster.
+- **The clock ticks every 41 ns on Apple silicon.** For a read that takes 0.13 µs, one tick is a third of the result.
+- **Placement in the binary matters.** Building the same source in another directory has moved a p95 by about 25%. Before you call a gap a regression, build both engines again from other directories and see whether it stays with the source.
+
+Memory is reported as four separate things. Don't add them up or compare one with another:
+
+- **Rust heap:** the bytes the engine asked for, above the input text. It leaves out the allocator's own overhead. A separate build counts it, so counting never slows a timed run. These numbers are the same on every run.
+- **JS heap:** JavaScript objects, after garbage collection.
+- **Resident memory:** what the operating system assigned to the whole process. It varies between runs.
+- **Wasm memory capacity:** the size of the module's linear memory. It can grow but never shrinks.
+
+The last three come from a new Node process with one document open in the JavaScript editor.
+
+## How it fits together
+
+- [`crates/textify-bench`](../crates/textify-bench) has the measured code and the allocation counter. No other crate depends on it.
+- `build.mjs` builds it against an engine, in a package it generates under `target/`.
+- `run.mjs` measures, `memory.mjs` measures a new process, and `report.mjs` writes the tables.
+- `fixtures.mjs` generates the documents.
+
+To record a new baseline, commit first so that the report names a clean commit. Run the benchmarks, then summarize them in `results/`, named by date. Leave raw samples and built modules out of Git.

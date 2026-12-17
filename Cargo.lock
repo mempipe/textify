@@ -316,6 +316,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "textify-bench"
+version = "0.5.0"
+dependencies = [
+ "textify-editor",
+ "textify-session",
+]
+
+[[package]]
 name = "textify-editor"
 version = "0.5.0"
 dependencies = [
