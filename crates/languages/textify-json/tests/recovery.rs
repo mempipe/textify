@@ -119,7 +119,7 @@ impl Editor {
 }
 
 #[test]
-fn a_valid_document() {
+fn valid_document() {
     for n in SIZES {
         let e = Editor::open(&json(n));
         let next = e.local(e.value(n - 1), "2");
@@ -128,7 +128,7 @@ fn a_valid_document() {
     }
 }
 #[test]
-fn b_error_that_stays() {
+fn error_that_stays() {
     for n in SIZES {
         let mut e = Editor::open(&json(n));
         e = e.local(e.value(0), "");
@@ -140,7 +140,7 @@ fn b_error_that_stays() {
     }
 }
 #[test]
-fn c_opened_invalid() {
+fn opened_invalid() {
     for n in SIZES {
         let mut e = Editor::open(&json(n).replacen(r#""v":1"#, r#""v":"#, 1));
         e.missing(&[0]);
@@ -151,7 +151,7 @@ fn c_opened_invalid() {
     }
 }
 #[test]
-fn d_error_in_the_middle() {
+fn error_in_the_middle() {
     for n in SIZES {
         let e = Editor::open(&json(n));
         let e = e.local(e.value(n / 2), "");
@@ -163,7 +163,7 @@ fn d_error_in_the_middle() {
     }
 }
 #[test]
-fn e_several_errors() {
+fn several_errors() {
     for n in SIZES {
         let ids = [n / 100, n / 4, 3 * n / 4];
         let mut e = Editor::open(&json(n));
@@ -181,7 +181,7 @@ fn e_several_errors() {
     }
 }
 #[test]
-fn f_moved_positions() {
+fn moved_positions() {
     for n in SIZES {
         let e = Editor::open(&json(n));
         let mut e = e.local(e.value(n / 2), "");
@@ -196,9 +196,10 @@ fn f_moved_positions() {
         e.missing(&[n / 2]);
     }
 }
-/// These can change how everything after them is read, so only the result is checked.
+/// Making or repairing these can change how everything after them is read, so
+/// only the result is checked.
 #[test]
-fn g_unsafe_boundaries() {
+fn unsafe_boundaries() {
     for n in SIZES {
         let e = Editor::open(&json(n));
         let v = e.value(n / 2);
@@ -253,6 +254,41 @@ fn neighboring_errors() {
         e.local(e.value(500), "2").error_count(repaired);
     }
 }
+/// These errors can't be recovered alone, because quotes or commas around them
+/// are in doubt. The list they are in still ends where it did.
+#[test]
+fn errors_around_strings() {
+    for n in SIZES {
+        for broken in [
+            r#"{"id":-1 "v":1}"#,       // a missing comma
+            r#"["a" "b"]"#,             // the same between strings
+            r#"{"id":-1,"v" 1}"#,       // a missing colon
+            r#"{"id":-1,"v":"}"#,       // an unclosed quote
+            r#"{"id":-1,v":1}"#,        // an unopened one
+            "{\"id\":-1,\"v\":\"\t\"}", // a raw tab
+        ] {
+            let e = Editor::open(&json(n).replacen(r#"{"id":50,"v":1}"#, broken, 1));
+            assert!(e.doc.error().is_some());
+            for id in [n - 1, 0] {
+                e.local(e.value(id), "2").local(1..1, "0,");
+            }
+        }
+    }
+}
+/// An error at every level of a nested item.
+#[test]
+fn nested_errors() {
+    let mut item = format!(r#""{}""#, "x".repeat(1_000));
+    for _ in 0..16 {
+        item = format!("[{item} 5]");
+    }
+    for n in SIZES {
+        let e = Editor::open(&format!("[{item},{}0]", "1,".repeat(n)));
+        e.error_count(16);
+        let end = e.text.len() - 1;
+        e.local(end - 1..end, "2").error_count(16);
+    }
+}
 /// Only the first 128 errors are listed. Repairing one brings the next into view.
 #[test]
 fn more_errors_than_are_listed() {
@@ -280,6 +316,18 @@ fn more_errors_than_are_listed() {
             e.missing(&listed(&broken));
         }
     }
+}
+
+/// Short cases a fuzzer found, each for a region that was lost or misplaced.
+#[test]
+fn regions_follow_edits() {
+    Editor::open("[1 2,3 4,5]")
+        .edit(1..2, r#""b":0"#)
+        .edit(12..12, "5");
+    Editor::open(r#"[{"id":1,"v":} 5,1,{"k":[1,2,]} 6,3]"#)
+        .edit(12..14, "[]")
+        .edit(16..18, "")
+        .edit(32..33, ",");
 }
 
 const PIECES: [&str; 18] = [

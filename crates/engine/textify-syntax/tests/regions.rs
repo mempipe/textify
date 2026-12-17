@@ -1,6 +1,7 @@
 //! Error regions in a grammar whose windows are wider than they need to be.
-//! A list of items separated by `;`. An item is letters. An empty one is
-//! missing, and anything else is an error.
+//! A list of items that each end with `;`. An item is letters. An empty one is
+//! missing, and anything else is an error. A window ends where the next item
+//! starts, so a missing item can sit right on its end.
 use std::ops::Range;
 use textify_syntax::{
     TokenKind,
@@ -36,7 +37,8 @@ impl Grammar for List {
     fn recover(self, _: (), _: usize, b: &mut Builder<'_, Self>) -> bool {
         items(b, false).is_ok()
     }
-    /// The items the edit touches, and one more on each side.
+    /// The items the edit touches, and one more on the right. An empty range
+    /// takes one more on the left too, so it can reach past the last edit.
     fn window(self, list: &Green<Self>, edit: Range<usize>) -> Option<Window<()>> {
         let end = list.child_count();
         let separators: Vec<_> = (0..end)
@@ -45,8 +47,9 @@ impl Grammar for List {
         let at = |i: usize| list.child(i).unwrap().0;
         let before = separators.iter().filter(|&&i| at(i) < edit.start);
         let after = separators.iter().filter(|&&i| at(i) >= edit.end);
-        let left = before.rev().nth(1).map_or(0, |i| i + 1);
-        let right = after.copied().nth(1).unwrap_or(end);
+        let extra = usize::from(edit.is_empty());
+        let left = before.rev().nth(extra).map_or(0, |i| i + 1);
+        let right = after.copied().nth(1).map_or(end, |i| i + 1);
         (left > 0 || right < end).then_some(Window {
             children: left..right,
             entry: (),
@@ -55,7 +58,7 @@ impl Grammar for List {
 }
 fn items(b: &mut Builder<'_, List>, strict: bool) -> Result<(), usize> {
     b.start();
-    loop {
+    while !b.remaining().is_empty() {
         let s = b.remaining();
         let width = s.iter().position(|&c| c == 59).unwrap_or(s.len());
         let word = s[..width].iter().all(|c| matches!(c, 97..=122));
@@ -65,10 +68,11 @@ fn items(b: &mut Builder<'_, List>, strict: bool) -> Result<(), usize> {
             (_, false) => b.issue(Token::Bad, width),
             _ => b.token(Token::Word, width),
         }
-        if b.remaining().is_empty() {
-            break;
+        match b.peek() {
+            Some(_) => b.token(Token::Semicolon, 1),
+            None if strict => return Err(b.position()),
+            None => b.issue(Token::Missing, 0),
         }
-        b.token(Token::Semicolon, 1)
     }
     b.finish(List);
     Ok(())
