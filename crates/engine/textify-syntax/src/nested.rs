@@ -730,20 +730,22 @@ impl<G: Grammar> Document<G> {
                 let count = |r: &[Region]| r.iter().map(|x| x.errors).sum::<usize>();
                 let first = count(&regions[..replaced.start]);
                 let last = first + count(&regions[replaced.clone()]);
-                let mut regions = regions.to_vec();
-                let mut diagnostics = self.diagnostics.clone();
-                let moved = |r: &mut Range<usize>| {
-                    r.start = r.start - range.len() + insert.len();
-                    r.end = r.end - range.len() + insert.len()
+                let moved = |r: &Range<usize>| {
+                    let at = |p: usize| p - range.len() + insert.len();
+                    at(r.start)..at(r.end)
                 };
-                for r in &mut regions[replaced.end..] {
-                    moved(&mut r.range)
-                }
-                for d in &mut diagnostics[last..] {
-                    moved(&mut d.range)
-                }
-                regions.splice(replaced, fresh);
-                diagnostics.splice(first..last, found);
+                fresh.extend(regions[replaced.end..].iter().map(|r| Region {
+                    range: moved(&r.range),
+                    errors: r.errors,
+                }));
+                found.extend(self.diagnostics[last..].iter().map(|d| Diagnostic {
+                    kind: d.kind,
+                    range: moved(&d.range),
+                }));
+                let mut regions = regions[..replaced.start].to_vec();
+                regions.append(&mut fresh);
+                let mut diagnostics = self.diagnostics[..first].to_vec();
+                diagnostics.append(&mut found);
                 diagnostics.truncate(MAX_DIAGNOSTICS);
                 return Some(Self {
                     runs: self.runs.splice(work.old.clone(), parsed.runs),
