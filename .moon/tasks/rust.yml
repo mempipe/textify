@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/tasks.json
+$schema: 'https://moonrepo.dev/schemas/tasks.json'
+
+inheritedBy:
+  file: 'Cargo.toml'
+
+# moon replays a cached result unless an input changed, so a task's inputs must
+# name everything its result depends on. A crate can depend on any other crate
+# by path, so all of them are inputs to every crate's tasks.
+fileGroups:
+  sources:
+    - '/crates/**/*'
+    - '/Cargo.toml'
+    - '/Cargo.lock'
+    - '/rust-toolchain.toml'
+
+# Each command runs in its crate's directory and covers only that crate.
+tasks:
+  format:
+    command: 'cargo fmt --check'
+    inputs:
+      - '@group(sources)'
+
+  lint:
+    command: 'cargo clippy --all-targets --locked -- --deny warnings'
+    inputs:
+      - '@group(sources)'
+
+  test:
+    command: 'cargo test --locked'
+    inputs:
+      - '@group(sources)'
