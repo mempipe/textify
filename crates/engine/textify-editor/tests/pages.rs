@@ -107,7 +107,7 @@ fn oversized_lines_and_tokens_never_wrap() {
         assert_reads(&changed, &x);
         let mut lines = vec![97; n - 1];
         lines.extend([10, 98, 10, 99]);
-        let s = Snapshot::<textify::Document<textify_markdown::Markdown>>::open(
+        let s = Snapshot::<textify_syntax::Document<textify_markdown::Markdown>>::open(
             textify_markdown::Markdown,
             &lines,
         );

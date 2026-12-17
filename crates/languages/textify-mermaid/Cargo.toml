@@ -8,4 +8,4 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-textify.workspace = true
+textify-syntax.workspace = true

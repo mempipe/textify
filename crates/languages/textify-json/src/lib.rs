@@ -1,5 +1,5 @@
 //! Lossless recursive JSON grammar. All offsets and token widths use UTF-16.
-use textify::{
+use textify_syntax::{
     TokenKind,
     nested::{self, Builder, Grammar, Green, Kind, Window},
 };

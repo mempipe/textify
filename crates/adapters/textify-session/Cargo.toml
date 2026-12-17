@@ -11,7 +11,7 @@ publish.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-textify.workspace = true
+textify-syntax.workspace = true
 textify-editor.workspace = true
 textify-json.workspace = true
 textify-markdown.workspace = true

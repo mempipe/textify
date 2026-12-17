@@ -1,5 +1,5 @@
 // A second grammar, written solely against the generic nested API.
-use textify::{
+use textify_syntax::{
     TokenKind,
     nested::{Builder, Document, Grammar, Green, Kind, Mode},
 };

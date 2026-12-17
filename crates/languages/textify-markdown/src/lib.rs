@@ -1,7 +1,7 @@
 //! ATX headings and triple-backtick fences at column zero, with optional guest parsing.
-use textify::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
 #[cfg(feature = "mermaid")]
 use textify_mermaid::{MermaidLexer, MermaidParser, MermaidSyntax, MermaidToken as M};
+use textify_syntax::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkdownToken {
     Text,
@@ -210,7 +210,7 @@ impl Parser for MarkdownParser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use textify::Document;
+    use textify_syntax::Document;
     #[test]
     fn fences_and_feature_selection() {
         let src: Vec<_> = "# Overview\r\n```mermaid\nmindmap\n  a[Text]\n```\nAfter"

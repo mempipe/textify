@@ -1,5 +1,5 @@
 //! Incremental Mermaid mindmap subset. Indentation counts UTF-16 units.
-use textify::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
+use textify_syntax::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
 pub enum MermaidToken {
@@ -210,7 +210,7 @@ impl MermaidParser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use textify::Document;
+    use textify_syntax::Document;
     #[test]
     fn direct_matches_lexer_and_parser() {
         for (i, k) in MermaidToken::ALL.iter().enumerate() {

@@ -169,9 +169,9 @@ impl Projection for () {
     }
 }
 #[cfg(feature = "syntax")]
-impl<L: textify::Language> Projection for textify::Document<L>
+impl<L: textify_syntax::Language> Projection for textify_syntax::Document<L>
 where
-    textify::Document<L>: Send + Sync + 'static,
+    textify_syntax::Document<L>: Send + Sync + 'static,
 {
     fn backing(self: &Arc<Self>) -> Option<Arc<dyn TextSource>> {
         Some(self.clone())
@@ -185,9 +185,9 @@ where
     }
 }
 #[cfg(feature = "syntax")]
-impl<G: textify::nested::Grammar> Projection for textify::nested::Document<G>
+impl<G: textify_syntax::nested::Grammar> Projection for textify_syntax::nested::Document<G>
 where
-    textify::nested::Document<G>: Send + Sync + 'static,
+    textify_syntax::nested::Document<G>: Send + Sync + 'static,
 {
     fn backing(self: &Arc<Self>) -> Option<Arc<dyn TextSource>> {
         Some(self.clone())
@@ -304,9 +304,9 @@ impl<S: Projection> Snapshot<S> {
 }
 
 #[cfg(feature = "syntax")]
-impl<L: textify::Language> TextSource for textify::Document<L>
+impl<L: textify_syntax::Language> TextSource for textify_syntax::Document<L>
 where
-    textify::Document<L>: Send + Sync + 'static,
+    textify_syntax::Document<L>: Send + Sync + 'static,
 {
     fn visit(&self, r: Range<usize>, f: &mut dyn FnMut(&[u16])) {
         self.visit_text(r, f).expect("valid buffer range");
@@ -317,9 +317,9 @@ where
 }
 
 #[cfg(feature = "syntax")]
-impl<G: textify::nested::Grammar> TextSource for textify::nested::Document<G>
+impl<G: textify_syntax::nested::Grammar> TextSource for textify_syntax::nested::Document<G>
 where
-    textify::nested::Document<G>: Send + Sync + 'static,
+    textify_syntax::nested::Document<G>: Send + Sync + 'static,
 {
     fn visit(&self, r: Range<usize>, f: &mut dyn FnMut(&[u16])) {
         self.visit_text(r, f).expect("valid buffer range");

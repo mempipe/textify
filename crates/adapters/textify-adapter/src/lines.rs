@@ -1,9 +1,9 @@
 //! Compatibility layer for the v4 fixture protocol and JavaScript adapter.
-pub use textify::Document;
-use textify::{Kind, TokenKind};
 pub use textify_markdown::Markdown;
 pub use textify_mermaid::Mermaid as Outline;
 pub(crate) use textify_mermaid::{MermaidSyntax, MermaidToken};
+pub use textify_syntax::Document;
+use textify_syntax::{Kind, TokenKind};
 pub(crate) fn kind_id(k: Kind<MermaidToken, MermaidSyntax>) -> usize {
     match k {
         Kind::Document => 0,

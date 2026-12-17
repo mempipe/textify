@@ -6,7 +6,7 @@ use textify_markdown::Markdown;
 #[test]
 fn exact_same_backing_and_detached_lifetime() {
     let text: Vec<_> = "abc\n🙂\n".encode_utf16().collect();
-    let d = Snapshot::<textify::Document<Markdown>>::open(Markdown, &text);
+    let d = Snapshot::<textify_syntax::Document<Markdown>>::open(Markdown, &text);
     let p = d.syntax().line(0).unwrap().1.source.as_ptr();
     assert!(d.buffer().is_shared());
     d.buffer()
@@ -51,7 +51,7 @@ fn cross_leaf_unicode_and_mixed_edits() {
     };
     let mut text: Vec<_> = "字🌐\r\na".repeat(1024).encode_utf16().collect();
     text.extend([97; 8192]);
-    let mut doc = Snapshot::<textify::Document<Markdown>>::open(Markdown, &text);
+    let mut doc = Snapshot::<textify_syntax::Document<Markdown>>::open(Markdown, &text);
     for i in 0..2000 {
         let n = text.len();
         let from = next(n + 1);

@@ -1,6 +1,8 @@
 //! A third language, using only the public core API.
 //! Each nonempty record consists of a key, an equals sign and a value.
-use textify::{Document, Kind, Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
+use textify_syntax::{
+    Document, Kind, Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink,
+};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Part {

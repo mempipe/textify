@@ -1,8 +1,8 @@
 //! Runtime language selection for hosts. Native clients can also use Snapshot<S> directly.
-use textify::Document;
 use textify_editor::{Buffer, Change, ChangeSet, Error, Origin, Projection, Snapshot};
 use textify_markdown::Markdown;
 use textify_mermaid::Mermaid;
+use textify_syntax::Document;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 #[derive(Clone)]
@@ -62,7 +62,7 @@ impl Session {
     }
     /// Expensive, intended for diagnostics and differential tests.
     pub fn syntax_source(&self) -> Vec<u16> {
-        fn lines<L: textify::Language>(d: &Document<L>) -> Vec<u16> {
+        fn lines<L: textify_syntax::Language>(d: &Document<L>) -> Vec<u16> {
             (0..d.line_count())
                 .flat_map(|i| d.line(i).unwrap().1.source.iter().copied())
                 .collect()

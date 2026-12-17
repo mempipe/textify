@@ -110,11 +110,11 @@ fn syntax_and_text_agree_after_batches() {
         fixed.buffer().slice(0..14).unwrap()
     );
     assert_eq!(doc.syntax().green().source(), source);
-    fn lines<L: textify::Language>(lang: L)
+    fn lines<L: textify_syntax::Language>(lang: L)
     where
-        textify::Document<L>: Send + Sync + 'static,
+        textify_syntax::Document<L>: Send + Sync + 'static,
     {
-        let x = Snapshot::<textify::Document<L>>::open(lang, &[65, 10, 66, 10]);
+        let x = Snapshot::<textify_syntax::Document<L>>::open(lang, &[65, 10, 66, 10]);
         let u = x
             .apply(x.transaction(
                 Origin::Remote,

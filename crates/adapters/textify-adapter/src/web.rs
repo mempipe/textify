@@ -29,8 +29,8 @@ mod lines {
     use crate::lines::{
         Document, Markdown, MermaidSyntax, MermaidToken, Outline, OutlineWire, kind_id,
     };
-    use textify::Kind;
     use textify_markdown::MarkdownSyntax as Md;
+    use textify_syntax::Kind;
     thread_local! {
         static DOC:RefCell<Document<Markdown>>=RefCell::new(Document::new(Markdown,&[]));
     }
@@ -175,7 +175,7 @@ mod lines {
 mod json_api {
     use super::*;
     use crate::json;
-    use textify::TokenKind;
+    use textify_syntax::TokenKind;
     thread_local! {
         static JSON:RefCell<json::Document>=RefCell::new(json::Document::new(json::Json,&[]));
         static SOURCE:RefCell<Vec<u16>>=const{RefCell::new(Vec::new())};
@@ -252,8 +252,8 @@ mod json_api {
                     let mut cur = Some(&token);
                     while let Some(node) = cur {
                         let id = match node.green().kind() {
-                            textify::nested::Kind::Token(k) => k.id() as u32,
-                            textify::nested::Kind::Node(k) => 32 + k as u32,
+                            textify_syntax::nested::Kind::Token(k) => k.id() as u32,
+                            textify_syntax::nested::Kind::Node(k) => 32 + k as u32,
                         };
                         let r = node.range();
                         v.extend([id, r.start as u32, r.end as u32, node.index() as u32]);

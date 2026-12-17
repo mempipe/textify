@@ -13,7 +13,7 @@ repository = "https://github.com/mempipe/textify"
 publish = false
 
 [workspace.dependencies]
-textify = { path = "crates/engine/textify" }
+textify-syntax = { path = "crates/engine/textify-syntax" }
 textify-editor = { path = "crates/engine/textify-editor" }
 textify-json = { path = "crates/languages/textify-json" }
 textify-markdown = { path = "crates/languages/textify-markdown" }

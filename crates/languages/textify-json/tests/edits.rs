@@ -1,5 +1,5 @@
-use textify::nested::{Kind, Mode};
 use textify_json::{Document, Json, JsonNode, JsonToken, MAX_DEPTH, Node};
+use textify_syntax::nested::{Kind, Mode};
 fn u(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }

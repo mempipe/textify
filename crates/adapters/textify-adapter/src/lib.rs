@@ -1,5 +1,5 @@
 //! WebAssembly exports and native compatibility utilities.
-pub use textify;
+pub use textify_syntax;
 #[cfg(feature = "lines")]
 mod lines;
 #[cfg(feature = "lines")]

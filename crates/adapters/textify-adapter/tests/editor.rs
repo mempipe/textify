@@ -1,8 +1,8 @@
 use std::sync::Arc;
-use textify::Language;
 use textify_adapter::*;
 use textify_markdown::MarkdownSyntax as Md;
 use textify_mermaid::MermaidSyntax;
+use textify_syntax::Language;
 fn units(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
@@ -153,7 +153,7 @@ fn layouts_and_checkpoints() {
     assert_eq!(t.range(), 12..15);
     assert_eq!(
         t.parent().unwrap().green().kind(),
-        textify::Kind::Node(MermaidSyntax::Item)
+        textify_syntax::Kind::Node(MermaidSyntax::Item)
     );
     let next = d.replace(&t, &[88]).unwrap();
     assert!(next.replace(&t, &[]).is_none());

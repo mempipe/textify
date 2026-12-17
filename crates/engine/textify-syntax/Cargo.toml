@@ -1,5 +1,5 @@
 [package]
-name = "textify"
+name = "textify-syntax"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
