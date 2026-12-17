@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+tasks:
+  isolation:
+    # Yrs must stay optional, so no other crate may depend on it for any
+    # target, feature or test.
+    script: |
+      set -euo pipefail
+      tree=$(cargo tree --workspace --exclude textify-yrs --locked --edges all --target all --all-features --prefix none --format '{p}')
+      if grep -E '^(yrs|textify-yrs) ' <<< "$tree"; then
+        echo 'A crate other than textify-yrs depends on Yrs.' >&2
+        exit 1
+      fi
+    inputs:
+      - '/crates/*/*/Cargo.toml'
+      - '/Cargo.toml'
+      - '/Cargo.lock'
+      - '/rust-toolchain.toml'

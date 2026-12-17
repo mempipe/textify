@@ -1,0 +1,20 @@
+[package]
+name = "textify-editor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+textify-syntax = { workspace = true, optional = true }
+
+[features]
+default = ["syntax"]
+syntax = ["dep:textify-syntax"]
+
+[dev-dependencies]
+textify-json.workspace = true
+textify-markdown.workspace = true
+textify-mermaid.workspace = true
