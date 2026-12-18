@@ -210,7 +210,9 @@ impl<'a> Scan<'a> {
     /// A line in block context, from its first character after the indentation.
     fn node(&mut self, mode: &mut Mode) {
         let start = self.at;
-        if start == 0 && self.rest()[0] == BOM {
+        // A byte order mark takes no column.
+        let bom = usize::from(start == 0 && self.rest()[0] == BOM);
+        if bom > 0 {
             self.take(Unknown, 1)
         }
         let s = self.rest();
@@ -230,15 +232,17 @@ impl<'a> Scan<'a> {
         // A value continues on lines indented past the last dash or key before it.
         let mut min = start;
         while self.rest().first() == Some(&45) && ends(self.rest(), 1) {
-            min = self.at + 1;
+            min = self.at + 1 - bom;
             self.take(Dash, 1);
             self.spaces();
         }
+        // An anchor or a tag before a key is where its entry starts.
+        let entry = self.at;
         self.properties();
         if !self.rest().is_empty()
             && let Some((width, colon)) = key(self.rest())
         {
-            min = self.at + 1;
+            min = entry + 1 - bom;
             self.take(Key, width);
             self.take(Space, colon - width);
             self.take(Colon, 1);

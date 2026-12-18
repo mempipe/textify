@@ -133,6 +133,18 @@ Item - |
         outline(source),
         "Marker --- |\n  Text text\n  Text k: v\nMarker ---\n  Entry k: v\n"
     );
+    // A byte order mark or an anchor before the key doesn't move the key.
+    for source in [
+        "\u{feff}key: |\n text\nnext: 1\n",
+        "&a key: |\n text\nnext: 1\n",
+        "\u{feff}- |\n text\nnext: 1\n",
+    ] {
+        let rows = outline(source);
+        assert_eq!(
+            rows.lines().skip(1).collect::<Vec<_>>(),
+            ["  Text text", "Entry next: 1"]
+        );
+    }
     for header in ["|", ">", "|-", ">+", "|2", "|2-", ">-9"] {
         assert_eq!(
             tokens(&format!("k: {header}")),
