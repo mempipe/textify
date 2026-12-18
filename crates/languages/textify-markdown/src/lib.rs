@@ -227,7 +227,7 @@ impl Parser for MarkdownParser {
     type State = bool; // guest header consumed
     fn parse(
         self,
-        _line: &[u16],
+        _: &[u16],
         t: &[Token<MarkdownToken>],
         state: &mut bool,
     ) -> Syntax<MarkdownSyntax> {
@@ -253,7 +253,7 @@ impl Parser for MarkdownParser {
                         width: t.width,
                     }
                 });
-                let guest = MermaidParser.classify(_line, mapped, state);
+                let guest = MermaidParser.classify(mapped, state);
                 return Syntax {
                     kind: N::Guest(guest.kind),
                     level: guest.level,

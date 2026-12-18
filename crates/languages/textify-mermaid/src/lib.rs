@@ -103,7 +103,15 @@ pub enum Mode {
     #[default]
     Start,
     Front(Front),
+    /// Before the header. Blank lines, comments and directives can come first.
+    Head,
+    /// Inside a directive that opened with `%%{` before the header, until a
+    /// line with `}%%`.
+    Directive,
+    /// After a `mindmap` header.
     Body,
+    /// After any other header. Each line is kept as text.
+    Text,
     /// Between two `~~~` lines.
     Literal,
 }
@@ -125,6 +133,14 @@ fn body(line: &[u16]) -> &[u16] {
     } else {
         line
     }
+}
+
+/// The whitespace Mermaid skips before the header, which is JavaScript's `\s`.
+fn space(c: u16) -> bool {
+    matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
+}
+fn closes_directive(s: &[u16]) -> bool {
+    s.windows(3).any(|w| w == [125, 37, 37])
 }
 
 /// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
@@ -220,7 +236,7 @@ impl MermaidLexer {
                 *mode = if *mode == Mode::Start {
                     OPENED
                 } else {
-                    Mode::Body
+                    Mode::Head
                 };
                 emit(Dashes, line.len());
                 return emit(Eol, src.len() - line.len());
@@ -236,7 +252,42 @@ impl MermaidLexer {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
-            Mode::Start => *mode = Mode::Body,
+            Mode::Text => {
+                emit(Literal, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
+            Mode::Directive => {
+                if closes_directive(line) {
+                    *mode = Mode::Head
+                }
+                emit(Comment, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
+            Mode::Start | Mode::Head => {
+                let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
+                emit(Indent, i);
+                let text = &line[i..];
+                let rest = &text[text.iter().take_while(|&&c| space(c)).count()..];
+                *mode = if rest.is_empty() {
+                    emit(Literal, text.len());
+                    Mode::Head
+                } else if rest.starts_with(&[37, 37]) {
+                    emit(Comment, text.len());
+                    if rest.starts_with(&[37, 37, 123]) && !closes_directive(&rest[3..]) {
+                        Mode::Directive
+                    } else {
+                        Mode::Head
+                    }
+                } else {
+                    emit(Label, text.len());
+                    if eq(rest, HEADER) {
+                        Mode::Body
+                    } else {
+                        Mode::Text
+                    }
+                };
+                return emit(Eol, src.len() - line.len());
+            }
             Mode::Body | Mode::Literal => {}
         }
         let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
@@ -272,18 +323,17 @@ impl Parser for MermaidParser {
     }
     fn parse(
         self,
-        line: &[u16],
+        _: &[u16],
         tokens: &[Token<MermaidToken>],
         ready: &mut bool,
     ) -> Syntax<MermaidSyntax> {
-        self.classify(line, tokens.iter().copied(), ready)
+        self.classify(tokens.iter().copied(), ready)
     }
 }
 impl MermaidParser {
     /// Allows host languages to reuse the guest parser over mapped token kinds.
     pub fn classify(
         self,
-        line: &[u16],
         tokens: impl Iterator<Item = Token<MermaidToken>>,
         ready: &mut bool,
     ) -> Syntax<MermaidSyntax> {
@@ -314,12 +364,13 @@ impl MermaidParser {
         {
             None | Some(Comment | Literal | Fence) => MermaidSyntax::Trivia,
             Some(Dashes) => MermaidSyntax::Delimiter,
-            _ if !*ready && eq(&body(line)[indent..], HEADER) => {
+            // The lexer reads the first line with content as the header,
+            // whatever diagram it names.
+            _ if !*ready => {
                 *ready = true;
                 MermaidSyntax::Header
             }
             Some(Unknown) => MermaidSyntax::Error,
-            _ if !*ready => MermaidSyntax::Error,
             _ => MermaidSyntax::Item,
         };
         Syntax {

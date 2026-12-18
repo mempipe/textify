@@ -194,9 +194,10 @@ fn layouts_and_checkpoints() {
         next.red().token_at(12).unwrap().green().text(),
         Some(&[88][..])
     );
+    // A broken header names a diagram Textify doesn't read, so each line
+    // below it is lexed again as text.
     let broken = d.edit(0..1, &[88]).unwrap();
-    assert_eq!((broken.lexed, broken.rebuilt), (1, 3));
-    assert!(Arc::ptr_eq(labels, &broken.line(1).unwrap().1.tokens));
+    assert_eq!((broken.lexed, broken.rebuilt), (3, 3));
 }
 
 #[test]
