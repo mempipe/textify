@@ -163,6 +163,13 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most errors don't slow down edits elsewhere. An edit can still parse the whole document again, for example when there are 128 problems or more, inside a string that isn't closed yet, at the end of text whose brackets aren't closed yet, or after the outermost value. An extra closing bracket can end that value early.
 - **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed.
+- **YAML:** a subset, in the `textify-yaml` crate. It isn't part of the editor session or the WebAssembly modules yet.
+  - It reads block mappings and sequences, comments, `---` and `...`, block scalars (`|` and `>`), and plain and quoted scalars that end on their line.
+  - A flow collection such as `{a: [1, 2]}` is split into tokens, with no tree inside it.
+  - Anchors, aliases, tags, `?` keys, directives and lines indented with a tab are kept as unknown text. So is a quoted scalar that doesn't end on its line. Nothing is reported as an error yet.
+  - A plain scalar that continues on the next line isn't joined to its first line.
+  - Values stay text. Textify doesn't decide that `true` is a boolean, and it doesn't process escapes.
+  - One line is one node. In `- key: value`, the entries on the lines below are children of the `-` line, though YAML makes them siblings of `key`.
 - **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
 
 Text a parser doesn't understand is kept as written.
@@ -178,6 +185,7 @@ Rust crates, grouped by responsibility in `crates/`:
   - **`textify-json`**: JSON.
   - **`textify-markdown`**: Markdown, with optional embedded Mermaid.
   - **`textify-mermaid`**: Mermaid mindmaps.
+  - **`textify-yaml`**: a YAML subset.
 - **`extensions/`**
   - **`textify-yrs`**: optional collaboration through Yrs.
 - **`adapters/`**

@@ -20,6 +20,7 @@ The crates are grouped into directories by what they are responsible for. **The 
 - **`textify-json`**
 - **`textify-markdown`**: can parse Mermaid in fenced blocks, through its optional `mermaid` feature.
 - **`textify-mermaid`**
+- **`textify-yaml`**: not used by an adapter yet.
 
 ### Extensions
 
@@ -51,6 +52,7 @@ The crates are grouped into directories by what they are responsible for. **The 
 | `textify-json` | `textify-syntax` |
 | `textify-mermaid` | `textify-syntax` |
 | `textify-markdown` | `textify-syntax`, `textify-mermaid` (optional) |
+| `textify-yaml` | `textify-syntax` |
 | `textify-yrs` | `textify-editor`, Yrs |
 | `textify-session` | engine and all languages |
 | `textify-adapter` | `textify-syntax`, languages (optional) |
