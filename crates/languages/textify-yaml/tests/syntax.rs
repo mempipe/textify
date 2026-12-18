@@ -342,3 +342,24 @@ fn the_source_is_kept_exactly() {
         "Entry a:\n  Entry b: |\n    Text x\n  Entry c: 1\n"
     )
 }
+#[test]
+fn an_indentation_or_a_depth_past_255_counts_as_255() {
+    let kinds = |source: &str| {
+        let d = doc(source);
+        (0..d.line_count())
+            .map(|i| d.line(i).unwrap().1.syntax.kind)
+            .collect::<Vec<_>>()
+    };
+    use textify_yaml::YamlSyntax::{Entry, Text, Value};
+    let (deep, mid) = (" ".repeat(300), " ".repeat(100));
+    // The block scalar still ends at a line that is clearly outside it, but
+    // no longer at a key of its own indentation.
+    let source = format!("{deep}k: |\n{deep}  text\n{deep}k: 1\n{mid}k: 1\n");
+    assert_eq!(kinds(&source), [Entry, Text, Text, Entry]);
+    let near = " ".repeat(250);
+    let source = format!("{near}k: |\n{near}  text\n{near}k: 1\n");
+    assert_eq!(kinds(&source), [Entry, Text, Entry]);
+    // A flow collection that opens 256 brackets is still open on the next line.
+    let source = format!("k: {}\n  x: 1\n", "[".repeat(256));
+    assert_eq!(kinds(&source), [Entry, Value]);
+}

@@ -170,6 +170,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - A plain scalar that continues on the next line isn't joined to its first line.
   - Values stay text. Textify doesn't decide that `true` is a boolean, and it doesn't process escapes.
   - One line is one node. In `- key: value`, the entries on the lines below are children of the `-` line, though YAML makes them siblings of `key`.
+  - An indentation or a nesting depth past 255 counts as 255.
 - **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
 
 Text a parser doesn't understand is kept as written.

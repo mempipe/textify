@@ -69,14 +69,21 @@ pub enum YamlSyntax {
     Unknown,
 }
 /// What the lines after this one belong to.
+///
+/// Every line keeps two of these, and so does every line of a language that
+/// embeds this one. An indentation or a depth past 255 counts as 255 to keep
+/// them small.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Mode {
     #[default]
     Plain,
     /// A block scalar. Lines indented at least this far are its text.
-    Scalar(usize),
+    Scalar(u8),
     /// A flow collection, with the indentation it needs and its open brackets.
-    Flow(usize, usize),
+    Flow(u8, u8),
+}
+fn small(n: usize) -> u8 {
+    n.min(255) as u8
 }
 #[derive(Clone, Copy)]
 pub struct Yaml;
@@ -162,12 +169,14 @@ fn key(s: &[u16]) -> Option<(usize, usize)> {
     (s.get(colon) == Some(&58) && ends(s, colon + 1)).then_some((width, colon))
 }
 
-struct Scan<'a, F> {
+/// Not generic over where its tokens go, so that every language that embeds
+/// this one shares the same code.
+struct Scan<'a> {
     line: &'a [u16],
     at: usize,
-    emit: F,
+    emit: &'a mut dyn FnMut(YamlToken, usize),
 }
-impl<'a, F: FnMut(YamlToken, usize)> Scan<'a, F> {
+impl<'a> Scan<'a> {
     fn take(&mut self, kind: YamlToken, width: usize) {
         (self.emit)(kind, width);
         self.at += width
@@ -247,7 +256,7 @@ impl<'a, F: FnMut(YamlToken, usize)> Scan<'a, F> {
                 Some(n) => {
                     self.take(Block, n);
                     self.tail();
-                    *mode = Mode::Scalar(min)
+                    *mode = Mode::Scalar(small(min))
                 }
                 None => self.word(Unknown),
             },
@@ -261,7 +270,7 @@ impl<'a, F: FnMut(YamlToken, usize)> Scan<'a, F> {
             91 | 123 => {
                 let depth = self.flow(0);
                 if depth > 0 {
-                    *mode = Mode::Flow(min, depth)
+                    *mode = Mode::Flow(small(min), small(depth))
                 }
             }
             c if is(c, b"*,]}@`%") || (is(c, b"-?:") && ends(s, 1)) => self.word(Unknown),
@@ -321,7 +330,9 @@ impl<'a, F: FnMut(YamlToken, usize)> Scan<'a, F> {
     }
 }
 impl YamlLexer {
-    fn scan(self, src: &[u16], mode: &mut Mode, emit: impl FnMut(YamlToken, usize)) {
+    /// Lex one line for a language that embeds this one, which maps each token
+    /// into its own kind.
+    pub fn scan(self, src: &[u16], mode: &mut Mode, emit: &mut dyn FnMut(YamlToken, usize)) {
         let line = body(src);
         let indent = line.iter().take_while(|&&c| c == 32).count();
         let mut scan = Scan { line, at: 0, emit };
@@ -333,13 +344,13 @@ impl YamlLexer {
                 scan.take(Indent, indent);
                 scan.spaces();
             }
-            Mode::Scalar(min) if indent >= min => scan.take(Text, line.len()),
+            Mode::Scalar(min) if indent >= min.into() => scan.take(Text, line.len()),
             // A comment or a closing bracket may sit further left than the rest.
-            Mode::Flow(min, depth) if indent >= min || is(line[indent], b"]}#") => {
+            Mode::Flow(min, depth) if indent >= min.into() || is(line[indent], b"]}#") => {
                 scan.take(Indent, indent);
-                let depth = scan.flow(depth);
+                let depth = scan.flow(depth.into());
                 *mode = if depth > 0 {
-                    Mode::Flow(min, depth)
+                    Mode::Flow(min, small(depth))
                 } else {
                     Mode::Plain
                 }
@@ -357,7 +368,7 @@ impl Lexer for YamlLexer {
     type State = Mode;
     type Kind = YamlToken;
     fn lex(self, src: &[u16], mode: &mut Mode, tokens: &mut TokenSink<YamlToken>) {
-        self.scan(src, mode, |k, w| tokens.emit(k, w))
+        self.scan(src, mode, &mut |k, w| tokens.emit(k, w))
     }
 }
 impl Parser for YamlParser {
@@ -375,7 +386,15 @@ impl Parser for YamlParser {
         }
     }
     fn parse(self, _: &[u16], tokens: &[Token<YamlToken>], _: &mut ()) -> Syntax<YamlSyntax> {
-        let level = match tokens.first() {
+        self.classify(tokens.iter().copied())
+    }
+}
+impl YamlParser {
+    /// Name the line that a language embedding this one has lexed with
+    /// [`YamlLexer::scan`].
+    pub fn classify(self, tokens: impl Iterator<Item = Token<YamlToken>>) -> Syntax<YamlSyntax> {
+        let mut tokens = tokens.peekable();
+        let level = match tokens.peek() {
             Some(t) if t.kind == Indent => t.width,
             _ => 0,
         };
