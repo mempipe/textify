@@ -22,7 +22,7 @@ pub enum YamlToken {
     Quoted,
     /// The header of a block scalar, such as `|` or `>-`.
     Block,
-    /// One line of a block scalar, with its indentation.
+    /// One line of a block scalar, after its indentation.
     Text,
     /// `[` or `{`.
     Open,
