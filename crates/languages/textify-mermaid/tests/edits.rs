@@ -176,10 +176,12 @@ fn a_frontmatter_edit_leaves_the_diagram_alone() {
     let next = replace(&d, &mut text.clone(), key..key, &u(" |"));
     let under = if cfg!(feature = "yaml") { 3 } else { 1 };
     assert_eq!((next.rebuilt, next.lexed), (under, under));
-    // Without its closing line, the frontmatter ends at the header.
+    // Without its closing line, the frontmatter ends at the header. Without
+    // YAML it takes the rest of the document.
     let close = source.find("---\nmindmap").unwrap();
     let open = replace(&d, &mut text, close..close + 4, &[]);
-    assert_eq!((open.rebuilt, open.lexed), (1, 1));
+    let after = if cfg!(feature = "yaml") { 1 } else { lines - 5 };
+    assert_eq!((open.rebuilt, open.lexed), (after, after));
     assert_eq!(open.line_count(), lines - 1);
     // Without its opening line, its four other lines are read as the diagram.
     let none = replace(&d, &mut u(&source), 0..4, &[]);

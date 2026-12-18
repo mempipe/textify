@@ -113,10 +113,9 @@ fn a_line_inside_frontmatter_is_never_the_header() {
 }
 #[cfg(feature = "yaml")]
 #[test]
-fn a_value_that_reaches_the_first_column_keeps_a_header_line() {
+fn a_value_that_may_reach_the_first_column_keeps_a_header_line() {
     use textify_yaml::YamlSyntax::{Text, Value};
     let yaml = MermaidSyntax::Yaml;
-    // A flow collection that starts at the first column may continue there.
     assert_eq!(
         kinds("---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n"),
         [
@@ -133,12 +132,25 @@ fn a_value_that_reaches_the_first_column_keeps_a_header_line() {
         kinds("---\n|\nmindmap\n---\nmindmap\n"),
         [Delimiter, yaml(Value), yaml(Text), Delimiter, Header]
     );
-    // One that starts under a key doesn't reach the first column.
+    // A flow collection may continue at the first column wherever it started.
+    let indented = kinds("---\n  {title:\nmindmap\n}\n---\nmindmap\n  root\n");
+    assert_eq!(indented[4..], [Delimiter, Header, Item]);
+    assert!(!indented[..4].contains(&Header));
+    assert!(!kinds("---\ntitle: [a,\nmindmap\n  root\n").contains(&Header));
+}
+#[cfg(not(feature = "yaml"))]
+#[test]
+fn without_yaml_only_a_delimiter_ends_frontmatter() {
     assert_eq!(
-        kinds("---\ntitle: [a,\nmindmap\n  root\n")[2..],
-        [Header, Item]
+        kinds("---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n"),
+        [Delimiter, Trivia, Trivia, Trivia, Delimiter, Header, Item]
+    );
+    assert_eq!(
+        kinds("---\ntitle: Plan\nmindmap\n  root\n"),
+        [Delimiter, Trivia, Trivia, Trivia]
     );
 }
+#[cfg(feature = "yaml")]
 #[test]
 fn frontmatter_that_is_never_closed_ends_at_the_header() {
     let kinds = kinds("---\ntitle: Plan\nmindmap\n  root\n    a\n");

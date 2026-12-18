@@ -125,16 +125,13 @@ fn body(line: &[u16]) -> &[u16] {
     }
 }
 
-/// Whether the YAML is inside a value that started at the first column, and
-/// so takes a line that starts there.
+/// Whether the YAML is inside a value that may take a line that starts at
+/// the first column: a block scalar that started there, or a flow
+/// collection, which may continue there when it is the whole document.
 #[cfg(feature = "yaml")]
-fn reaches_first_column(yaml: Front) -> bool {
+fn may_reach_first_column(yaml: Front) -> bool {
     use textify_yaml::Mode::{Flow, Scalar};
-    matches!(yaml, Scalar(0) | Flow(0, _))
-}
-#[cfg(not(feature = "yaml"))]
-fn reaches_first_column(_: Front) -> bool {
-    false
+    matches!(yaml, Scalar(0) | Flow(..))
 }
 /// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
 fn delimiter(line: &[u16]) -> bool {
@@ -236,7 +233,9 @@ impl MermaidLexer {
             }
             // Frontmatter that is never closed ends where the diagram starts.
             // A header at the first column can't be part of a YAML mapping.
-            Mode::Front(yaml) if eq(line, HEADER) && !reaches_first_column(yaml) => {
+            // Without YAML nothing rules out that it is part of a value.
+            #[cfg(feature = "yaml")]
+            Mode::Front(yaml) if eq(line, HEADER) && !may_reach_first_column(yaml) => {
                 *mode = Mode::Body
             }
             #[cfg(feature = "yaml")]
