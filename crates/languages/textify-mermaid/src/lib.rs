@@ -323,18 +323,17 @@ impl Parser for MermaidParser {
     }
     fn parse(
         self,
-        line: &[u16],
+        _: &[u16],
         tokens: &[Token<MermaidToken>],
         ready: &mut bool,
     ) -> Syntax<MermaidSyntax> {
-        self.classify(line, tokens.iter().copied(), ready)
+        self.classify(tokens.iter().copied(), ready)
     }
 }
 impl MermaidParser {
     /// Allows host languages to reuse the guest parser over mapped token kinds.
     pub fn classify(
         self,
-        _line: &[u16],
         tokens: impl Iterator<Item = Token<MermaidToken>>,
         ready: &mut bool,
     ) -> Syntax<MermaidSyntax> {
