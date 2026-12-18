@@ -103,7 +103,12 @@ pub enum Mode {
     #[default]
     Start,
     Front(Front),
+    /// Before the header. Blank and comment lines can come first.
+    Head,
+    /// After a `mindmap` header.
     Body,
+    /// After any other header. Each line is kept as text.
+    Text,
     /// Between two `~~~` lines.
     Literal,
 }
@@ -220,7 +225,7 @@ impl MermaidLexer {
                 *mode = if *mode == Mode::Start {
                     OPENED
                 } else {
-                    Mode::Body
+                    Mode::Head
                 };
                 emit(Dashes, line.len());
                 return emit(Eol, src.len() - line.len());
@@ -236,13 +241,24 @@ impl MermaidLexer {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
-            Mode::Start => *mode = Mode::Body,
-            Mode::Body | Mode::Literal => {}
+            Mode::Text => {
+                emit(Literal, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
+            Mode::Start => *mode = Mode::Head,
+            Mode::Head | Mode::Body | Mode::Literal => {}
         }
         let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
         emit(Indent, i);
         let text = &line[i..];
-        if text == [126, 126, 126] {
+        if *mode == Mode::Head && !text.is_empty() && !text.starts_with(&[37, 37]) {
+            *mode = if eq(text, HEADER) {
+                Mode::Body
+            } else {
+                Mode::Text
+            };
+            emit(Label, text.len())
+        } else if text == [126, 126, 126] {
             *mode = if *mode == Mode::Literal {
                 Mode::Body
             } else {
@@ -283,7 +299,7 @@ impl MermaidParser {
     /// Allows host languages to reuse the guest parser over mapped token kinds.
     pub fn classify(
         self,
-        line: &[u16],
+        _line: &[u16],
         tokens: impl Iterator<Item = Token<MermaidToken>>,
         ready: &mut bool,
     ) -> Syntax<MermaidSyntax> {
@@ -314,12 +330,13 @@ impl MermaidParser {
         {
             None | Some(Comment | Literal | Fence) => MermaidSyntax::Trivia,
             Some(Dashes) => MermaidSyntax::Delimiter,
-            _ if !*ready && eq(&body(line)[indent..], HEADER) => {
+            // The lexer reads the first line with content as the header,
+            // whatever diagram it names.
+            _ if !*ready => {
                 *ready = true;
                 MermaidSyntax::Header
             }
             Some(Unknown) => MermaidSyntax::Error,
-            _ if !*ready => MermaidSyntax::Error,
             _ => MermaidSyntax::Item,
         };
         Syntax {

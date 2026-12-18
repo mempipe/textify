@@ -45,7 +45,7 @@ fn kinds(s: &str) -> Vec<MermaidSyntax> {
         .map(|i| d.line(i).unwrap().1.syntax.kind)
         .collect()
 }
-use MermaidSyntax::{Delimiter, Error, Header, Item, Trivia};
+use MermaidSyntax::{Delimiter, Header, Item, Trivia};
 
 const FRONT: &str = "---\ntitle: Plan\nconfig:\n  theme: dark # note\n  list:\n    - a\n---\n";
 
@@ -137,13 +137,13 @@ fn frontmatter_opens_on_the_first_line_only() {
     assert_eq!(kinds("mindmap\n---\n  root\n"), [Header, Item, Item]);
     assert_eq!(
         kinds("\n---\ntitle: Plan\n---\nmindmap\n"),
-        [Trivia, Error, Error, Error, Header]
+        [Trivia, Header, Trivia, Trivia, Trivia]
     );
-    assert_eq!(kinds("%% note\n---\n")[1], Error);
+    assert_eq!(kinds("%% note\n---\n")[1], Header);
     // Nor does it open again after it has closed.
     assert_eq!(
         kinds("---\n---\n---\ntitle: Plan\nmindmap\n"),
-        [Delimiter, Delimiter, Error, Error, Header]
+        [Delimiter, Delimiter, Header, Trivia, Trivia]
     );
 }
 #[test]
@@ -154,7 +154,7 @@ fn a_delimiter_is_three_dashes_alone_on_the_line() {
     }
     for open in ["----", "--- a", " ---", "--", "\u{feff}---"] {
         let source = format!("{open}\ntitle: Plan\n---\nmindmap\n");
-        assert_eq!(kinds(&source)[..3], [Error, Error, Error], "{open:?}");
+        assert_eq!(kinds(&source)[..3], [Header, Trivia, Trivia], "{open:?}");
     }
     // The closing line follows the same rule.
     for close in ["----", "--- a", " ---", "..."] {

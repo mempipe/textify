@@ -177,7 +177,9 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - `---` and `...` each open a branch. Lines after a `...` are under it until the next marker.
   - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.
   - An indentation or a nesting depth past 255 counts as 255.
-- **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
+- **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text.
+  - The first line that isn't blank, a comment or frontmatter is the header. It says which diagram the lines below it are.
+  - Any header other than `mindmap`, such as `gantt`, keeps every line below it as text, with no errors. So does a line written before `mindmap`, which Mermaid rejects.
   - A diagram may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only, and its `---` lines start at the first column. Mermaid also accepts them indented.
   - Frontmatter that is never closed takes the rest of the diagram, because a `mindmap` line can be part of a YAML value. Mermaid rejects such a diagram, and one whose frontmatter has no lines. Textify marks neither as an error.
 

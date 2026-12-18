@@ -50,6 +50,8 @@ const SOURCES: &[&str] = &[
     "---\r\ntitle: \"open\r\nmindmap\r\n  root\r\n    %% note\r\n    a\r\n",
     "mindmap\n  root\n---\n    a\n---\n",
     "---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n    a\n",
+    "%% c\n\ngantt\n  section S\n  T :a1, 2026-12-01, 3d\n",
+    "flowchart LR\n  A[x] --> B\n---\nmindmap\n  root\n",
 ];
 /// Characters that open, close or move a construct.
 const PIECES: &[&str] = &[
@@ -62,6 +64,7 @@ const PIECES: &[&str] = &[
     "\n---\n",
     "mindmap",
     "mindmap\n",
+    "gantt\n",
     "~~~\n",
     ":",
     ": ",
@@ -181,7 +184,26 @@ fn a_frontmatter_edit_leaves_the_diagram_alone() {
     let open = replace(&d, &mut text, close..close + 4, &[]);
     assert_eq!((open.rebuilt, open.lexed), (lines - 5, lines - 5));
     assert_eq!(open.line_count(), lines - 1);
-    // Without its opening line, its four other lines are read as the diagram.
+    // Without its opening line, its first line is the header of a diagram
+    // Textify doesn't read, so every line below it is text.
     let none = replace(&d, &mut u(&source), 0..4, &[]);
-    assert_eq!(none.rebuilt, 4);
+    assert_eq!(none.rebuilt, lines - 1);
+}
+#[test]
+fn changing_the_header() {
+    let mut text = u("mindmap\n  root((Plan))\n    a[A]\n      b\n%% c\n");
+    let mut d = Document::new(Mermaid, &text);
+    let original = text.clone();
+    // Each header is deleted one unit at a time, which leaves the next line
+    // as the header for a while, and then the next one is typed.
+    for header in ["gantt", "flowchart LR", "mindmap"] {
+        let end = text.iter().position(|&c| c == 10).unwrap();
+        for _ in 0..end {
+            d = replace(&d, &mut text, 0..1, &[])
+        }
+        for (i, unit) in u(header).iter().enumerate() {
+            d = replace(&d, &mut text, i..i, &[*unit])
+        }
+    }
+    assert_eq!(text, original);
 }

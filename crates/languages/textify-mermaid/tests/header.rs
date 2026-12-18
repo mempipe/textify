@@ -1,0 +1,94 @@
+//! The header says which diagram the lines below it are.
+use MermaidSyntax::{Header, Item, Trivia};
+use textify_mermaid::{Mermaid, MermaidSyntax};
+use textify_syntax::Document;
+
+fn u(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+fn kinds(s: &str) -> Vec<MermaidSyntax> {
+    let d = Document::new(Mermaid, &u(s));
+    (0..d.line_count())
+        .map(|i| d.line(i).unwrap().1.syntax.kind)
+        .collect()
+}
+/// The tokens of each line, without its line ending.
+fn tokens(s: &str) -> Vec<String> {
+    let d = Document::new(Mermaid, &u(s));
+    (0..d.line_count())
+        .map(|i| {
+            let line = d.line(i).unwrap().1;
+            let mut at = 0;
+            let mut out = vec![];
+            for t in line.tokens.iter() {
+                let piece = String::from_utf16_lossy(&line.source[at..at + t.width]);
+                at += t.width;
+                if piece.trim_end_matches(['\r', '\n']) == piece {
+                    out.push(format!("{:?}({piece})", t.kind))
+                }
+            }
+            out.join(" ")
+        })
+        .collect()
+}
+
+#[test]
+fn blank_and_comment_lines_can_come_before_the_header() {
+    assert_eq!(
+        kinds("\n%% note\n%%{init: {\"theme\": \"dark\"}}%%\nmindmap\n  root\n"),
+        [Trivia, Trivia, Trivia, Header, Item]
+    );
+    assert_eq!(kinds("  mindmap\n  root\n"), [Header, Item]);
+}
+
+/// Mermaid 11.17.2 accepts the first three, and rejects the others because
+/// they name no diagram it knows. Textify reads none of them, so it keeps
+/// each as text and reports nothing.
+#[test]
+fn a_diagram_textify_does_not_read_is_text() {
+    for source in [
+        "gantt\n  title A\n  section S\n  T :a1, 2026-12-01, 3d\n",
+        "flowchart LR\n  A[Start] --> B((End))\n",
+        "%% note\n\ngantt\n  section S\n",
+        "mindma\n  root\n    a[A\n",
+        "Mindmap\n  root\n",
+        "mindmap  \n  root\n",
+        "hello\nmindmap\n  root\n",
+    ] {
+        let kinds = kinds(source);
+        let header = kinds.iter().position(|&k| k == Header).unwrap();
+        assert!(kinds[..header].iter().all(|&k| k == Trivia), "{source:?}");
+        assert!(
+            kinds[header + 1..].iter().all(|&k| k == Trivia),
+            "{source:?}"
+        );
+        for line in &tokens(source)[header + 1..] {
+            assert!(
+                line.is_empty() || line.starts_with("Literal("),
+                "{source:?}: {line}"
+            );
+        }
+    }
+}
+
+#[test]
+fn frontmatter_comes_before_any_header() {
+    let source = "---\ntitle: Plan\n---\ngantt\n  section S\n";
+    let kinds = kinds(source);
+    assert_eq!(kinds[2..], [MermaidSyntax::Delimiter, Header, Trivia]);
+    assert_eq!(tokens(source)[4], "Literal(  section S)");
+}
+
+/// A line of the diagram is one token, whatever it holds.
+#[test]
+fn a_line_of_text_is_one_token() {
+    assert_eq!(
+        tokens("gantt\n  A[x] :a1, 3d\n\n%% c\n"),
+        [
+            "Label(gantt)",
+            "Literal(  A[x] :a1, 3d)",
+            "",
+            "Literal(%% c)"
+        ]
+    );
+}
