@@ -163,7 +163,23 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most errors don't slow down edits elsewhere. An edit can still parse the whole document again, for example when there are 128 problems or more, inside a string that isn't closed yet, at the end of text whose brackets aren't closed yet, or after the outermost value. An extra closing bracket can end that value early.
 - **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed.
+  - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
+  - Frontmatter that is never closed takes the rest of the file.
+- **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.
+  - It reads block mappings and sequences, comments, `---` and `...`, block scalars (`|` and `>`), and plain and quoted scalars that end on their line.
+  - A flow collection such as `{a: [1, 2]}` is split into tokens, with no tree inside it.
+  - Anchors, aliases, tags, `?` keys, directives and lines indented with a tab are kept as unknown text. So is a quoted scalar that doesn't end on its line. Nothing is reported as an error yet.
+  - A plain scalar that continues on the next line isn't joined to its first line. A continuation that starts with `-`, `[`, `{`, `|` or `>` is read as that construct, not as text.
+  - A block scalar takes every line indented more than its key. Its indentation indicator isn't used. So a comment below it that is indented less than its text, but more than its key, is read as part of it.
+  - A block scalar or a flow collection that starts on the line below its key continues on lines indented at least as far as that line. YAML also accepts less, down to one more than the key.
+  - Values stay text. Textify doesn't decide that `true` is a boolean, and it doesn't process escapes.
+  - One line is one node. In `- key: value`, the entries on the lines below are children of the `-` line, though YAML makes them siblings of `key`.
+  - `---` and `...` each open a branch. Lines after a `...` are under it until the next marker.
+  - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.
+  - An indentation or a nesting depth past 255 counts as 255.
 - **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
+  - A diagram may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only, and its `---` lines start at the first column. Mermaid also accepts them indented.
+  - Frontmatter that is never closed takes the rest of the diagram, because a `mindmap` line can be part of a YAML value. Mermaid rejects such a diagram, and one whose frontmatter has no lines. Textify marks neither as an error.
 
 Text a parser doesn't understand is kept as written.
 
@@ -176,8 +192,9 @@ Rust crates, grouped by responsibility in `crates/`:
   - **`textify-editor`**: the text buffer, transactions and position maps. Syntax is optional.
 - **`languages/`**
   - **`textify-json`**: JSON.
-  - **`textify-markdown`**: Markdown, with optional embedded Mermaid.
-  - **`textify-mermaid`**: Mermaid mindmaps.
+  - **`textify-markdown`**: Markdown, with optional embedded Mermaid and YAML frontmatter.
+  - **`textify-mermaid`**: Mermaid mindmaps, with optional YAML frontmatter.
+  - **`textify-yaml`**: a YAML subset.
 - **`extensions/`**
   - **`textify-yrs`**: optional collaboration through Yrs.
 - **`adapters/`**

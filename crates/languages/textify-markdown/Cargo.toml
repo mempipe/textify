@@ -9,8 +9,12 @@ publish.workspace = true
 
 [dependencies]
 textify-syntax.workspace = true
-textify-mermaid = { workspace = true, optional = true }
+# Not inherited from the workspace, so that Mermaid comes without YAML unless
+# the `yaml` feature asks for it.
+textify-mermaid = { path = "../textify-mermaid", optional = true, default-features = false }
+textify-yaml = { workspace = true, optional = true }
 
 [features]
-default = ["mermaid"]
+default = ["mermaid", "yaml"]
 mermaid = ["dep:textify-mermaid"]
+yaml = ["dep:textify-yaml", "textify-mermaid?/yaml"]

@@ -9,3 +9,8 @@ publish.workspace = true
 
 [dependencies]
 textify-syntax.workspace = true
+textify-yaml = { workspace = true, optional = true }
+
+[features]
+default = ["yaml"]
+yaml = ["dep:textify-yaml"]

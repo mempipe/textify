@@ -15,11 +15,14 @@ The crates are grouped into directories by what they are responsible for. **The 
 
 ### Languages
 
-`crates/languages` has one crate per language, each with its own grammar. They build on `textify-syntax` alone and don't know about the editor.
+`crates/languages` has one crate per language, each with its own grammar. They build on `textify-syntax` and don't know about the editor.
 
 - **`textify-json`**
-- **`textify-markdown`**: can parse Mermaid in fenced blocks, through its optional `mermaid` feature.
-- **`textify-mermaid`**
+- **`textify-markdown`**: can parse Mermaid in fenced blocks and YAML in frontmatter, through its optional `mermaid` and `yaml` features.
+- **`textify-mermaid`**: can parse YAML in frontmatter, through its optional `yaml` feature.
+- **`textify-yaml`**: embedded by the two above. No adapter offers it as a language of its own yet.
+
+A language that embeds another lexes the lines it owns, and hands each other line to the guest's lexer. It keeps the guest's state inside its own, and wraps the guest's tokens and line kinds in its own. Without the feature, it still finds where the guest's text starts and ends, and keeps those lines as written.
 
 ### Extensions
 
@@ -49,8 +52,9 @@ The crates are grouped into directories by what they are responsible for. **The 
 | `textify-syntax` | – |
 | `textify-editor` | `textify-syntax` (optional) |
 | `textify-json` | `textify-syntax` |
-| `textify-mermaid` | `textify-syntax` |
-| `textify-markdown` | `textify-syntax`, `textify-mermaid` (optional) |
+| `textify-mermaid` | `textify-syntax`, `textify-yaml` (optional) |
+| `textify-markdown` | `textify-syntax`, `textify-mermaid` (optional), `textify-yaml` (optional) |
+| `textify-yaml` | `textify-syntax` |
 | `textify-yrs` | `textify-editor`, Yrs |
 | `textify-session` | engine and all languages |
 | `textify-adapter` | `textify-syntax`, languages (optional) |

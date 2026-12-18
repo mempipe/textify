@@ -1,13 +1,25 @@
 # yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
 $schema: 'https://moonrepo.dev/schemas/project.json'
 
+# Embedded Mermaid and YAML are optional, each on its own.
 tasks:
   test:
     deps:
       - 'test-standalone'
+      - 'test-mermaid'
+      - 'test-yaml'
 
   test-standalone:
-    # Embedded Mermaid is optional.
     command: 'cargo test --no-default-features --locked'
+    inputs:
+      - '@group(sources)'
+
+  test-mermaid:
+    command: 'cargo test --no-default-features --features mermaid --locked'
+    inputs:
+      - '@group(sources)'
+
+  test-yaml:
+    command: 'cargo test --no-default-features --features yaml --locked'
     inputs:
       - '@group(sources)'

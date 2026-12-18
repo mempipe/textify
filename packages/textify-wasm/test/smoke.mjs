@@ -38,3 +38,11 @@ assert.equal(outline.stats().parsed,1)
 assert.equal(other.stats().width,source.length)
 assert.deepEqual(other.pathAt(source.length),[])
 console.log('Wasm outline path, replacement, document isolation and stale occurrence checks passed')
+
+const front='---\ntitle: Plan\n---\n'
+const titled=openOutline(wasmModule,front+source)
+const kindsAt=text=>titled.pathAt((front+source).indexOf(text)).map(n=>n.kind)
+assert.deepEqual(kindsAt('---'),['Dashes','Delimiter','Document'])
+assert.deepEqual(kindsAt('Plan'),['Yaml','Frontmatter','Document'])
+assert.deepEqual(kindsAt('Search'),['Label','Item','Branch','Branch','Document'])
+console.log('Wasm outline frontmatter paths passed')
