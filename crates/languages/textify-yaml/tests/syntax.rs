@@ -84,6 +84,11 @@ Marker --- # two
 Marker ...
 ";
     assert_eq!(outline(source), expected);
+    // Lines after `...` are under it, since only a marker starts a document.
+    assert_eq!(
+        outline("a: 1\n...\nb: 2\n"),
+        "Entry a: 1\nMarker ...\n  Entry b: 2\n"
+    );
     // Dashes that aren't alone at the start of a line are text.
     assert_eq!(
         outline(" ---\n----\n---x\n"),

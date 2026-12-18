@@ -113,6 +113,8 @@ pub enum MarkdownSyntax {
 pub type Front = textify_yaml::Mode;
 #[cfg(not(feature = "yaml"))]
 pub type Front = ();
+// Not `Front::default()`: clippy rejects a unit value passed to a function,
+// which is what that is without YAML.
 #[cfg(feature = "yaml")]
 const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
 #[cfg(not(feature = "yaml"))]

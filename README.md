@@ -171,13 +171,16 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - Anchors, aliases, tags, `?` keys, directives and lines indented with a tab are kept as unknown text. So is a quoted scalar that doesn't end on its line. Nothing is reported as an error yet.
   - A plain scalar that continues on the next line isn't joined to its first line. A continuation that starts with `-`, `[`, `{`, `|` or `>` is read as that construct, not as text.
   - A block scalar takes every line indented more than its key. Its indentation indicator isn't used. So a comment below it that is indented less than its text, but more than its key, is read as part of it.
+  - A block scalar or a flow collection that starts on the line below its key continues on lines indented at least as far as that line. YAML also accepts less, down to one more than the key.
   - Values stay text. Textify doesn't decide that `true` is a boolean, and it doesn't process escapes.
   - One line is one node. In `- key: value`, the entries on the lines below are children of the `-` line, though YAML makes them siblings of `key`.
+  - `---` and `...` each open a branch. Lines after a `...` are under it until the next marker.
   - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.
   - An indentation or a nesting depth past 255 counts as 255.
 - **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
   - A diagram may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only, and its `---` lines start at the first column. Mermaid also accepts them indented.
-  - Frontmatter that is never closed ends at a `mindmap` line that starts at the first column. It doesn't end there while a YAML value that started at the first column is still open. Mermaid rejects such a diagram, and one whose frontmatter has no lines. Textify marks neither as an error.
+  - Frontmatter that is never closed ends at a `mindmap` line that starts at the first column. It doesn't end there while a flow collection is open, or a block scalar that started at the first column, because such a line can be part of that value. Without the `yaml` feature it takes the rest of the diagram.
+  - Mermaid rejects frontmatter that is never closed, and frontmatter with no lines. Textify marks neither as an error.
 
 Text a parser doesn't understand is kept as written.
 
