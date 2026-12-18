@@ -73,3 +73,25 @@ impl OutlineWire for Document<Outline> {
             .sum()
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// A token added to Mermaid takes the next number after the tokens. That
+    /// number must not be one that frontmatter already has.
+    #[test]
+    fn a_number_means_one_kind() {
+        use MermaidSyntax::{Delimiter, Error, Header, Item, Trivia};
+        let own = |t: &&MermaidToken| !matches!(t, MermaidToken::Yaml(_));
+        let mut ids: Vec<_> = MermaidToken::ALL
+            .iter()
+            .filter(own)
+            .map(|&t| kind_id(Kind::Token(t)))
+            .collect();
+        ids.extend([Item, Error, Trivia, Header, Delimiter].map(|n| kind_id(Kind::Node(n))));
+        ids.extend([kind_id(Kind::Document), kind_id(Kind::Branch), 18, 19]);
+        let count = ids.len();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), count);
+    }
+}

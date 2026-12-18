@@ -314,8 +314,5 @@ mod tests {
                 .collect::<Vec<_>>(),
             src
         );
-        for (i, k) in MarkdownToken::ALL.iter().enumerate() {
-            assert_eq!(i, k.id() as usize)
-        }
     }
 }

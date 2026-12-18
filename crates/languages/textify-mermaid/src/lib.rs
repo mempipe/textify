@@ -349,9 +349,6 @@ mod tests {
     use textify_syntax::Document;
     #[test]
     fn direct_matches_lexer_and_parser() {
-        for (i, k) in MermaidToken::ALL.iter().enumerate() {
-            assert_eq!(i, k.id() as usize)
-        }
         let mut out = TokenSink::default();
         for indent in ["", "  ", "\t", "                 "] {
             for label in ["A", "%% note", "a[🧪]", "id((x))", "[]", "a(", "~~~", ""] {

@@ -169,7 +169,8 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - It reads block mappings and sequences, comments, `---` and `...`, block scalars (`|` and `>`), and plain and quoted scalars that end on their line.
   - A flow collection such as `{a: [1, 2]}` is split into tokens, with no tree inside it.
   - Anchors, aliases, tags, `?` keys, directives and lines indented with a tab are kept as unknown text. So is a quoted scalar that doesn't end on its line. Nothing is reported as an error yet.
-  - A plain scalar that continues on the next line isn't joined to its first line.
+  - A plain scalar that continues on the next line isn't joined to its first line. A continuation that starts with `-`, `[`, `{`, `|` or `>` is read as that construct, not as text.
+  - A block scalar takes every line indented more than its key. Its indentation indicator isn't used. So a comment below it that is indented less than its text, but more than its key, is read as part of it.
   - Values stay text. Textify doesn't decide that `true` is a boolean, and it doesn't process escapes.
   - One line is one node. In `- key: value`, the entries on the lines below are children of the `-` line, though YAML makes them siblings of `key`.
   - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.

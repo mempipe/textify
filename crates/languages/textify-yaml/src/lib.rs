@@ -278,7 +278,8 @@ impl<'a> Scan<'a> {
                 let n = plain(s);
                 // A second `key: ` on the line, which YAML rejects.
                 let nested = (0..n).any(|i| s[i] == 58 && (i + 1 == n || blank(s[i + 1])));
-                self.word(if nested { Unknown } else { Scalar })
+                self.take(if nested { Unknown } else { Scalar }, n);
+                self.tail()
             }
         }
     }
@@ -309,9 +310,11 @@ impl<'a> Scan<'a> {
             } else if c == 58 && (quote || stop(1)) {
                 self.take(Colon, 1)
             } else if is(c, b"\"'") {
-                after_quote = quoted(s).is_some();
                 match quoted(s) {
-                    Some(n) => self.take(Quoted, n),
+                    Some(n) => {
+                        after_quote = true;
+                        self.take(Quoted, n)
+                    }
                     None => self.take(Unknown, s.len()),
                 }
             } else {
