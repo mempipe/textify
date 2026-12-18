@@ -355,6 +355,14 @@ fn the_source_is_kept_exactly() {
     )
 }
 #[test]
+fn the_level_of_a_line_is_its_indentation() {
+    let d = doc("a:\n  b: |\n    text\n\n      more\n  - c\n# d\n");
+    let levels: Vec<_> = (0..d.line_count())
+        .map(|i| d.line(i).unwrap().1.syntax.level)
+        .collect();
+    assert_eq!(levels, [0, 2, 4, 0, 6, 2, 0]);
+}
+#[test]
 fn an_indentation_or_a_depth_past_255_counts_as_255() {
     let kinds = |source: &str| {
         let d = doc(source);

@@ -351,7 +351,10 @@ impl YamlLexer {
                 scan.take(Indent, indent);
                 scan.spaces();
             }
-            Mode::Scalar(min) if indent >= min.into() => scan.take(Text, line.len()),
+            Mode::Scalar(min) if indent >= min.into() => {
+                scan.take(Indent, indent);
+                scan.take(Text, line.len() - indent)
+            }
             // A comment or a closing bracket may sit further left than the rest.
             Mode::Flow(min, depth) if indent >= min.into() || is(line[indent], b"]}#") => {
                 scan.take(Indent, indent);
