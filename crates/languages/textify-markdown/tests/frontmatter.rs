@@ -112,21 +112,21 @@ fn a_mermaid_fence_reads_its_own_frontmatter() {
     assert_eq!(kinds[7..10], guest(&[M::Delimiter, M::Header, M::Item]));
     assert_eq!(kinds[10..13], [Fence, Paragraph, Fence]);
     // The second diagram never closes its frontmatter, and the third has none.
-    assert_eq!(kinds[13..16], guest(&[M::Delimiter, M::Header, M::Item]));
+    assert_eq!(kinds[13], MarkdownSyntax::Guest(M::Delimiter));
     assert_eq!(kinds[16..18], [Fence, Fence]);
     assert_eq!(kinds[18..20], guest(&[M::Header, M::Item]));
     assert_eq!(kinds[20..], [Fence, Paragraph]);
+    // What a diagram reads inside its frontmatter is up to `textify-mermaid`,
+    // which has YAML whenever this crate does, and may have it without.
     #[cfg(feature = "yaml")]
     {
         use textify_yaml::YamlSyntax::Entry;
         assert_eq!(kinds[1], MarkdownSyntax::Yaml(Entry));
         assert_eq!(kinds[6], MarkdownSyntax::Guest(M::Yaml(Entry)));
+        assert_eq!(kinds[14..16], guest(&[M::Header, M::Item]));
     }
     #[cfg(not(feature = "yaml"))]
-    assert_eq!(
-        (kinds[1], kinds[6]),
-        (Code, MarkdownSyntax::Guest(M::Trivia))
-    );
+    assert_eq!(kinds[1], Code);
 }
 #[cfg(feature = "mermaid")]
 #[test]
@@ -159,11 +159,10 @@ fn every_kind_has_its_place_in_the_table() {
         assert_eq!(kind.id() as usize, i)
     }
     assert_eq!(MarkdownToken::Dashes.id(), 6);
-    let mermaid = if cfg!(feature = "mermaid") {
-        12 + 16 * usize::from(cfg!(feature = "yaml"))
-    } else {
-        0
-    };
+    #[cfg(feature = "mermaid")]
+    let mermaid = 1 + textify_mermaid::MermaidToken::ALL.len();
+    #[cfg(not(feature = "mermaid"))]
+    let mermaid = 0;
     let yaml = 16 * usize::from(cfg!(feature = "yaml"));
     assert_eq!(MarkdownToken::ALL.len(), 7 + mermaid + yaml);
 }
