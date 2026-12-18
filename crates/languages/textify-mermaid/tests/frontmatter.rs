@@ -111,6 +111,34 @@ fn a_line_inside_frontmatter_is_never_the_header() {
         assert_eq!(kinds[1..6], yaml)
     }
 }
+#[cfg(feature = "yaml")]
+#[test]
+fn a_value_that_reaches_the_first_column_keeps_a_header_line() {
+    use textify_yaml::YamlSyntax::{Text, Value};
+    let yaml = MermaidSyntax::Yaml;
+    // A flow collection that starts at the first column may continue there.
+    assert_eq!(
+        kinds("---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n"),
+        [
+            Delimiter,
+            yaml(Value),
+            yaml(Value),
+            yaml(Value),
+            Delimiter,
+            Header,
+            Item
+        ]
+    );
+    assert_eq!(
+        kinds("---\n|\nmindmap\n---\nmindmap\n"),
+        [Delimiter, yaml(Value), yaml(Text), Delimiter, Header]
+    );
+    // One that starts under a key doesn't reach the first column.
+    assert_eq!(
+        kinds("---\ntitle: [a,\nmindmap\n  root\n")[2..],
+        [Header, Item]
+    );
+}
 #[test]
 fn frontmatter_that_is_never_closed_ends_at_the_header() {
     let kinds = kinds("---\ntitle: Plan\nmindmap\n  root\n    a\n");

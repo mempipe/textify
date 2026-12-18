@@ -49,6 +49,7 @@ const SOURCES: &[&str] = &[
     "---\ntext: |\n  mindmap\n  ---\nlist: [a,\n  b]\n---\nmindmap\n  root\n~~~\n---\n~~~\n  a\n",
     "---\r\ntitle: \"open\r\nmindmap\r\n  root\r\n    %% note\r\n    a\r\n",
     "mindmap\n  root\n---\n    a\n---\n",
+    "---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n    a\n",
 ];
 /// Characters that open, close or move a construct.
 const PIECES: &[&str] = &[
@@ -65,8 +66,12 @@ const PIECES: &[&str] = &[
     ":",
     ": ",
     "|",
+    "|\n",
     "[",
     "]",
+    "{",
+    "{\n",
+    "}",
     "(",
     "#",
     "%%",
