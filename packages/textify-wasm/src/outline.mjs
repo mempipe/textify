@@ -1,6 +1,9 @@
 // One module instance per open outline. Pass a reusable WebAssembly.Module.
+// Frontmatter has a `---` line (Delimiter, holding Dashes) around YAML lines
+// (Frontmatter, holding Yaml tokens).
 const kinds = ['Document','Branch','Item','Error','Trivia','Header','Label','Id',
-               'Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol']
+               'Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol',
+               'Dashes','Delimiter','Frontmatter','Yaml']
 export function openOutline(module, source) {
   const w = new WebAssembly.Instance(module).exports
   function prepare(s) {

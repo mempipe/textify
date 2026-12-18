@@ -358,6 +358,7 @@ version = "0.5.0"
 dependencies = [
  "textify-mermaid",
  "textify-syntax",
+ "textify-yaml",
 ]
 
 [[package]]
@@ -365,6 +366,7 @@ name = "textify-mermaid"
 version = "0.5.0"
 dependencies = [
  "textify-syntax",
+ "textify-yaml",
 ]
 
 [[package]]

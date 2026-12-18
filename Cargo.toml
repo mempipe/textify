@@ -19,6 +19,7 @@ textify-json = { path = "crates/languages/textify-json" }
 textify-markdown = { path = "crates/languages/textify-markdown" }
 textify-mermaid = { path = "crates/languages/textify-mermaid" }
 textify-session = { path = "crates/adapters/textify-session" }
+textify-yaml = { path = "crates/languages/textify-yaml" }
 
 [profile.release]
 opt-level = 3

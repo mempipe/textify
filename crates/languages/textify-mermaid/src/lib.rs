@@ -1,7 +1,13 @@
 //! Incremental Mermaid mindmap subset. Indentation counts UTF-16 units.
+//!
+//! A diagram may start with frontmatter, between two `---` lines. With the
+//! `yaml` feature its lines are lexed as YAML. Without it they are `Literal`.
+//! Each one is a row of its own, so the YAML's nesting is in the rows' levels
+//! and not in the tree.
 use textify_syntax::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
+#[cfg(feature = "yaml")]
+use textify_yaml::{YamlLexer, YamlParser, YamlSyntax, YamlToken};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u8)]
 pub enum MermaidToken {
     Label,
     Id,
@@ -13,19 +19,56 @@ pub enum MermaidToken {
     Literal,
     Fence,
     Eol,
+    /// A `---` line that opens or closes frontmatter.
+    Dashes,
+    #[cfg(feature = "yaml")]
+    Yaml(YamlToken),
 }
 use MermaidToken::*;
+const OWN: [MermaidToken; 11] = [
+    Label, Id, Open, Close, Indent, Unknown, Comment, Literal, Fence, Eol, Dashes,
+];
+#[cfg(feature = "yaml")]
+const KINDS: [MermaidToken; OWN.len() + YamlToken::ALL.len()] = {
+    let mut all = [Label; OWN.len() + YamlToken::ALL.len()];
+    let mut i = 0;
+    while i < all.len() {
+        all[i] = if i < OWN.len() {
+            OWN[i]
+        } else {
+            Yaml(YamlToken::ALL[i - OWN.len()])
+        };
+        i += 1
+    }
+    all
+};
+#[cfg(not(feature = "yaml"))]
+const KINDS: [MermaidToken; OWN.len()] = OWN;
 impl TokenKind for MermaidToken {
-    const ALL: &'static [Self] = &[
-        Label, Id, Open, Close, Indent, Unknown, Comment, Literal, Fence, Eol,
-    ];
+    const ALL: &'static [Self] = &KINDS;
     fn id(self) -> u16 {
-        self as u16
+        match self {
+            Label => 0,
+            Id => 1,
+            Open => 2,
+            Close => 3,
+            Indent => 4,
+            Unknown => 5,
+            Comment => 6,
+            Literal => 7,
+            Fence => 8,
+            Eol => 9,
+            Dashes => 10,
+            #[cfg(feature = "yaml")]
+            Yaml(k) => OWN.len() as u16 + k.id(),
+        }
     }
     fn is_literal(self, s: &[u16]) -> bool {
         match self {
             Indent => matches!(s, [9] | [9, 9]) || (s.len() <= 16 && s.iter().all(|&v| v == 32)),
-            Open | Close | Fence | Eol => true,
+            Open | Close | Fence | Eol | Dashes => true,
+            #[cfg(feature = "yaml")]
+            Yaml(k) => k.is_literal(s),
             _ => false,
         }
     }
@@ -36,6 +79,31 @@ pub enum MermaidSyntax {
     Error,
     Trivia,
     Header,
+    /// A `---` line that opens or closes frontmatter.
+    Delimiter,
+    /// A line of frontmatter.
+    #[cfg(feature = "yaml")]
+    Yaml(YamlSyntax),
+}
+/// Where the YAML of frontmatter is.
+#[cfg(feature = "yaml")]
+pub type Front = textify_yaml::Mode;
+#[cfg(not(feature = "yaml"))]
+pub type Front = ();
+#[cfg(feature = "yaml")]
+const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
+#[cfg(not(feature = "yaml"))]
+const OPENED: Mode = Mode::Front(());
+/// What the lines after this one belong to.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Mode {
+    /// Nothing yet. Frontmatter can open on the first line only.
+    #[default]
+    Start,
+    Front(Front),
+    Body,
+    /// Between two `~~~` lines.
+    Literal,
 }
 #[derive(Clone, Copy)]
 pub struct Mermaid;
@@ -45,6 +113,7 @@ pub struct MermaidLexer;
 pub struct MermaidParser;
 type Sink = TokenSink<MermaidToken>;
 
+const HEADER: &[u8] = b"mindmap";
 fn eq(s: &[u16], ascii: &[u8]) -> bool {
     s.iter().copied().eq(ascii.iter().map(|&x| u16::from(x)))
 }
@@ -54,6 +123,12 @@ fn body(line: &[u16]) -> &[u16] {
     } else {
         line
     }
+}
+
+/// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
+fn delimiter(line: &[u16]) -> bool {
+    line.strip_prefix(&[45; 3])
+        .is_some_and(|rest| rest.iter().all(|&c| c == 32 || c == 9))
 }
 
 fn identifier(s: &[u16]) -> bool {
@@ -98,11 +173,11 @@ impl Language for Mermaid {
     fn direct(
         self,
         src: &[u16],
-        literal: bool,
+        mode: Mode,
         ready: bool,
         out: &mut Sink,
     ) -> Option<Syntax<MermaidSyntax>> {
-        if literal || !ready {
+        if mode != Mode::Body || !ready {
             return None;
         }
         let line = body(src);
@@ -128,23 +203,54 @@ impl Language for Mermaid {
     }
 }
 impl Lexer for MermaidLexer {
-    type State = bool;
+    type State = Mode;
     type Kind = MermaidToken;
-    fn lex(self, src: &[u16], literal: &mut bool, tokens: &mut Sink) {
-        self.scan(src, literal, |k, w| tokens.emit(k, w))
+    fn lex(self, src: &[u16], mode: &mut Mode, tokens: &mut Sink) {
+        self.scan(src, mode, |k, w| tokens.emit(k, w))
     }
 }
 impl MermaidLexer {
     /// Map guest tokens directly into a host sink. Optional pieces may have width zero.
-    pub fn scan(self, src: &[u16], literal: &mut bool, mut emit: impl FnMut(MermaidToken, usize)) {
+    pub fn scan(self, src: &[u16], mode: &mut Mode, mut emit: impl FnMut(MermaidToken, usize)) {
         let line = body(src);
+        match *mode {
+            Mode::Start | Mode::Front(_) if delimiter(line) => {
+                *mode = if *mode == Mode::Start {
+                    OPENED
+                } else {
+                    Mode::Body
+                };
+                emit(Dashes, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
+            // Frontmatter that is never closed ends where the diagram starts.
+            // A header at the first column can't be part of a YAML mapping.
+            Mode::Front(_) if eq(line, HEADER) => *mode = Mode::Body,
+            #[cfg(feature = "yaml")]
+            Mode::Front(mut yaml) => {
+                YamlLexer.scan(src, &mut yaml, &mut |k, w| emit(Yaml(k), w));
+                *mode = Mode::Front(yaml);
+                return;
+            }
+            #[cfg(not(feature = "yaml"))]
+            Mode::Front(()) => {
+                emit(Literal, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
+            Mode::Start => *mode = Mode::Body,
+            Mode::Body | Mode::Literal => {}
+        }
         let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
         emit(Indent, i);
         let text = &line[i..];
         if text == [126, 126, 126] {
-            *literal = !*literal;
+            *mode = if *mode == Mode::Literal {
+                Mode::Body
+            } else {
+                Mode::Literal
+            };
             emit(Fence, 3)
-        } else if *literal {
+        } else if *mode == Mode::Literal {
             emit(Literal, text.len())
         } else if text.starts_with(&[37, 37]) {
             emit(Comment, text.len())
@@ -183,6 +289,22 @@ impl MermaidParser {
         ready: &mut bool,
     ) -> Syntax<MermaidSyntax> {
         let mut tokens = tokens.peekable();
+        #[cfg(feature = "yaml")]
+        if let Some(Yaml(_)) = tokens.peek().map(|t| t.kind) {
+            let guest = YamlParser.classify(tokens.map(|t| {
+                let Yaml(kind) = t.kind else {
+                    unreachable!("frontmatter line mixed with diagram tokens")
+                };
+                Token {
+                    kind,
+                    width: t.width,
+                }
+            }));
+            return Syntax {
+                kind: MermaidSyntax::Yaml(guest.kind),
+                level: guest.level,
+            };
+        }
         let indent = tokens
             .peek()
             .filter(|t| t.kind == Indent)
@@ -192,7 +314,8 @@ impl MermaidParser {
             .map(|t| t.kind)
         {
             None | Some(Comment | Literal | Fence) => MermaidSyntax::Trivia,
-            _ if !*ready && eq(&body(line)[indent..], b"mindmap") => {
+            Some(Dashes) => MermaidSyntax::Delimiter,
+            _ if !*ready && eq(&body(line)[indent..], HEADER) => {
                 *ready = true;
                 MermaidSyntax::Header
             }
@@ -228,7 +351,7 @@ mod tests {
                     src.extend(&s);
                     let d = Document::new(Mermaid, &src);
                     let row = d.line(1).unwrap().1;
-                    let (mut mode, mut ready) = (false, true);
+                    let (mut mode, mut ready) = (Mode::Body, true);
                     out.clear();
                     MermaidLexer.lex(&s, &mut mode, &mut out);
                     assert_eq!(row.tokens.iter().collect::<Vec<_>>(), out.tokens());

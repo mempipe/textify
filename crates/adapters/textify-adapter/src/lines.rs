@@ -1,9 +1,12 @@
 //! Compatibility layer for the v4 fixture protocol and JavaScript adapter.
 pub use textify_markdown::Markdown;
 pub use textify_mermaid::Mermaid as Outline;
+use textify_mermaid::Mode;
 pub(crate) use textify_mermaid::{MermaidSyntax, MermaidToken};
 pub use textify_syntax::Document;
 use textify_syntax::{Kind, TokenKind};
+/// The protocol's numbers. Frontmatter came after them, so it follows the
+/// tokens, with one number for every YAML line and one for every YAML token.
 pub(crate) fn kind_id(k: Kind<MermaidToken, MermaidSyntax>) -> usize {
     match k {
         Kind::Document => 0,
@@ -12,7 +15,18 @@ pub(crate) fn kind_id(k: Kind<MermaidToken, MermaidSyntax>) -> usize {
         Kind::Node(MermaidSyntax::Error) => 3,
         Kind::Node(MermaidSyntax::Trivia) => 4,
         Kind::Node(MermaidSyntax::Header) => 5,
+        Kind::Node(MermaidSyntax::Delimiter) => 17,
+        Kind::Node(MermaidSyntax::Yaml(_)) => 18,
+        Kind::Token(MermaidToken::Yaml(_)) => 19,
         Kind::Token(t) => 6 + t.id() as usize,
+    }
+}
+/// The protocol's lexer states were 0 and 1, for outside and inside `~~~`.
+fn mode_id(mode: Mode) -> u32 {
+    match mode {
+        Mode::Start | Mode::Body => 0,
+        Mode::Literal => 1,
+        Mode::Front(_) => 2,
     }
 }
 pub trait OutlineWire {
@@ -26,8 +40,8 @@ impl OutlineWire for Document<Outline> {
             let (start, row) = self.line(i).unwrap();
             out.extend([
                 start as u32,
-                row.before().0 as u32,
-                row.after().0 as u32,
+                mode_id(row.before().0),
+                mode_id(row.after().0),
                 row.before().1 as u32,
                 row.after().1 as u32,
             ]);
