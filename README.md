@@ -179,8 +179,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - An indentation or a nesting depth past 255 counts as 255.
 - **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text. Other diagram types aren't supported.
   - A diagram may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only, and its `---` lines start at the first column. Mermaid also accepts them indented.
-  - Frontmatter that is never closed ends at a `mindmap` line that starts at the first column. It doesn't end there while a flow collection is open, or a block scalar that started at the first column, because such a line can be part of that value. Without the `yaml` feature it takes the rest of the diagram.
-  - Mermaid rejects frontmatter that is never closed, and frontmatter with no lines. Textify marks neither as an error.
+  - Frontmatter that is never closed takes the rest of the diagram, because a `mindmap` line can be part of a YAML value. Mermaid rejects such a diagram, and one whose frontmatter has no lines. Textify marks neither as an error.
 
 Text a parser doesn't understand is kept as written.
 

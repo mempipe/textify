@@ -123,7 +123,6 @@ fn a_mermaid_fence_reads_its_own_frontmatter() {
         use textify_yaml::YamlSyntax::Entry;
         assert_eq!(kinds[1], MarkdownSyntax::Yaml(Entry));
         assert_eq!(kinds[6], MarkdownSyntax::Guest(M::Yaml(Entry)));
-        assert_eq!(kinds[14..16], guest(&[M::Header, M::Item]));
     }
     #[cfg(not(feature = "yaml"))]
     assert_eq!(kinds[1], Code);

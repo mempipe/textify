@@ -111,58 +111,26 @@ fn a_line_inside_frontmatter_is_never_the_header() {
         assert_eq!(kinds[1..6], yaml)
     }
 }
-#[cfg(feature = "yaml")]
 #[test]
-fn a_value_that_may_reach_the_first_column_keeps_a_header_line() {
-    use textify_yaml::YamlSyntax::{Text, Value};
-    let yaml = MermaidSyntax::Yaml;
-    assert_eq!(
-        kinds("---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n"),
-        [
-            Delimiter,
-            yaml(Value),
-            yaml(Value),
-            yaml(Value),
-            Delimiter,
-            Header,
-            Item
-        ]
-    );
-    assert_eq!(
-        kinds("---\n|\nmindmap\n---\nmindmap\n"),
-        [Delimiter, yaml(Value), yaml(Text), Delimiter, Header]
-    );
-    // A flow collection may continue at the first column wherever it started.
-    let indented = kinds("---\n  {title:\nmindmap\n}\n---\nmindmap\n  root\n");
-    assert_eq!(indented[4..], [Delimiter, Header, Item]);
-    assert!(!indented[..4].contains(&Header));
-    assert!(!kinds("---\ntitle: [a,\nmindmap\n  root\n").contains(&Header));
+fn only_a_delimiter_ends_frontmatter() {
+    // Mermaid accepts each of these as frontmatter, with its `mindmap` line inside a value.
+    for (front, lines) in [
+        ("{title:\nmindmap\n}\n", 3),
+        ("  {config:\n{},\ntitle:\nmindmap\n}\n", 5),
+        ("title: \"a\nmindmap\nb\"\n", 3),
+        ("|\nmindmap\n", 2),
+        ("mindmap\n", 1),
+    ] {
+        let kinds = kinds(&format!("---\n{front}---\nmindmap\n  root\n"));
+        assert_eq!(kinds[lines + 1..], [Delimiter, Header, Item], "{front}");
+        assert!(!kinds[..=lines].contains(&Header), "{front}");
+    }
 }
-#[cfg(not(feature = "yaml"))]
 #[test]
-fn without_yaml_only_a_delimiter_ends_frontmatter() {
-    assert_eq!(
-        kinds("---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n"),
-        [Delimiter, Trivia, Trivia, Trivia, Delimiter, Header, Item]
-    );
-    assert_eq!(
-        kinds("---\ntitle: Plan\nmindmap\n  root\n"),
-        [Delimiter, Trivia, Trivia, Trivia]
-    );
-}
-#[cfg(feature = "yaml")]
-#[test]
-fn frontmatter_that_is_never_closed_ends_at_the_header() {
-    let kinds = kinds("---\ntitle: Plan\nmindmap\n  root\n    a\n");
+fn frontmatter_that_is_never_closed_takes_the_rest() {
+    let kinds = kinds("---\ntitle: Plan\nmindmap\n  root\n");
     assert_eq!(kinds[0], Delimiter);
-    assert_eq!(kinds[2..], [Header, Item, Item]);
-    assert_eq!(
-        outline("---\ntitle: |\n  text\nmindmap\n  root\n    a\n")
-            .lines()
-            .skip(3)
-            .collect::<Vec<_>>(),
-        ["Header mindmap", "Item root", "  Item a"]
-    );
+    assert!(!kinds.contains(&Header) && !kinds.contains(&Item));
 }
 #[test]
 fn frontmatter_opens_on_the_first_line_only() {
