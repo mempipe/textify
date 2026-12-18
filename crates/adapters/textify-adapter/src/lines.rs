@@ -28,6 +28,7 @@ fn mode_id(mode: Mode) -> u32 {
         Mode::Literal => 1,
         Mode::Front(_) => 2,
         Mode::Text => 3,
+        Mode::Directive => 4,
     }
 }
 pub trait OutlineWire {

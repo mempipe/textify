@@ -92,3 +92,36 @@ fn a_line_of_text_is_one_token() {
         ]
     );
 }
+
+/// Mermaid 11.17.2 accepts a directive over several lines before the header,
+/// and rejects one that is never closed.
+#[test]
+fn a_directive_can_span_lines_before_the_header() {
+    assert_eq!(
+        kinds("%%{init: {\n  \"theme\": \"dark\"\n}}%%\nmindmap\n  root\n"),
+        [Trivia, Trivia, Trivia, Header, Item]
+    );
+    assert_eq!(
+        kinds("---\ntitle: Plan\n---\n%%{init: {\n}}%%\nmindmap\n  root\n")[3..],
+        [Trivia, Trivia, Header, Item]
+    );
+    let open = kinds("%%{init: {\n  \"theme\": \"dark\"\nmindmap\n  root\n");
+    assert!(open.iter().all(|&k| k == Trivia), "{open:?}");
+}
+
+/// Mermaid skips any whitespace JavaScript knows before the header.
+#[test]
+fn unicode_whitespace_comes_before_the_header() {
+    for space in ["\u{a0}", "\u{feff}", "\u{3000}"] {
+        assert_eq!(
+            kinds(&format!("{space}\nmindmap\n  root\n")),
+            [Trivia, Header, Item],
+            "{space:?}"
+        );
+        assert_eq!(
+            kinds(&format!("{space}mindmap\n  root\n")),
+            [Header, Item],
+            "{space:?}"
+        );
+    }
+}

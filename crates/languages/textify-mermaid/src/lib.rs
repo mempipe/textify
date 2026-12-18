@@ -103,8 +103,11 @@ pub enum Mode {
     #[default]
     Start,
     Front(Front),
-    /// Before the header. Blank and comment lines can come first.
+    /// Before the header. Blank lines, comments and directives can come first.
     Head,
+    /// Inside a directive that opened with `%%{` before the header, until a
+    /// line with `}%%`.
+    Directive,
     /// After a `mindmap` header.
     Body,
     /// After any other header. Each line is kept as text.
@@ -130,6 +133,14 @@ fn body(line: &[u16]) -> &[u16] {
     } else {
         line
     }
+}
+
+/// The whitespace Mermaid skips before the header, which is JavaScript's `\s`.
+fn space(c: u16) -> bool {
+    matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
+}
+fn closes_directive(s: &[u16]) -> bool {
+    s.windows(3).any(|w| w == [125, 37, 37])
 }
 
 /// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
@@ -245,20 +256,44 @@ impl MermaidLexer {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
-            Mode::Start => *mode = Mode::Head,
-            Mode::Head | Mode::Body | Mode::Literal => {}
+            Mode::Directive => {
+                if closes_directive(line) {
+                    *mode = Mode::Head
+                }
+                emit(Comment, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
+            Mode::Start | Mode::Head => {
+                let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
+                emit(Indent, i);
+                let text = &line[i..];
+                let rest = &text[text.iter().take_while(|&&c| space(c)).count()..];
+                *mode = if rest.is_empty() {
+                    emit(Literal, text.len());
+                    Mode::Head
+                } else if rest.starts_with(&[37, 37]) {
+                    emit(Comment, text.len());
+                    if rest.starts_with(&[37, 37, 123]) && !closes_directive(&rest[3..]) {
+                        Mode::Directive
+                    } else {
+                        Mode::Head
+                    }
+                } else {
+                    emit(Label, text.len());
+                    if eq(rest, HEADER) {
+                        Mode::Body
+                    } else {
+                        Mode::Text
+                    }
+                };
+                return emit(Eol, src.len() - line.len());
+            }
+            Mode::Body | Mode::Literal => {}
         }
         let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
         emit(Indent, i);
         let text = &line[i..];
-        if *mode == Mode::Head && !text.is_empty() && !text.starts_with(&[37, 37]) {
-            *mode = if eq(text, HEADER) {
-                Mode::Body
-            } else {
-                Mode::Text
-            };
-            emit(Label, text.len())
-        } else if text == [126, 126, 126] {
+        if text == [126, 126, 126] {
             *mode = if *mode == Mode::Literal {
                 Mode::Body
             } else {

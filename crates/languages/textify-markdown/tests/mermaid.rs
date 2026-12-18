@@ -13,6 +13,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
     for diagram in [
         "mindmap\n  root((Plan))\n    a[A]\n",
         "%% note\n\nmindmap\n  root\n",
+        "\u{a0}\n%%{init: {\n  \"theme\": \"dark\"\n}}%%\nmindmap\n  root\n",
         "gantt\n  section S\n  T :a1, 2026-12-01, 3d\n",
         "flowchart LR\n  A[x] --> B\n",
         "hello\nmindmap\n  root\n",

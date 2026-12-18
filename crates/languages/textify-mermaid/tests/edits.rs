@@ -52,6 +52,7 @@ const SOURCES: &[&str] = &[
     "---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n    a\n",
     "%% c\n\ngantt\n  section S\n  T :a1, 2026-12-01, 3d\n",
     "flowchart LR\n  A[x] --> B\n---\nmindmap\n  root\n",
+    "\u{a0}\n%%{init: {\n  \"theme\": \"dark\"\n}}%%\nmindmap\n  root\n    a\n",
 ];
 /// Characters that open, close or move a construct.
 const PIECES: &[&str] = &[
@@ -78,6 +79,8 @@ const PIECES: &[&str] = &[
     "(",
     "#",
     "%%",
+    "%%{",
+    "}%%",
     "\"",
     "\t",
     "x",
