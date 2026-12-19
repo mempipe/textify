@@ -314,26 +314,38 @@ fn a_section_change_moves_only_its_tasks() {
     assert_eq!(split.green().child_count(), d.green().child_count() + 1);
 }
 #[test]
-fn a_directive_is_one_line_wherever_it_is() {
-    let mut text = u(PLAN);
-    let mut d = Document::new(Mermaid, &text);
-    d = lines_before(&d, &mut text, "  section Design", "  excludes weekends\n");
-    let end = text.len();
-    d = shared(&d, &mut text, end..end, "  excludes 2026-12-25\n", 1);
-    for (find, insert) in [
-        ("weekends", "sunday"),
-        ("2026-12-25", "2026-12-26"),
-        ("dateFormat YYYY-MM-DD", "dateFormat YYYY"),
-        ("  excludes sunday\n", ""),
-        ("  excludes 2026-12-26\n", ""),
+fn each_directive_is_one_line_wherever_it_is() {
+    for (keyword, value, changed) in [
+        ("title", "Roadmap", "Launch"),
+        ("dateFormat", "DD-MM-YYYY", "YYYY"),
+        ("axisFormat", "%Y-%m", "%d"),
+        ("tickInterval", "1week", "1day"),
+        ("todayMarker", "off", "stroke-width:5px"),
+        ("excludes", "weekends", "2026-12-25"),
+        ("includes", "2026-12-26", "2026-12-27"),
+        ("weekday", "monday", "friday"),
+        ("weekend", "friday", "saturday"),
+        ("inclusiveEndDates", "", ""),
     ] {
-        let rebuilt = usize::from(!insert.is_empty());
-        d = local(&d, &mut text, find, insert, rebuilt);
+        let mut text = u(PLAN);
+        let mut d = Document::new(Mermaid, &text);
+        let line = |value: &str| format!("  {keyword} {value}").trim_end().to_owned() + "\n";
+        // Once before the tasks and once after them.
+        d = lines_before(&d, &mut text, "  section Design", &line(value));
+        let end = text.len();
+        d = shared(&d, &mut text, end..end, &line(value), 1);
+        assert_eq!(d.diagnostics(), [], "{keyword}");
+        if value != changed {
+            for _ in 0..2 {
+                let (find, insert) = (format!("{keyword} {value}"), format!("{keyword} {changed}"));
+                d = local(&d, &mut text, &find, &insert, 1);
+            }
+        }
+        for _ in 0..2 {
+            d = local(&d, &mut text, &line(changed), "", 0);
+        }
+        assert_eq!(text, u(PLAN), "{keyword}");
     }
-    assert_eq!(
-        String::from_utf16_lossy(&text),
-        PLAN.replace("YYYY-MM-DD", "YYYY")
-    );
 }
 #[test]
 fn editing_a_comment_shares_every_task() {
