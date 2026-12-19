@@ -1,9 +1,9 @@
 //! Gantt lines, read as Mermaid 11.17.2's lexer reads them. Its keywords
 //! ignore case and win over a task name. A value runs to the end of the line,
 //! or stops at `#` or `;`, as each keyword's rule says.
-use super::{MermaidToken, MermaidToken::*, Mode, space};
+use super::{MermaidToken, MermaidToken::*, Mode, eq, space};
 
-pub(crate) const GANTT: [u8; 5] = *b"gantt";
+pub(crate) const GANTT: &[u8] = b"gantt";
 const TAGS: [&[u8]; 5] = [b"active", b"done", b"crit", b"milestone", b"vert"];
 const DAYS: [&[u8]; 7] = [
     b"monday",
@@ -62,7 +62,7 @@ fn date(s: &[u16]) -> bool {
 // `emit` is `dyn` here and below, so that the Mermaid and Markdown lexers share
 // one copy of this code. A copy for each adds 14 KB to every Wasm module.
 pub(crate) fn line(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> Mode {
-    let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
+    let i = spaces(line);
     emit(Indent, i);
     let text = &line[i..];
     let after = |n: usize| &text[n + spaces(&text[n..])..];
@@ -80,7 +80,7 @@ pub(crate) fn line(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> M
         || starts(text, b"click") && text.get(5).is_some_and(|&c| space(c))
     {
         emit(Literal, text.len())
-    } else if starts(text, &GANTT) && boundary(text, 5)
+    } else if starts(text, GANTT) && boundary(text, 5)
         || date(text)
         || starts(text, b"accDescription") && text.get(14).is_some_and(|&c| space(c))
     {
@@ -98,22 +98,28 @@ pub(crate) fn line(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> M
     {
         emit(Keyword, word.len());
         rest(&text[word.len()..], emit)
-    } else if let Some((word, gap, day)) = [(&b"weekday"[..], &DAYS[..]), (b"weekend", &DAYS[4..6])]
+    } else if let Some((word, at, day)) = [(&b"weekday"[..], &DAYS[..]), (b"weekend", &DAYS[4..6])]
         .into_iter()
-        .filter(|(w, _)| starts(text, w))
+        .filter(|(w, _)| starts(text, w) && boundary(text, w.len()))
         .find_map(|(w, days)| {
-            let gap = spaces(&text[w.len()..]);
-            let at = w.len() + gap;
+            let at = w.len() + spaces(&text[w.len()..]);
             let day = days
                 .iter()
-                .find(|d| starts(&text[at..], d) && boundary(text, at + d.len()))?;
-            (gap > 0).then_some((w.len(), gap, day.len()))
+                .find(|d| at > w.len() && starts(&text[at..], d) && boundary(text, at + d.len()));
+            // Without a day, Mermaid reads a task, which a colon completes.
+            (day.is_some() || !text.contains(&58)).then_some((w.len(), at, day.map(|d| d.len())))
         })
     {
         emit(Keyword, word);
-        emit(Space, gap);
-        emit(Value, day);
-        rest(&text[word + gap + day..], emit)
+        emit(Space, at - word);
+        if let Some(day) = day {
+            emit(Value, day);
+            rest(&text[at + day..], emit)
+        } else {
+            let width = trimmed(&text[at..]);
+            emit(if width == 0 { MissingValue } else { Unexpected }, width);
+            emit(Space, text.len() - at - width)
+        }
     } else if starts(text, b"section") && text.get(7).is_none_or(|&c| space(c)) {
         emit(Section, 7);
         value(&text[7..], &[], emit)
@@ -147,6 +153,10 @@ fn tasks(mut s: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
     while let Some(&first) = s.first() {
         if first == 35 || first == 59 {
             let rest = &s[1..];
+            if rest.first() == Some(&37) {
+                // Mermaid skips a comment from any unit but `}` before a `%`.
+                return emit(Comment, s.len());
+            }
             if spaces(rest) == rest.len() {
                 emit(Unexpected, 1);
                 return emit(Space, rest.len());
@@ -193,8 +203,7 @@ fn task<'a>(s: &'a [u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> &'a [u16
 fn fields(data: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
     let tag = |f: &[u16]| {
         let f = &f[spaces(f).min(trimmed(f))..trimmed(f)];
-        TAGS.iter()
-            .any(|t| t.len() == f.len() && f.iter().zip(*t).all(|(&c, &w)| c == u16::from(w)))
+        TAGS.iter().any(|t| eq(f, t))
     };
     let tags = data.split(|&c| c == 44).take_while(|f| tag(f)).count();
     let count = data.split(|&c| c == 44).count() - tags;
@@ -237,25 +246,31 @@ fn reference(
     emit: &mut dyn FnMut(MermaidToken, usize),
 ) {
     let k = keyword.len();
-    let named = field.len() >= k
-        && field[..k]
-            .iter()
-            .zip(keyword)
-            .all(|(&c, &w)| c == u16::from(w))
-        && field.get(k).is_none_or(|&c| space(c));
+    let named =
+        field.get(..k).is_some_and(|w| eq(w, keyword)) && field.get(k).is_none_or(|&c| space(c));
     if !named {
         return emit(if field.is_empty() { missing } else { role }, field.len());
     }
     emit(Keyword, k);
-    let mut s = &field[k..];
-    if s.is_empty() {
-        return emit(MissingTarget, 0);
+    let gap = spaces(&field[k..]);
+    emit(Space, gap);
+    // Mermaid follows the ASCII words and hyphens up to anything else, which
+    // it ignores.
+    let s = &field[k + gap..];
+    let ids = s
+        .iter()
+        .take_while(|&&c| matches!(c, 32 | 45 | 48..=57 | 65..=90 | 95 | 97..=122))
+        .count();
+    if ids == 0 {
+        emit(MissingTarget, 0)
     }
-    while !s.is_empty() {
-        let gap = spaces(s);
-        emit(Space, gap);
-        let id = s[gap..].iter().take_while(|&&c| !space(c)).count();
+    let mut run = &s[..ids];
+    while !run.is_empty() {
+        let id = run.iter().take_while(|&&c| c != 32).count();
         emit(Reference, id);
-        s = &s[gap + id..]
+        let gap = run[id..].iter().take_while(|&&c| c == 32).count();
+        emit(Space, gap);
+        run = &run[id + gap..]
     }
+    emit(role, s.len() - ids)
 }

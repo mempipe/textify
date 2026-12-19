@@ -183,10 +183,11 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 - **Mermaid mindmaps:** a node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors, but not reported. Shapes such as `{{Label}}` read as plain text.
 - **Mermaid Gantt charts:** each line is a task, a section, a directive, a comment or blank.
   - A task has a name, a colon, tags (`active`, `done`, `crit`, `milestone` and `vert`), and then up to three fields: an ID, a start and an end. As in Mermaid, one field is the end, two are the start and the end, and three are all of them. A field changes its role when another is added before it.
-  - Dates and durations stay text. A start can be `after` and task IDs, and an end can be `until` and task IDs. Textify doesn't check that a date fits `dateFormat`, or that a task ID exists.
+  - Dates and durations stay text. A start can be `after` and task IDs, and an end can be `until` and task IDs. As in Mermaid, the IDs are the ASCII letters, digits, `_`, `-` and spaces that follow, and the rest of the field is kept as text. So `after a.b` names `a`. Textify doesn't check that a date fits `dateFormat`, or that a task ID exists.
   - The directives are `title`, `dateFormat`, `axisFormat`, `tickInterval`, `todayMarker`, `excludes`, `includes`, `weekday`, `weekend`, `inclusiveEndDates` and `topAxis`. Each has a keyword and a value. Mermaid 11.17.2 rejects `topAxis` because of a bug.
   - Keywords ignore case, and win over a task name, as in Mermaid. So `Title page :1d` is a title.
-  - `;` or `#` ends a task's data, and another task follows on the same line. Mermaid includes the `;` or `#` in that task's name. Textify keeps it apart.
+  - `;` or `#` ends a task's data, and another task follows on the same line. Mermaid includes the `;` or `#` in that task's name. Textify keeps it apart. A `%` right after the `;` or `#` starts a comment, as in Mermaid.
+  - Otherwise a line holds one statement. Mermaid also reads a directive or a section after a directive on the same line, as in `weekday monday section S`. Textify reads that as a task, and reports its missing colon.
   - A section holds the lines below it, up to the next section.
   - `click`, `accTitle` and `accDescr` lines are kept as text, and so is a multi-line `accDescr { … }`.
   - Missing parts are reported: a name, a colon, a field, a target after `after` or `until`, and a directive's value. So are extra fields, and text Mermaid rejects.
@@ -207,7 +208,7 @@ Rust crates, grouped by responsibility in `crates/`:
 - **`languages/`**
   - **`textify-json`**: JSON.
   - **`textify-markdown`**: Markdown, with optional embedded Mermaid and YAML frontmatter.
-  - **`textify-mermaid`**: Mermaid mindmaps, with optional YAML frontmatter.
+  - **`textify-mermaid`**: Mermaid mindmaps and Gantt charts, with optional YAML frontmatter.
   - **`textify-yaml`**: a YAML subset.
 - **`extensions/`**
   - **`textify-yrs`**: optional collaboration through Yrs.

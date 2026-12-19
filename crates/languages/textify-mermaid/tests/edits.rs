@@ -99,6 +99,10 @@ const PIECES: &[&str] = &[
     "excludes ",
     "accDescr {\n",
     "2026-12-01",
+    "weekday ",
+    "%",
+    ".",
+    "\u{a0}",
 ];
 
 #[test]

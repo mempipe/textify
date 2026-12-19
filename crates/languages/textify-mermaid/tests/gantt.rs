@@ -116,6 +116,14 @@ fn after_and_until_name_other_tasks() {
     );
     // A task nobody defined is valid syntax.
     assert_eq!(errors("Design :a1, after zzz, 3d\n"), []);
+    // Mermaid follows ASCII words and hyphens, and ignores the rest of the field.
+    assert_eq!(
+        tokens("C :c1, after a.b, until d-1 %% x"),
+        "Name(C) Space( ) Colon(:) Id(c1) Comma(,) Space( ) Keyword(after) Space( ) \
+         Reference(a) Start(.b) Comma(,) Space( ) Keyword(until) Space( ) Reference(d-1) \
+         Space( ) End(%% x)"
+    );
+    assert_eq!(errors("C :c1, after 设计, 1d\n"), [MissingTarget]);
 }
 #[test]
 fn a_directive_has_a_keyword_and_a_value() {
@@ -189,12 +197,22 @@ fn a_section_holds_the_lines_below_it() {
     assert_eq!(root.child(3).unwrap().1.child_count(), 2);
 }
 #[test]
+fn a_task_that_starts_oddly_stays_in_its_section() {
+    // Mermaid names these tasks `# B` and `; C`, and skips the no-break space.
+    let lines = "# B :1d\n; C :1d\n\u{a0}D :1d\n";
+    assert_eq!(kinds(lines), [Task, Task, Task]);
+    let d = gantt(&format!("section S\n{lines}E :1d\n"));
+    assert_eq!(d.green().child_count(), 2);
+    assert_eq!(d.green().child(1).unwrap().1.child_count(), 5);
+}
+#[test]
 fn a_chart_mermaid_accepts_reports_nothing() {
     let chart = "  dateFormat YYYY-MM-DD\n  title Plan\n  excludes weekends\n  section Design\n\
                  \x20   Research :done, r1, 2026-12-01, 3d\n    Draft :active, d1, after r1, 5d\n\
                  \x20   Review :crit, milestone, 2026-12-10, 0d\n  section Build\n\
                  \x20   Build :b1, after d1 r1, 1w\n    Ship :until b1\n%% end\n";
     assert_eq!(errors(chart), []);
+    assert_eq!(errors("\u{a0}\n\u{a0}title X\n"), []);
     assert_eq!(
         kinds(chart),
         [
@@ -279,9 +297,23 @@ fn an_incomplete_task_keeps_what_it_has() {
 }
 #[test]
 fn a_directive_without_a_value_reports_it() {
-    for line in ["title", "section", "dateFormat", "excludes  "] {
+    for line in [
+        "title",
+        "section",
+        "dateFormat",
+        "excludes  ",
+        "weekday",
+        "weekend",
+    ] {
         assert_eq!(errors(line), [MissingValue], "{line:?}");
     }
+    // A day being typed keeps its keyword. With a colon, Mermaid reads a task.
+    assert_eq!(
+        tokens("weekday mon"),
+        "Keyword(weekday) Space( ) Unexpected(mon)"
+    );
+    assert_eq!(kinds("weekday mon\nweekday :1d\n"), [Directive, Task]);
+    assert_eq!(errors("weekday :1d\n"), []);
     assert_eq!(tokens("section"), "Section(section) MissingValue()");
     // Mermaid would read the next line as the value. Textify reads it alone.
     assert_eq!(kinds("section\nTask :1d\n"), [Section, Task]);
@@ -308,9 +340,13 @@ fn semicolons_and_hashes_end_the_data() {
         "Keyword(axisFormat) Space( ) Value(%Y) Space( ) Separator(#) Space( ) Name(c) \
          MissingColon()"
     );
-    for line in ["weekday funday", "inclusiveEndDates now"] {
-        assert_eq!(errors(line), [MissingColon], "{line:?}");
-    }
+    assert_eq!(errors("inclusiveEndDates now"), [MissingColon]);
+    // Mermaid skips a comment that starts right after the `;` or `#`.
+    assert_eq!(
+        tokens("A :1d;%x"),
+        "Name(A) Space( ) Colon(:) End(1d) Comment(;%x)"
+    );
+    assert_eq!(errors("A :1d;%x\nB :1d#%% note\n"), []);
 }
 #[test]
 fn text_mermaid_rejects_is_unexpected() {

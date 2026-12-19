@@ -405,7 +405,7 @@ impl MermaidLexer {
                     emit(Label, text.len());
                     if eq(rest, MINDMAP) {
                         Mode::Body
-                    } else if rest.starts_with(&GANTT.map(u16::from))
+                    } else if rest.get(..GANTT.len()).is_some_and(|w| eq(w, GANTT))
                         && rest[GANTT.len()..].iter().all(|&c| space(c))
                     {
                         Mode::Gantt
@@ -504,8 +504,9 @@ impl MermaidParser {
             Some(Unknown | Unexpected) => MermaidSyntax::Error,
             Some(Section) => MermaidSyntax::Section,
             Some(Keyword) => MermaidSyntax::Directive,
-            Some(Name | MissingName) => MermaidSyntax::Task,
-            _ => MermaidSyntax::Item,
+            // A Gantt line may start with any of its parts.
+            Some(Label | Id | Open) => MermaidSyntax::Item,
+            _ => MermaidSyntax::Task,
         };
         Syntax {
             kind,
