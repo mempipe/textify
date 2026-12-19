@@ -1,6 +1,6 @@
 //! All state needed to restart at a physical line must be present in the
 //! checkpoints. Lexers and parsers operate in UTF-16 units including line ends.
-use std::fmt::Debug;
+use std::{fmt::Debug, ops::Range};
 
 pub trait TokenKind: Copy + Debug + Eq + 'static {
     /// Dense IDs below 32768. The table must be the inverse of id().
@@ -10,6 +10,29 @@ pub trait TokenKind: Copy + Debug + Eq + 'static {
     fn is_literal(self, _text: &[u16]) -> bool {
         false
     }
+    /// In a line language, kinds that report an error. Only these can take
+    /// no width there. The nested parser doesn't read this: its errors are
+    /// the leaves `Builder::issue` makes.
+    fn is_error(self) -> bool {
+        false
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic<K> {
+    pub kind: K,
+    pub range: Range<usize>,
+}
+
+/// More zero-width tokens than this in a row means the grammar has stopped
+/// advancing. JSON at its deepest nesting needs about 130.
+const MAX_STALLED: usize = 1024;
+pub(crate) fn stalled(count: &mut usize) {
+    *count += 1;
+    assert!(
+        *count <= MAX_STALLED,
+        "a grammar emitted more than {MAX_STALLED} zero-width tokens in a row"
+    );
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,21 +48,28 @@ pub struct Syntax<N> {
 }
 
 /// Reused for every scanned line. Zero-length optional pieces are omitted.
-pub struct TokenSink<K>(pub(crate) Vec<Token<K>>);
+pub struct TokenSink<K>(pub(crate) Vec<Token<K>>, usize);
 impl<K> Default for TokenSink<K> {
     fn default() -> Self {
-        Self(Vec::with_capacity(8))
+        Self(Vec::with_capacity(8), 0)
     }
 }
 impl<K> TokenSink<K> {
     #[inline]
     pub fn emit(&mut self, kind: K, width: usize) {
         if width > 0 {
-            self.0.push(Token { kind, width })
+            self.0.push(Token { kind, width });
+            self.1 = 0
         }
     }
+    /// Syntax the line should have here but doesn't. The kind must be an error.
+    pub fn missing(&mut self, kind: K) {
+        stalled(&mut self.1);
+        self.0.push(Token { kind, width: 0 })
+    }
     pub fn clear(&mut self) {
-        self.0.clear()
+        self.0.clear();
+        self.1 = 0
     }
     pub fn tokens(&self) -> &[Token<K>] {
         &self.0

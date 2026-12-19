@@ -1,5 +1,6 @@
 //! Grammar-directed recursive syntax. All positions are UTF-16 code units.
 //! Physical lines have no role in node boundaries or invalidation.
+pub use crate::Diagnostic;
 use crate::{
     TokenKind,
     pages::{self, Pack, Page, Runs, Text},
@@ -170,11 +171,6 @@ impl<G: Grammar> Green<G> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Diagnostic<K> {
-    pub kind: K,
-    pub range: Range<usize>,
-}
 /// An open document lists its first problems only.
 const MAX_DIAGNOSTICS: usize = 128;
 /// Emits lossless leaves from consecutive input slices. Groups hide balanced
@@ -186,6 +182,7 @@ pub struct Builder<'a, G: Grammar> {
     items: Vec<Green<G>>,
     marks: Vec<usize>,
     diagnostics: Vec<Diagnostic<G::Token>>,
+    stalled: usize,
 }
 impl<'a, G: Grammar> Builder<'a, G> {
     pub fn position(&self) -> usize {
@@ -200,11 +197,18 @@ impl<'a, G: Grammar> Builder<'a, G> {
     pub fn token(&mut self, k: G::Token, n: usize) {
         assert!(n > 0 && n <= self.remaining().len(), "invalid token width");
         self.items.push(Green::token(k, self.pack.take(n)));
-        self.pos += n
+        self.pos += n;
+        self.stalled = 0
     }
     /// Width zero inserts an expected token without altering the source.
+    /// More than 1024 of them in a row stop the parse with a panic.
     pub fn issue(&mut self, k: G::Token, width: usize) {
         assert!(width <= self.remaining().len());
+        if width == 0 {
+            crate::language::stalled(&mut self.stalled)
+        } else {
+            self.stalled = 0
+        }
         // Keep all error leaves but bound the separate UI diagnostic list.
         if self.diagnostics.len() < MAX_DIAGNOSTICS {
             self.diagnostics.push(Diagnostic {
@@ -243,6 +247,7 @@ fn parse<G: Grammar>(
         items: Vec::new(),
         marks: Vec::new(),
         diagnostics: Vec::new(),
+        stalled: 0,
     };
     let strict = g.parse(e, depth, &mut b);
     if strict.is_err() || b.pos != s.len() || b.items.len() != 1 || !b.marks.is_empty() {
@@ -252,6 +257,7 @@ fn parse<G: Grammar>(
         b.items.clear();
         b.marks.clear();
         b.diagnostics.clear();
+        b.stalled = 0;
         if !g.recover(e, depth, &mut b)
             || b.pos != s.len()
             || b.items.len() != 1

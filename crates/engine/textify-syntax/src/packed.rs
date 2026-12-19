@@ -84,7 +84,10 @@ impl<K: TokenKind> Cache<K> {
 
         let mut p = 0;
         for t in tokens {
-            assert!(t.width > 0);
+            assert!(
+                t.width > 0 || t.kind.is_error(),
+                "only an error can take no width"
+            );
             let text = &line[p..p + t.width];
             p += t.width;
             let id = u32::from(t.kind.id());
