@@ -14,6 +14,7 @@ const DAYS: [&[u8]; 7] = [
     b"saturday",
     b"sunday",
 ];
+const WEEKEND: [&[u8]; 2] = [b"friday", b"saturday"];
 /// Keywords followed by a value, and the units that end it.
 const VALUED: [(&[u8], &[u16]); 7] = [
     (b"dateFormat", &[35, 59]),
@@ -38,6 +39,11 @@ fn starts(s: &[u16], word: &[u8]) -> bool {
 fn boundary(s: &[u16], n: usize) -> bool {
     s.get(n)
         .is_none_or(|&c| !(c < 128 && (c as u8).is_ascii_alphanumeric() || c == 95))
+}
+/// Where Mermaid's lexer starts a token, it skips the rest of the line from a
+/// `%`, or from any unit but `}` before one.
+fn comment(s: &[u16]) -> bool {
+    s.first() == Some(&37) || s.get(1) == Some(&37) && s.first() != Some(&125)
 }
 fn spaces(s: &[u16]) -> usize {
     s.iter().take_while(|&&c| space(c)).count()
@@ -67,8 +73,7 @@ pub(crate) fn line(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> M
     let text = &line[i..];
     let after = |n: usize| &text[n + spaces(&text[n..])..];
     if text.is_empty() {
-    } else if text[0] == 37 || text.get(1) == Some(&37) && text[0] != 125 {
-        // Mermaid skips a line from a `%`, or from any unit but `}` before one.
+    } else if comment(text) {
         emit(Comment, text.len())
     } else if starts(text, b"accDescr") && after(8).first() == Some(&123) {
         emit(Literal, text.len());
@@ -98,33 +103,36 @@ pub(crate) fn line(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> M
     {
         emit(Keyword, word.len());
         rest(&text[word.len()..], emit)
-    } else if let Some((word, at, day)) = [(&b"weekday"[..], &DAYS[..]), (b"weekend", &DAYS[4..6])]
+    } else if let Some((word, days)) = [(&b"weekday"[..], &DAYS[..]), (b"weekend", &WEEKEND[..])]
         .into_iter()
-        .filter(|(w, _)| starts(text, w) && boundary(text, w.len()))
-        .find_map(|(w, days)| {
-            let at = w.len() + spaces(&text[w.len()..]);
-            let day = days
-                .iter()
-                .find(|d| at > w.len() && starts(&text[at..], d) && boundary(text, at + d.len()));
-            // Without a day, Mermaid reads a task, which a colon completes.
-            (day.is_some() || !text.contains(&58)).then_some((w.len(), at, day.map(|d| d.len())))
-        })
+        .find(|(w, _)| starts(text, w) && boundary(text, w.len()))
     {
-        emit(Keyword, word);
-        emit(Space, at - word);
-        if let Some(day) = day {
-            emit(Value, day);
-            rest(&text[at + day..], emit)
-        } else {
-            let width = trimmed(&text[at..]);
-            emit(if width == 0 { MissingValue } else { Unexpected }, width);
-            emit(Space, text.len() - at - width)
+        let at = word.len() + spaces(&text[word.len()..]);
+        let day = days
+            .iter()
+            .find(|d| at > word.len() && starts(&text[at..], d) && boundary(text, at + d.len()));
+        match day {
+            // Without a day, Mermaid reads a task, which a colon completes.
+            None if text.contains(&58) => tasks(task(text, emit), emit),
+            Some(day) => {
+                emit(Keyword, word.len());
+                emit(Space, at - word.len());
+                emit(Value, day.len());
+                rest(&text[at + day.len()..], emit)
+            }
+            None => {
+                emit(Keyword, word.len());
+                emit(Space, at - word.len());
+                let width = trimmed(&text[at..]);
+                emit(if width == 0 { MissingValue } else { Unexpected }, width);
+                emit(Space, text.len() - at - width)
+            }
         }
     } else if starts(text, b"section") && text.get(7).is_none_or(|&c| space(c)) {
         emit(Section, 7);
         value(&text[7..], &[], emit)
     } else {
-        tasks(text, emit)
+        tasks(task(text, emit), emit)
     }
     Mode::Gantt
 }
@@ -144,27 +152,28 @@ fn value(s: &[u16], stop: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
 fn rest(s: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
     let lead = spaces(s);
     emit(Space, lead);
-    tasks(&s[lead..], emit)
+    let s = &s[lead..];
+    if comment(s) {
+        emit(Comment, s.len())
+    } else if !s.is_empty() {
+        tasks(task(s, emit), emit)
+    }
 }
 
-/// Tasks from the start of a name, or from the `;` or `#` that ended the data
-/// before them.
+/// The tasks after the data before them, each from the `;` or `#` that ended
+/// the data.
 fn tasks(mut s: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
-    while let Some(&first) = s.first() {
-        if first == 35 || first == 59 {
-            let rest = &s[1..];
-            if rest.first() == Some(&37) {
-                // Mermaid skips a comment from any unit but `}` before a `%`.
-                return emit(Comment, s.len());
-            }
-            if spaces(rest) == rest.len() {
-                emit(Unexpected, 1);
-                return emit(Space, rest.len());
-            }
-            emit(Separator, 1);
-            s = rest;
+    while !s.is_empty() {
+        if comment(s) {
+            return emit(Comment, s.len());
         }
-        s = task(s, emit)
+        let rest = &s[1..];
+        if spaces(rest) == rest.len() {
+            emit(Unexpected, 1);
+            return emit(Space, rest.len());
+        }
+        emit(Separator, 1);
+        s = task(rest, emit)
     }
 }
 /// One task. Returns what follows its data, from a `;` or `#`.

@@ -347,6 +347,15 @@ fn semicolons_and_hashes_end_the_data() {
         "Name(A) Space( ) Colon(:) End(1d) Comment(;%x)"
     );
     assert_eq!(errors("A :1d;%x\nB :1d#%% note\n"), []);
+    // Or after a keyword with no value.
+    assert_eq!(
+        tokens("inclusiveEndDates %% note"),
+        "Keyword(inclusiveEndDates) Space( ) Comment(%% note)"
+    );
+    assert_eq!(errors("weekday monday % note\nweekend friday x%y\n"), []);
+    // At the start of a line, nothing ends there, so it is part of the name.
+    assert_eq!(tokens("#1 :1d"), "Name(#1) Space( ) Colon(:) End(1d)");
+    assert_eq!(errors("# :1d\n; :1d\ninclusiveEndDates #2 :1d\n"), []);
 }
 #[test]
 fn text_mermaid_rejects_is_unexpected() {
