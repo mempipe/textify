@@ -25,6 +25,9 @@ const VALUED: [(&[u8], &[u16]); 7] = [
     (b"title", &[]),
 ];
 
+// Inlined, it is unrolled for each keyword, which adds 5 KB to every Wasm
+// module with Mermaid.
+#[inline(never)]
 fn starts(s: &[u16], word: &[u8]) -> bool {
     s.len() >= word.len()
         && s.iter()
@@ -56,7 +59,9 @@ fn date(s: &[u16]) -> bool {
 
 /// Reads one line of a Gantt chart, without its line ending, and returns the
 /// mode for the next line.
-pub(crate) fn line(line: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) -> Mode {
+// `emit` is `dyn` here and below, so that the Mermaid and Markdown lexers share
+// one copy of this code. A copy for each adds 14 KB to every Wasm module.
+pub(crate) fn line(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> Mode {
     let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
     emit(Indent, i);
     let text = &line[i..];
@@ -119,7 +124,7 @@ pub(crate) fn line(line: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) -> 
 }
 
 /// A keyword's value, which runs to the end of the line or to a unit in `stop`.
-fn value(s: &[u16], stop: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+fn value(s: &[u16], stop: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
     let lead = spaces(s);
     emit(Space, lead);
     let s = &s[lead..];
@@ -130,7 +135,7 @@ fn value(s: &[u16], stop: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
     tasks(&s[end..], emit)
 }
 /// What follows a keyword with no value, which Mermaid reads as more statements.
-fn rest(s: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+fn rest(s: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
     let lead = spaces(s);
     emit(Space, lead);
     tasks(&s[lead..], emit)
@@ -138,7 +143,7 @@ fn rest(s: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
 
 /// Tasks from the start of a name, or from the `;` or `#` that ended the data
 /// before them.
-fn tasks(mut s: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+fn tasks(mut s: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
     while let Some(&first) = s.first() {
         if first == 35 || first == 59 {
             let rest = &s[1..];
@@ -153,7 +158,7 @@ fn tasks(mut s: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
     }
 }
 /// One task. Returns what follows its data, from a `;` or `#`.
-fn task<'a>(s: &'a [u16], emit: &mut impl FnMut(MermaidToken, usize)) -> &'a [u16] {
+fn task<'a>(s: &'a [u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> &'a [u16] {
     let lead = spaces(s);
     emit(Space, lead);
     let s = &s[lead..];
@@ -185,7 +190,7 @@ fn task<'a>(s: &'a [u16], emit: &mut impl FnMut(MermaidToken, usize)) -> &'a [u1
 /// The fields after the colon. Leading tags are counted apart. After them,
 /// one field is the end, two are the start and the end, and three are the ID,
 /// the start and the end, as Mermaid reads them.
-fn fields(data: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+fn fields(data: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) {
     let tag = |f: &[u16]| {
         let f = &f[spaces(f).min(trimmed(f))..trimmed(f)];
         TAGS.iter()
@@ -229,7 +234,7 @@ fn reference(
     keyword: &[u8],
     role: MermaidToken,
     missing: MermaidToken,
-    emit: &mut impl FnMut(MermaidToken, usize),
+    emit: &mut dyn FnMut(MermaidToken, usize),
 ) {
     let k = keyword.len();
     let named = field.len() >= k
