@@ -149,3 +149,29 @@ fn every_small_edit() {
     }
     assert!(local > 1000, "only {local} edits were local");
 }
+#[test]
+#[should_panic(expected = "zero-width tokens in a row")]
+fn a_grammar_that_never_advances_is_stopped() {
+    #[derive(Clone, Copy)]
+    struct Stuck;
+    impl Grammar for Stuck {
+        type Token = Token;
+        type Node = Node;
+        type Entry = ();
+        fn root(self) {}
+        fn error_kinds(self) -> (Node, Token) {
+            (Node::Program, Token::Bad)
+        }
+        fn parse(self, _: (), _: usize, b: &mut Builder<'_, Self>) -> Result<(), usize> {
+            Err(b.position())
+        }
+        // Waits for a word that never comes.
+        fn recover(self, _: (), _: usize, b: &mut Builder<'_, Self>) -> bool {
+            while b.peek() != Some(97) {
+                b.issue(Token::Missing, 0)
+            }
+            true
+        }
+    }
+    Document::new(Stuck, &u(";"));
+}

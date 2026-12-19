@@ -128,6 +128,23 @@ impl<L: Language> Document<L> {
     pub fn red(&self) -> Red<'_, L> {
         Red::new(self)
     }
+    /// Every token of an error kind, read from the lines in order.
+    pub fn diagnostics(&self) -> Vec<Diagnostic<L::Token>> {
+        let mut out = Vec::new();
+        let mut pos = 0;
+        sequence::visit(&self.root, &mut |row: &Arc<Line<L>>| {
+            for t in row.tokens.iter() {
+                if t.kind.is_error() {
+                    out.push(Diagnostic {
+                        kind: t.kind,
+                        range: pos..pos + t.width,
+                    })
+                }
+                pos += t.width
+            }
+        });
+        out
+    }
     pub fn green(&self) -> &Green<L> {
         &self.green
     }
