@@ -1,0 +1,256 @@
+//! Gantt lines, read as Mermaid 11.17.2's lexer reads them. Its keywords
+//! ignore case and win over a task name. A value runs to the end of the line,
+//! or stops at `#` or `;`, as each keyword's rule says.
+use super::{MermaidToken, MermaidToken::*, Mode, space};
+
+pub(crate) const GANTT: [u8; 5] = *b"gantt";
+const TAGS: [&[u8]; 5] = [b"active", b"done", b"crit", b"milestone", b"vert"];
+const DAYS: [&[u8]; 7] = [
+    b"monday",
+    b"tuesday",
+    b"wednesday",
+    b"thursday",
+    b"friday",
+    b"saturday",
+    b"sunday",
+];
+/// Keywords followed by a value, and the units that end it.
+const VALUED: [(&[u8], &[u16]); 7] = [
+    (b"dateFormat", &[35, 59]),
+    (b"axisFormat", &[35, 59]),
+    (b"tickInterval", &[35, 59]),
+    (b"includes", &[35, 59]),
+    (b"excludes", &[35, 59]),
+    (b"todayMarker", &[59]),
+    (b"title", &[]),
+];
+
+fn starts(s: &[u16], word: &[u8]) -> bool {
+    s.len() >= word.len()
+        && s.iter()
+            .zip(word)
+            .all(|(&c, &w)| c < 128 && (c as u8).eq_ignore_ascii_case(&w))
+}
+/// A word boundary after the first `n` units, as `\b` in JavaScript.
+fn boundary(s: &[u16], n: usize) -> bool {
+    s.get(n)
+        .is_none_or(|&c| !(c < 128 && (c as u8).is_ascii_alphanumeric() || c == 95))
+}
+fn spaces(s: &[u16]) -> usize {
+    s.iter().take_while(|&&c| space(c)).count()
+}
+fn trimmed(s: &[u16]) -> usize {
+    s.len() - s.iter().rev().take_while(|&&c| space(c)).count()
+}
+/// `\d\d\d\d-\d\d-\d\d\b`, which Mermaid reads as a date no statement takes.
+fn date(s: &[u16]) -> bool {
+    let digit = |i: usize| s.get(i).is_some_and(|&c| matches!(c, 48..=57));
+    (0..10).all(|i| {
+        if i == 4 || i == 7 {
+            s.get(i) == Some(&45)
+        } else {
+            digit(i)
+        }
+    }) && boundary(s, 10)
+}
+
+/// Reads one line of a Gantt chart, without its line ending, and returns the
+/// mode for the next line.
+pub(crate) fn line(line: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) -> Mode {
+    let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
+    emit(Indent, i);
+    let text = &line[i..];
+    let after = |n: usize| &text[n + spaces(&text[n..])..];
+    if text.is_empty() {
+    } else if text[0] == 37 || text.get(1) == Some(&37) && text[0] != 125 {
+        // Mermaid skips a line from a `%`, or from any unit but `}` before one.
+        emit(Comment, text.len())
+    } else if starts(text, b"accDescr") && after(8).first() == Some(&123) {
+        emit(Literal, text.len());
+        if !text.contains(&125) {
+            return Mode::Description;
+        }
+    } else if starts(text, b"accTitle") && after(8).first() == Some(&58)
+        || starts(text, b"accDescr") && after(8).first() == Some(&58)
+        || starts(text, b"click") && text.get(5).is_some_and(|&c| space(c))
+    {
+        emit(Literal, text.len())
+    } else if starts(text, &GANTT) && boundary(text, 5)
+        || date(text)
+        || starts(text, b"accDescription") && text.get(14).is_some_and(|&c| space(c))
+    {
+        // Mermaid's lexer has a token for each of these, and no statement takes it.
+        emit(Unexpected, text.len())
+    } else if let Some((word, stop)) = VALUED
+        .into_iter()
+        .find(|(w, _)| starts(text, w) && text.get(w.len()).is_none_or(|&c| space(c)))
+    {
+        emit(Keyword, word.len());
+        value(&text[word.len()..], stop, emit)
+    } else if let Some(word) = [&b"inclusiveEndDates"[..], b"topAxis"]
+        .into_iter()
+        .find(|w| starts(text, w) && boundary(text, w.len()))
+    {
+        emit(Keyword, word.len());
+        rest(&text[word.len()..], emit)
+    } else if let Some((word, gap, day)) = [(&b"weekday"[..], &DAYS[..]), (b"weekend", &DAYS[4..6])]
+        .into_iter()
+        .filter(|(w, _)| starts(text, w))
+        .find_map(|(w, days)| {
+            let gap = spaces(&text[w.len()..]);
+            let at = w.len() + gap;
+            let day = days
+                .iter()
+                .find(|d| starts(&text[at..], d) && boundary(text, at + d.len()))?;
+            (gap > 0).then_some((w.len(), gap, day.len()))
+        })
+    {
+        emit(Keyword, word);
+        emit(Space, gap);
+        emit(Value, day);
+        rest(&text[word + gap + day..], emit)
+    } else if starts(text, b"section") && text.get(7).is_none_or(|&c| space(c)) {
+        emit(Section, 7);
+        value(&text[7..], &[], emit)
+    } else {
+        tasks(text, emit)
+    }
+    Mode::Gantt
+}
+
+/// A keyword's value, which runs to the end of the line or to a unit in `stop`.
+fn value(s: &[u16], stop: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+    let lead = spaces(s);
+    emit(Space, lead);
+    let s = &s[lead..];
+    let end = s.iter().position(|c| stop.contains(c)).unwrap_or(s.len());
+    let width = trimmed(&s[..end]);
+    emit(if width == 0 { MissingValue } else { Value }, width);
+    emit(Space, end - width);
+    tasks(&s[end..], emit)
+}
+/// What follows a keyword with no value, which Mermaid reads as more statements.
+fn rest(s: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+    let lead = spaces(s);
+    emit(Space, lead);
+    tasks(&s[lead..], emit)
+}
+
+/// Tasks from the start of a name, or from the `;` or `#` that ended the data
+/// before them.
+fn tasks(mut s: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+    while let Some(&first) = s.first() {
+        if first == 35 || first == 59 {
+            let rest = &s[1..];
+            if spaces(rest) == rest.len() {
+                emit(Unexpected, 1);
+                return emit(Space, rest.len());
+            }
+            emit(Separator, 1);
+            s = rest;
+        }
+        s = task(s, emit)
+    }
+}
+/// One task. Returns what follows its data, from a `;` or `#`.
+fn task<'a>(s: &'a [u16], emit: &mut impl FnMut(MermaidToken, usize)) -> &'a [u16] {
+    let lead = spaces(s);
+    emit(Space, lead);
+    let s = &s[lead..];
+    let colon = s.iter().position(|&c| c == 58);
+    let name = &s[..colon.unwrap_or(s.len())];
+    let width = trimmed(name);
+    emit(if width == 0 { MissingName } else { Name }, width);
+    emit(Space, name.len() - width);
+    let Some(colon) = colon else {
+        emit(MissingColon, 0);
+        return &[];
+    };
+    let s = &s[colon..];
+    if s.get(1) == Some(&37) {
+        // Mermaid reads `:%` as the start of a comment.
+        emit(Unexpected, s.len());
+        return &[];
+    }
+    emit(Colon, 1);
+    let s = &s[1..];
+    let end = s
+        .iter()
+        .position(|&c| c == 35 || c == 59)
+        .unwrap_or(s.len());
+    fields(&s[..end], emit);
+    &s[end..]
+}
+
+/// The fields after the colon. Leading tags are counted apart. After them,
+/// one field is the end, two are the start and the end, and three are the ID,
+/// the start and the end, as Mermaid reads them.
+fn fields(data: &[u16], emit: &mut impl FnMut(MermaidToken, usize)) {
+    let tag = |f: &[u16]| {
+        let f = &f[spaces(f).min(trimmed(f))..trimmed(f)];
+        TAGS.iter()
+            .any(|t| t.len() == f.len() && f.iter().zip(*t).all(|(&c, &w)| c == u16::from(w)))
+    };
+    let tags = data.split(|&c| c == 44).take_while(|f| tag(f)).count();
+    let count = data.split(|&c| c == 44).count() - tags;
+    let roles: &[MermaidToken] = match count {
+        0 => &[],
+        1 => &[End],
+        2 => &[Start, End],
+        _ => &[Id, Start, End],
+    };
+    for (i, part) in data.split(|&c| c == 44).enumerate() {
+        let lead = spaces(part);
+        let width = trimmed(part).max(lead) - lead;
+        let tail = part.len() - lead - width;
+        let Some(&role) = i.checked_sub(tags).map_or(Some(&Tag), |j| roles.get(j)) else {
+            // Mermaid gives a task with more fields no dates at all.
+            emit(Unexpected, 1 + lead + width);
+            emit(Space, tail);
+            continue;
+        };
+        emit(Comma, usize::from(i > 0));
+        emit(Space, lead);
+        let field = &part[lead..lead + width];
+        match role {
+            Start => reference(field, b"after", Start, MissingStart, emit),
+            End => reference(field, b"until", End, MissingEnd, emit),
+            _ => emit(if width == 0 { MissingId } else { role }, width),
+        }
+        emit(Space, tail);
+    }
+    if count == 0 {
+        emit(MissingEnd, 0)
+    }
+}
+/// A start or an end, which may name tasks after `after` or `until`.
+fn reference(
+    field: &[u16],
+    keyword: &[u8],
+    role: MermaidToken,
+    missing: MermaidToken,
+    emit: &mut impl FnMut(MermaidToken, usize),
+) {
+    let k = keyword.len();
+    let named = field.len() >= k
+        && field[..k]
+            .iter()
+            .zip(keyword)
+            .all(|(&c, &w)| c == u16::from(w))
+        && field.get(k).is_none_or(|&c| space(c));
+    if !named {
+        return emit(if field.is_empty() { missing } else { role }, field.len());
+    }
+    emit(Keyword, k);
+    let mut s = &field[k..];
+    if s.is_empty() {
+        return emit(MissingTarget, 0);
+    }
+    while !s.is_empty() {
+        let gap = spaces(s);
+        emit(Space, gap);
+        let id = s[gap..].iter().take_while(|&&c| !space(c)).count();
+        emit(Reference, id);
+        s = &s[gap + id..]
+    }
+}

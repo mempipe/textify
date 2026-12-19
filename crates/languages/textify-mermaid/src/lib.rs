@@ -1,4 +1,5 @@
-//! Incremental Mermaid mindmap subset. Indentation counts UTF-16 units.
+//! Incremental Mermaid mindmap and Gantt subsets. Indentation counts UTF-16
+//! units.
 //!
 //! A diagram may start with frontmatter, between two `---` lines. With the
 //! `yaml` feature its lines are lexed as YAML. Without it they are `Literal`.
@@ -21,12 +22,72 @@ pub enum MermaidToken {
     Eol,
     /// A `---` line that opens or closes frontmatter.
     Dashes,
+    /// A Gantt task's name.
+    Name,
+    Colon,
+    Comma,
+    /// Space inside a Gantt line.
+    Space,
+    /// `active`, `done`, `crit`, `milestone` or `vert`.
+    Tag,
+    Start,
+    End,
+    /// A task that `after` or `until` names.
+    Reference,
+    /// A directive's keyword, or `after` and `until`.
+    Keyword,
+    /// A directive's value, or a section's name.
+    Value,
+    /// The `section` keyword.
+    Section,
+    /// A `;` or `#` that ends a task's data. Another task follows.
+    Separator,
+    MissingName,
+    MissingColon,
+    MissingId,
+    MissingStart,
+    MissingEnd,
+    /// `after` or `until` with no task.
+    MissingTarget,
+    MissingValue,
+    /// Text Mermaid rejects.
+    Unexpected,
     #[cfg(feature = "yaml")]
     Yaml(YamlToken),
 }
 use MermaidToken::*;
-const OWN: [MermaidToken; 11] = [
-    Label, Id, Open, Close, Indent, Unknown, Comment, Literal, Fence, Eol, Dashes,
+const OWN: [MermaidToken; 31] = [
+    Label,
+    Id,
+    Open,
+    Close,
+    Indent,
+    Unknown,
+    Comment,
+    Literal,
+    Fence,
+    Eol,
+    Dashes,
+    Name,
+    Colon,
+    Comma,
+    Space,
+    Tag,
+    Start,
+    End,
+    Reference,
+    Keyword,
+    Value,
+    Section,
+    Separator,
+    MissingName,
+    MissingColon,
+    MissingId,
+    MissingStart,
+    MissingEnd,
+    MissingTarget,
+    MissingValue,
+    Unexpected,
 ];
 #[cfg(feature = "yaml")]
 const KINDS: [MermaidToken; OWN.len() + YamlToken::ALL.len()] = {
@@ -59,18 +120,54 @@ impl TokenKind for MermaidToken {
             Fence => 8,
             Eol => 9,
             Dashes => 10,
+            Name => 11,
+            Colon => 12,
+            Comma => 13,
+            Space => 14,
+            Tag => 15,
+            Start => 16,
+            End => 17,
+            Reference => 18,
+            Keyword => 19,
+            Value => 20,
+            Section => 21,
+            Separator => 22,
+            MissingName => 23,
+            MissingColon => 24,
+            MissingId => 25,
+            MissingStart => 26,
+            MissingEnd => 27,
+            MissingTarget => 28,
+            MissingValue => 29,
+            Unexpected => 30,
             #[cfg(feature = "yaml")]
             Yaml(k) => OWN.len() as u16 + k.id(),
         }
     }
     fn is_literal(self, s: &[u16]) -> bool {
         match self {
-            Indent => matches!(s, [9] | [9, 9]) || (s.len() <= 16 && s.iter().all(|&v| v == 32)),
-            Open | Close | Fence | Eol | Dashes => true,
+            Indent | Space => {
+                matches!(s, [9] | [9, 9]) || (s.len() <= 16 && s.iter().all(|&v| v == 32))
+            }
+            Open | Close | Fence | Eol | Dashes | Colon | Comma | Tag | Keyword | Section
+            | Separator => true,
             #[cfg(feature = "yaml")]
             Yaml(k) => k.is_literal(s),
-            _ => false,
+            k => k.is_error(),
         }
+    }
+    fn is_error(self) -> bool {
+        matches!(
+            self,
+            MissingName
+                | MissingColon
+                | MissingId
+                | MissingStart
+                | MissingEnd
+                | MissingTarget
+                | MissingValue
+                | Unexpected
+        )
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,6 +178,11 @@ pub enum MermaidSyntax {
     Header,
     /// A `---` line that opens or closes frontmatter.
     Delimiter,
+    /// A Gantt section. The lines below it belong to it, up to the next one.
+    Section,
+    /// A line of Gantt tasks, usually one.
+    Task,
+    Directive,
     /// A line of frontmatter.
     #[cfg(feature = "yaml")]
     Yaml(YamlSyntax),
@@ -110,11 +212,17 @@ pub enum Mode {
     Directive,
     /// After a `mindmap` header.
     Body,
+    /// After a `gantt` header.
+    Gantt,
+    /// Inside a Gantt `accDescr {`, until a line with `}`.
+    Description,
     /// After any other header. Each line is kept as text.
     Text,
     /// Between two `~~~` lines.
     Literal,
 }
+mod gantt;
+use gantt::GANTT;
 #[derive(Clone, Copy)]
 pub struct Mermaid;
 #[derive(Clone, Copy)]
@@ -123,7 +231,7 @@ pub struct MermaidLexer;
 pub struct MermaidParser;
 type Sink = TokenSink<MermaidToken>;
 
-const HEADER: &[u8] = b"mindmap";
+const MINDMAP: &[u8] = b"mindmap";
 fn eq(s: &[u16], ascii: &[u8]) -> bool {
     s.iter().copied().eq(ascii.iter().map(|&x| u16::from(x)))
 }
@@ -224,11 +332,15 @@ impl Lexer for MermaidLexer {
     type State = Mode;
     type Kind = MermaidToken;
     fn lex(self, src: &[u16], mode: &mut Mode, tokens: &mut Sink) {
-        self.scan(src, mode, |k, w| tokens.emit(k, w))
+        self.scan(src, mode, |k, w| match w == 0 && k.is_error() {
+            true => tokens.missing(k),
+            false => tokens.emit(k, w),
+        })
     }
 }
 impl MermaidLexer {
-    /// Map guest tokens directly into a host sink. Optional pieces may have width zero.
+    /// Map guest tokens directly into a host sink. Optional pieces may have
+    /// width zero. An error with width zero is missing syntax.
     pub fn scan(self, src: &[u16], mode: &mut Mode, mut emit: impl FnMut(MermaidToken, usize)) {
         let line = body(src);
         match *mode {
@@ -256,6 +368,17 @@ impl MermaidLexer {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
+            Mode::Gantt => {
+                *mode = gantt::line(line, &mut emit);
+                return emit(Eol, src.len() - line.len());
+            }
+            Mode::Description => {
+                if line.contains(&125) {
+                    *mode = Mode::Gantt
+                }
+                emit(Literal, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
             Mode::Directive => {
                 if closes_directive(line) {
                     *mode = Mode::Head
@@ -280,8 +403,12 @@ impl MermaidLexer {
                     }
                 } else {
                     emit(Label, text.len());
-                    if eq(rest, HEADER) {
+                    if eq(rest, MINDMAP) {
                         Mode::Body
+                    } else if rest.starts_with(&GANTT.map(u16::from))
+                        && rest[GANTT.len()..].iter().all(|&c| space(c))
+                    {
+                        Mode::Gantt
                     } else {
                         Mode::Text
                     }
@@ -319,7 +446,11 @@ impl Parser for MermaidParser {
     type Token = MermaidToken;
     type Kind = MermaidSyntax;
     fn branch(self, s: &Syntax<MermaidSyntax>) -> Option<usize> {
-        (s.kind == MermaidSyntax::Item).then_some(s.level)
+        match s.kind {
+            MermaidSyntax::Item => Some(s.level),
+            MermaidSyntax::Section => Some(0),
+            _ => None,
+        }
     }
     fn parse(
         self,
@@ -370,7 +501,10 @@ impl MermaidParser {
                 *ready = true;
                 MermaidSyntax::Header
             }
-            Some(Unknown) => MermaidSyntax::Error,
+            Some(Unknown | Unexpected) => MermaidSyntax::Error,
+            Some(Section) => MermaidSyntax::Section,
+            Some(Keyword) => MermaidSyntax::Directive,
+            Some(Name | MissingName) => MermaidSyntax::Task,
             _ => MermaidSyntax::Item,
         };
         Syntax {

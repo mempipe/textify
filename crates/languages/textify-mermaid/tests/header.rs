@@ -42,14 +42,15 @@ fn blank_and_comment_lines_can_come_before_the_header() {
 }
 
 /// Mermaid 11.17.2 accepts the first three, and rejects the others because
-/// they name no diagram it knows. Textify reads none of them, so it keeps
-/// each as text and reports nothing.
+/// they name no diagram it knows, or a Gantt chart in another case. Textify
+/// reads none of them, so it keeps each as text and reports nothing.
 #[test]
 fn a_diagram_textify_does_not_read_is_text() {
     for source in [
-        "gantt\n  title A\n  section S\n  T :a1, 2026-12-01, 3d\n",
         "flowchart LR\n  A[Start] --> B((End))\n",
-        "%% note\n\ngantt\n  section S\n",
+        "%% note\n\nflowchart TD\n  A --> B\n",
+        "sequenceDiagram\n  A->>B: hi\n",
+        "Gantt\n  section S\n",
         "mindma\n  root\n    a[A\n",
         "Mindmap\n  root\n",
         "mindmap  \n  root\n",
@@ -73,19 +74,19 @@ fn a_diagram_textify_does_not_read_is_text() {
 
 #[test]
 fn frontmatter_comes_before_any_header() {
-    let source = "---\ntitle: Plan\n---\ngantt\n  section S\n";
+    let source = "---\ntitle: Plan\n---\nflowchart LR\n  A --> B\n";
     let kinds = kinds(source);
     assert_eq!(kinds[2..], [MermaidSyntax::Delimiter, Header, Trivia]);
-    assert_eq!(tokens(source)[4], "Literal(  section S)");
+    assert_eq!(tokens(source)[4], "Literal(  A --> B)");
 }
 
 /// A line of the diagram is one token, whatever it holds.
 #[test]
 fn a_line_of_text_is_one_token() {
     assert_eq!(
-        tokens("gantt\n  A[x] :a1, 3d\n\n%% c\n"),
+        tokens("flowchart LR\n  A[x] :a1, 3d\n\n%% c\n"),
         [
-            "Label(gantt)",
+            "Label(flowchart LR)",
             "Literal(  A[x] :a1, 3d)",
             "",
             "Literal(%% c)"
