@@ -165,3 +165,26 @@ fn every_kind_has_its_place_in_the_table() {
     let yaml = 16 * usize::from(cfg!(feature = "yaml"));
     assert_eq!(MarkdownToken::ALL.len(), 7 + mermaid + yaml);
 }
+#[cfg(feature = "yaml")]
+#[test]
+fn frontmatter_reports_the_errors_yaml_reports() {
+    use textify_yaml::Yaml;
+    let yaml =
+        "title: Plan\nconfig:\n  theme: dark # note\n  list: [a, {b: c}]\n  text: |\n    x\n";
+    let alone: Vec<_> = Document::new(Yaml, &u(yaml))
+        .diagnostics()
+        .into_iter()
+        .map(|d| {
+            (
+                MarkdownToken::Yaml(d.kind),
+                d.range.start + 4..d.range.end + 4,
+            )
+        })
+        .collect();
+    let hosted: Vec<_> = Document::new(Markdown, &u(&format!("---\n{yaml}---\n# H\n")))
+        .diagnostics()
+        .into_iter()
+        .map(|d| (d.kind, d.range))
+        .collect();
+    assert_eq!(hosted, alone);
+}

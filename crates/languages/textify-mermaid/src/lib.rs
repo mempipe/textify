@@ -157,17 +157,13 @@ impl TokenKind for MermaidToken {
         }
     }
     fn is_error(self) -> bool {
-        matches!(
-            self,
-            MissingName
-                | MissingColon
-                | MissingId
-                | MissingStart
-                | MissingEnd
-                | MissingTarget
-                | MissingValue
-                | Unexpected
-        )
+        match self {
+            MissingName | MissingColon | MissingId | MissingStart | MissingEnd | MissingTarget
+            | MissingValue | Unexpected => true,
+            #[cfg(feature = "yaml")]
+            Yaml(k) => k.is_error(),
+            _ => false,
+        }
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

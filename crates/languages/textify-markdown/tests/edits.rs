@@ -1,4 +1,4 @@
-//! An incremental edit must equal a fresh parse: lines, tokens, states and tree.
+//! An incremental edit must equal a fresh parse: lines, tokens, states, tree and diagnostics.
 use std::sync::Arc;
 use textify_markdown::Markdown;
 use textify_syntax::{Document, Green};
@@ -30,6 +30,7 @@ fn verify(d: &Document<Markdown>, source: &[u16]) {
         text.extend_from_slice(&x.source)
     }
     assert_eq!(text, source);
+    assert_eq!(d.diagnostics(), fresh.diagnostics());
     same_tree(d.green(), fresh.green())
 }
 fn replace(
@@ -48,6 +49,7 @@ const SOURCES: &[&str] = &[
     "---\ntitle: Notes\ntags: [a,\n  b]\n---\n# Plan\n```mermaid\n---\ntitle: |\n  Plan\n---\nmindmap\n  root\n    a[A]\n```\ntext\n",
     "---\r\ntitle: \"open\r\n# Plan\r\n```mermaid\r\n---\r\nmindmap\r\n  root\r\n~~~\r\n---\r\n```\r\n---\r\n",
     "# Plan\n```\n---\ncode\n```\n```mermaid\nmindmap\n---\n  root\n```\n",
+    "# Plan\n```mermaid\ngantt\n  section S\n  T :a1, 2026-12-01, 3d\n  U :after a1, 1d\n  weekday monday\n```\n",
 ];
 /// Characters that open, close or move a construct.
 const PIECES: &[&str] = &[
@@ -62,10 +64,13 @@ const PIECES: &[&str] = &[
     "```\n",
     "```mermaid\n",
     "mindmap\n",
+    "gantt\n",
     "~~~\n",
     "#",
     "# ",
     ": ",
+    ":",
+    ",",
     "|",
     "[",
     "]",
