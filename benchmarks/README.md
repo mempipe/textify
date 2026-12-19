@@ -75,7 +75,10 @@ After steps 7 and 8, outside the timings, the buffer and the text rebuilt from t
 
 The JavaScript slice is timed separately. It includes copying the text out of Wasm and decoding it into a string, and every result is compared with `String.slice`.
 
-The first six documents, and every edit, sample count and check, are the ones from the archive's own benchmark. The Gantt charts are newer, so `--reference` leaves them out. The chart with 100 tasks has only 100 labels, so its 512 distributed edits change each label about five times.
+The first six documents, and every edit, sample count and check, are the ones from the archive's own benchmark. The Gantt charts are newer, so `--reference` leaves them out. The chart with 100 tasks is shorter than the others:
+
+- It has only 100 labels, so its 512 distributed edits change each label about five times.
+- Only 2,112 units follow its middle, so step 3 reads those instead of 4,096.
 
 ## Read the numbers
 

@@ -74,7 +74,7 @@ fn main() {
             &mut |_| d = black_box(Doc::open(mode, black_box(&src))),
         );
         time(0, len / 4096, &mut |j| d.read(j * 4096, 4096));
-        time(120, 500, &mut |_| d.read(mid, 4096));
+        time(120, 500, &mut |_| d.read(mid, 4096.min(len - mid)));
         time(120, 500, &mut |j| d.read((j * 512) % (len - 4096), 4096));
         time(120, 500, &mut |j| d.read((j * 91939) % (len - 4096), 4096));
         time(120, 500, &mut |j| d.read((j * 128) % (len - 128), 128));

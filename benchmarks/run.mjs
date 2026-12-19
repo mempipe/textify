@@ -125,7 +125,7 @@ function web({src, middle, edits, expected}, mode, path, heap) {
   const samples = [
     time(large ? 3 : 5, large ? 8 : 16, () => { put(src); w.init(mode) }),
     time(0, Math.floor(len / 4096), j => w.read_doc(j * 4096, 4096)),
-    time(120, 500, () => w.read_doc(middle, 4096)),
+    time(120, 500, () => w.read_doc(middle, Math.min(4096, len - middle))),
     time(120, 500, j => w.read_doc((j * 512) % (len - 4096), 4096)),
     time(120, 500, j => w.read_doc((j * 91939) % (len - 4096), 4096)),
     time(120, 500, j => w.read_doc((j * 128) % (len - 128), 128)),
