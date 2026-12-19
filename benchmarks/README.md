@@ -55,6 +55,9 @@ The current engine's own `owned` mode isn't the 0.4 rope. Don't use it as the ol
 | JSON, 10,000 records, minified | 738,891 |
 | The same JSON, indented | 1,438,892 |
 | JSON, 10,000 records of about 1 KB | 10,638,891 |
+| Mermaid Gantt chart, 100 tasks | 4,331 |
+| Mermaid Gantt chart, 1,000 tasks | 45,551 |
+| Mermaid Gantt chart, 10,000 tasks | 484,751 |
 
 For each document, in this order:
 
@@ -72,7 +75,10 @@ After steps 7 and 8, outside the timings, the buffer and the text rebuilt from t
 
 The JavaScript slice is timed separately. It includes copying the text out of Wasm and decoding it into a string, and every result is compared with `String.slice`.
 
-The documents, edits, sample counts and checks are the ones from the archive's own benchmark.
+The first six documents, and every edit, sample count and check, are the ones from the archive's own benchmark. The Gantt charts are newer, so `--reference` leaves them out. The chart with 100 tasks is shorter than the others:
+
+- It has only 100 labels, so its 512 distributed edits visit each label about five times. Only the first visit changes the text. The others replace an `X` with an `X`, which parses nothing.
+- Only 2,112 units follow its middle, so step 3 reads those instead of 4,096.
 
 ## Read the numbers
 

@@ -148,7 +148,7 @@ Each function takes a compiled module:
 
 - **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`.
 - **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
-- **`openOutline`** does the same for a Mermaid mindmap. It uses `lines.wasm` or `syntax.wasm`.
+- **`openOutline`** does the same for a Mermaid mindmap or Gantt chart. It uses `lines.wasm` or `syntax.wasm`.
 - **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`.
 
 ## Edit together
@@ -177,9 +177,24 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - `---` and `...` each open a branch. Lines after a `...` are under it until the next marker.
   - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.
   - An indentation or a nesting depth past 255 counts as 255.
-- **Mermaid:** mindmaps only. A node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors. Shapes such as `{{Label}}` read as plain text.
+- **Mermaid:** mindmaps and Gantt charts. Checked against Mermaid 11.17.2.
   - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are. A directive before the header may span lines, from `%%{` to `}%%`. One that is never closed takes the rest of the diagram.
-  - Any header other than `mindmap`, such as `gantt`, keeps every line below it as text, with no errors. So does a line written before `mindmap`, which Mermaid rejects.
+  - Any header other than `mindmap` or `gantt`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts.
+- **Mermaid mindmaps:** a node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors, but not reported. Shapes such as `{{Label}}` read as plain text.
+- **Mermaid Gantt charts:** each line is a task, a section, a directive, a comment or blank.
+  - Gantt charts were also checked against Mermaid 13.0.0. It reads them as Mermaid 11.17.2 does, except that it accepts `topAxis`.
+  - A task has a name, a colon, tags (`active`, `done`, `crit`, `milestone` and `vert`), and then up to three fields: an ID, a start and an end. As in Mermaid, one field is the end, two are the start and the end, and three are all of them. A field changes its role when another is added before it.
+  - Dates and durations stay text. A start can be `after` and task IDs, and an end can be `until` and task IDs. As in Mermaid, the IDs are the ASCII letters, digits, `_`, `-` and spaces that follow, and the rest of the field is kept as text. So `after a.b` names `a`. Textify doesn't check that a date fits `dateFormat`, or that a task ID exists.
+  - The directives are `title`, `dateFormat`, `axisFormat`, `tickInterval`, `todayMarker`, `excludes`, `includes`, `weekday`, `weekend`, `inclusiveEndDates` and `topAxis`. Each has a keyword and a value. Mermaid 11.17.2 rejects `topAxis` because of a bug.
+  - Keywords ignore case, and win over a task name, as in Mermaid. So `Title page :1d` is a title.
+  - `;` or `#` ends a task's data, and another task follows on the same line. Mermaid includes the `;` or `#` in that task's name. Textify keeps it apart. At the start of a line, or after a keyword with no value, nothing ends there, so it is part of the name.
+  - As in Mermaid, a comment can also start right after a `;` or `#` that ends the data, or after a keyword with no value.
+  - Otherwise a line holds one statement. Mermaid also reads a directive or a section after a directive on the same line, as in `weekday monday section S`. Textify reads that as a task, and reports its missing colon.
+  - A section holds the lines below it, up to the next section.
+  - `click`, `accTitle` and `accDescr` lines are kept as text, and so is a multi-line `accDescr { … }`.
+  - Missing parts are reported: a name, a colon, a field, a target after `after` or `until`, and a directive's value. So are extra fields, and text Mermaid rejects.
+  - Some reported lines are accepted by Mermaid: an empty field, as in `T :a1, 2026-12-01,`, `after` or `until` with no task, and a directive with no value. On a line of its own, Mermaid takes the next line as the value. Textify reads every line on its own.
+  - Names, fields and values leave out the space around them. Mermaid keeps it in some names.
   - A diagram may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only, and its `---` lines start at the first column. Mermaid also accepts them indented.
   - Frontmatter that is never closed takes the rest of the diagram, because a `mindmap` line can be part of a YAML value. Mermaid rejects such a diagram, and one whose frontmatter has no lines. Textify marks neither as an error.
 
@@ -195,7 +210,7 @@ Rust crates, grouped by responsibility in `crates/`:
 - **`languages/`**
   - **`textify-json`**: JSON.
   - **`textify-markdown`**: Markdown, with optional embedded Mermaid and YAML frontmatter.
-  - **`textify-mermaid`**: Mermaid mindmaps, with optional YAML frontmatter.
+  - **`textify-mermaid`**: Mermaid mindmaps and Gantt charts, with optional YAML frontmatter.
   - **`textify-yaml`**: a YAML subset.
 - **`extensions/`**
   - **`textify-yrs`**: optional collaboration through Yrs.

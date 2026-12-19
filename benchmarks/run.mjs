@@ -7,24 +7,27 @@ import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import {parseArgs} from 'node:util'
 import {buildEditor, buildEngine, root, work} from './build.mjs'
-import {fixture, languages, names} from './fixtures.mjs'
+import {fixture, gantts, languages, names} from './fixtures.mjs'
 import {openReference, sourceSum} from './reference.mjs'
 import {report} from './report.mjs'
 
 const {values: options} = parseArgs({options: {
   reference: {type: 'string'},
   against: {type: 'string'},
-  fixture: {type: 'string', multiple: true, default: names},
+  fixture: {type: 'string', multiple: true},
   rounds: {type: 'string', default: '3'},
   'heap-only': {type: 'boolean', default: false},
   out: {type: 'string'},
 }})
 const rounds = Number(options.rounds)
 assert(Number.isInteger(rounds) && rounds > 0, '--rounds takes a positive number')
-for (const name of options.fixture) assert(names.includes(name), `Unknown fixture ${name}. Use one of: ${names.join(', ')}`)
 const against = options.against ?? (options.reference ? '0.4' : undefined)
 assert([undefined, '0.4', 'prototype'].includes(against), '--against takes 0.4 or prototype')
 assert(!against || options.reference, '--against needs --reference')
+// The older engines have no Gantt grammar.
+const known = against ? names : [...names, ...gantts]
+options.fixture ??= known
+for (const name of options.fixture) assert(known.includes(name), `Unknown fixture ${name}. Use one of: ${known.join(', ')}`)
 
 const modules = join(root, 'packages/textify-wasm/dist')
 const publicModules = ['editor', 'syntax', 'lines', 'json'].map(name => [name, join(modules, `${name}.wasm`)])
@@ -122,7 +125,7 @@ function web({src, middle, edits, expected}, mode, path, heap) {
   const samples = [
     time(large ? 3 : 5, large ? 8 : 16, () => { put(src); w.init(mode) }),
     time(0, Math.floor(len / 4096), j => w.read_doc(j * 4096, 4096)),
-    time(120, 500, () => w.read_doc(middle, 4096)),
+    time(120, 500, () => w.read_doc(middle, Math.min(4096, len - middle))),
     time(120, 500, j => w.read_doc((j * 512) % (len - 4096), 4096)),
     time(120, 500, j => w.read_doc((j * 91939) % (len - 4096), 4096)),
     time(120, 500, j => w.read_doc((j * 128) % (len - 128), 128)),

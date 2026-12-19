@@ -30,6 +30,7 @@ fn verify(d: &Document<Mermaid>, source: &[u16]) {
         text.extend_from_slice(&x.source)
     }
     assert_eq!(text, source);
+    assert_eq!(d.diagnostics(), fresh.diagnostics());
     same_tree(d.green(), fresh.green())
 }
 fn replace(
@@ -53,6 +54,8 @@ const SOURCES: &[&str] = &[
     "%% c\n\ngantt\n  section S\n  T :a1, 2026-12-01, 3d\n",
     "flowchart LR\n  A[x] --> B\n---\nmindmap\n  root\n",
     "\u{a0}\n%%{init: {\n  \"theme\": \"dark\"\n}}%%\nmindmap\n  root\n    a\n",
+    "gantt\n  dateFormat YYYY-MM-DD\n  section A\n    T :crit, t1, 2026-12-01, 3d\n    U :after t1, 2d; V :1d\n  accDescr {\n  x\n  }\n",
+    "gantt\r\n  title Plan 🧪\r\n  section 设计\r\n    T :t1, ,\r\n\r\n  %% [task:: t1]\r\n    U :until\r\n  section\r\n",
 ];
 /// Characters that open, close or move a construct.
 const PIECES: &[&str] = &[
@@ -86,6 +89,20 @@ const PIECES: &[&str] = &[
     "x",
     "é",
     "  ",
+    ",",
+    ";",
+    "after ",
+    "until ",
+    "active, ",
+    "section ",
+    "title ",
+    "excludes ",
+    "accDescr {\n",
+    "2026-12-01",
+    "weekday ",
+    "%",
+    ".",
+    "\u{a0}",
 ];
 
 #[test]
@@ -209,4 +226,134 @@ fn changing_the_header() {
         }
     }
     assert_eq!(text, original);
+}
+
+const PLAN: &str = "gantt\n  dateFormat YYYY-MM-DD\n  title Plan\n  section Design\n    Research :done, r1, 2026-12-01, 3d\n    Draft :active, d1, after r1, 5d\n  %% [task:: d1] [progress:: 60%]\n  section Build\n    Build :b1, after d1, 1w\n    Ship :until b1\n";
+
+/// Replaces the first `find` with `insert`, and checks that `rebuilt` lines
+/// are new and every other line is shared.
+fn local(
+    d: &Document<Mermaid>,
+    text: &mut Vec<u16>,
+    find: &str,
+    insert: &str,
+    rebuilt: usize,
+) -> Document<Mermaid> {
+    let at = String::from_utf16_lossy(text).find(find).unwrap();
+    shared(d, text, at..at + find.len(), insert, rebuilt)
+}
+/// Inserts whole lines before the line that starts with `anchor`.
+fn lines_before(
+    d: &Document<Mermaid>,
+    text: &mut Vec<u16>,
+    anchor: &str,
+    insert: &str,
+) -> Document<Mermaid> {
+    let at = String::from_utf16_lossy(text)
+        .find(&format!("\n{anchor}"))
+        .unwrap()
+        + 1;
+    shared(d, text, at..at, insert, insert.matches('\n').count())
+}
+fn shared(
+    d: &Document<Mermaid>,
+    text: &mut Vec<u16>,
+    range: std::ops::Range<usize>,
+    insert: &str,
+    rebuilt: usize,
+) -> Document<Mermaid> {
+    let next = replace(d, text, range, &u(insert));
+    assert_eq!((next.rebuilt, next.lexed), (rebuilt, rebuilt), "{insert:?}");
+    let old: Vec<_> = (0..d.line_count()).map(|i| d.line(i).unwrap().1).collect();
+    let shared = (0..next.line_count())
+        .filter(|&i| {
+            old.iter()
+                .any(|row| Arc::ptr_eq(row, next.line(i).unwrap().1))
+        })
+        .count();
+    assert_eq!(shared, next.line_count() - rebuilt, "{insert:?}");
+    next
+}
+#[test]
+fn an_incomplete_task_leaves_the_rest_alone() {
+    let mut text = u(PLAN);
+    let d = Document::new(Mermaid, &text);
+    let broken = local(&d, &mut text, "2026-12-01, 3d", "2026-12-01,", 1);
+    assert_eq!(broken.diagnostics().len(), 1);
+    let edited = local(&broken, &mut text, "1w", "2w", 1);
+    assert_eq!(edited.diagnostics(), broken.diagnostics());
+}
+#[test]
+fn incomplete_tasks_are_repaired_in_another_order() {
+    let mut text = u(PLAN);
+    let mut d = Document::new(Mermaid, &text);
+    for (find, broken) in [
+        ("r1, 2026-12-01, 3d", "r1, , 3d"),
+        ("after r1", "after"),
+        ("1w", ""),
+    ] {
+        d = local(&d, &mut text, find, broken, 1);
+    }
+    assert_eq!(d.diagnostics().len(), 3);
+    for (find, fixed) in [
+        ("after d1, \n", "after d1, 1w\n"),
+        ("r1, , 3d", "r1, 2026-12-01, 3d"),
+        ("after,", "after r1,"),
+    ] {
+        d = local(&d, &mut text, find, fixed, 1);
+    }
+    assert_eq!(d.diagnostics(), []);
+    assert_eq!(text, u(PLAN));
+}
+#[test]
+fn a_section_change_moves_only_its_tasks() {
+    let text = u(PLAN);
+    let d = Document::new(Mermaid, &text);
+    // Every edit parses one line at most. The tree moves the tasks below it.
+    let renamed = local(&d, &mut text.clone(), "section Build", "section Ship", 1);
+    assert_eq!(renamed.green().child_count(), d.green().child_count());
+    let removed = local(&d, &mut text.clone(), "  section Build\n", "", 0);
+    assert_eq!(removed.green().child_count(), d.green().child_count() - 1);
+    let split = lines_before(&d, &mut text.clone(), "    Draft", "  section Review\n");
+    assert_eq!(split.green().child_count(), d.green().child_count() + 1);
+}
+#[test]
+fn each_directive_is_one_line_wherever_it_is() {
+    for (keyword, value, changed) in [
+        ("title", "Roadmap", "Launch"),
+        ("dateFormat", "DD-MM-YYYY", "YYYY"),
+        ("axisFormat", "%Y-%m", "%d"),
+        ("tickInterval", "1week", "1day"),
+        ("todayMarker", "off", "stroke-width:5px"),
+        ("excludes", "weekends", "2026-12-25"),
+        ("includes", "2026-12-26", "2026-12-27"),
+        ("weekday", "monday", "friday"),
+        ("weekend", "friday", "saturday"),
+        ("inclusiveEndDates", "", ""),
+    ] {
+        let mut text = u(PLAN);
+        let mut d = Document::new(Mermaid, &text);
+        let line = |value: &str| format!("  {keyword} {value}").trim_end().to_owned() + "\n";
+        // Once before the tasks and once after them.
+        d = lines_before(&d, &mut text, "  section Design", &line(value));
+        let end = text.len();
+        d = shared(&d, &mut text, end..end, &line(value), 1);
+        assert_eq!(d.diagnostics(), [], "{keyword}");
+        if value != changed {
+            for _ in 0..2 {
+                let (find, insert) = (format!("{keyword} {value}"), format!("{keyword} {changed}"));
+                d = local(&d, &mut text, &find, &insert, 1);
+            }
+        }
+        for _ in 0..2 {
+            d = local(&d, &mut text, &line(changed), "", 0);
+        }
+        assert_eq!(text, u(PLAN), "{keyword}");
+    }
+}
+#[test]
+fn editing_a_comment_shares_every_task() {
+    let mut text = u(PLAN);
+    let d = Document::new(Mermaid, &text);
+    local(&d, &mut text, "60%", "75%", 1);
 }

@@ -197,6 +197,6 @@ fn every_kind_has_its_place_in_the_table() {
     assert_eq!(MermaidToken::Dashes.id(), 10);
     assert_eq!(
         MermaidToken::ALL.len(),
-        11 + 16 * usize::from(cfg!(feature = "yaml"))
+        31 + 16 * usize::from(cfg!(feature = "yaml"))
     );
 }

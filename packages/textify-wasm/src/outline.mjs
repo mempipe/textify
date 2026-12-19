@@ -1,9 +1,16 @@
 // One module instance per open outline. Pass a reusable WebAssembly.Module.
 // Frontmatter has a `---` line (Delimiter, holding Dashes) around YAML lines
-// (Frontmatter, holding Yaml tokens).
+// (Frontmatter, holding Yaml tokens). Gantt lines and their tokens follow.
+// The Rust token `Section` is `SectionKeyword` here, because the line kind
+// already has that name.
 const kinds = ['Document','Branch','Item','Error','Trivia','Header','Label','Id',
                'Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol',
-               'Dashes','Delimiter','Frontmatter','Yaml']
+               'Dashes','Delimiter','Frontmatter','Yaml',
+               'Section','Task','Directive',
+               'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword',
+               'Value','SectionKeyword','Separator','MissingName','MissingColon',
+               'MissingId','MissingStart','MissingEnd','MissingTarget','MissingValue',
+               'Unexpected']
 export function openOutline(module, source) {
   const w = new WebAssembly.Instance(module).exports
   function prepare(s) {
