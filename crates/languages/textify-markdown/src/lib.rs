@@ -92,6 +92,15 @@ impl TokenKind for MarkdownToken {
             _ => false,
         }
     }
+    fn is_error(self) -> bool {
+        match self {
+            #[cfg(feature = "mermaid")]
+            Guest(k) => k.is_error(),
+            #[cfg(feature = "yaml")]
+            Yaml(k) => k.is_error(),
+            _ => false,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkdownSyntax {
@@ -148,6 +157,15 @@ impl Language for Markdown {
         MarkdownParser
     }
 }
+/// A guest's error with no width is syntax it is missing.
+#[cfg(any(feature = "mermaid", feature = "yaml"))]
+fn forward(out: &mut TokenSink<MarkdownToken>, kind: MarkdownToken, width: usize) {
+    if width == 0 && kind.is_error() {
+        out.missing(kind)
+    } else {
+        out.emit(kind, width)
+    }
+}
 /// `---` alone on its line.
 fn delimiter(line: &[u16]) -> bool {
     line.strip_prefix(&[45; 3])
@@ -172,7 +190,7 @@ impl Lexer for MarkdownLexer {
             }
             #[cfg(feature = "yaml")]
             Mode::Front(mut yaml) => {
-                YamlLexer.scan(src, &mut yaml, &mut |k, w| out.emit(Yaml(k), w));
+                YamlLexer.scan(src, &mut yaml, &mut |k, w| forward(out, Yaml(k), w));
                 *mode = Mode::Front(yaml);
                 return;
             }
@@ -213,7 +231,7 @@ impl Lexer for MarkdownLexer {
             Mode::Code => out.emit(Code, s.len()),
             #[cfg(feature = "mermaid")]
             Mode::Mermaid(mut guest) => {
-                MermaidLexer.scan(src, &mut guest, |k, w| out.emit(Guest(k), w));
+                MermaidLexer.scan(src, &mut guest, |k, w| forward(out, Guest(k), w));
                 *mode = Mode::Mermaid(guest);
                 return;
             }
