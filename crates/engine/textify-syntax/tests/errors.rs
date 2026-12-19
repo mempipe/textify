@@ -245,6 +245,16 @@ fn a_missing_token_is_an_error() {
     Document::new(Empty, &u("a"));
 }
 
+fn same_tree(a: &Green<Fields>, b: &Green<Fields>) {
+    assert_eq!((a.kind(), a.width()), (b.kind(), b.width()));
+    assert_eq!(a.text(), b.text());
+    assert_eq!(a.child_count(), b.child_count());
+    for i in 0..a.child_count() {
+        let ((p, x), (q, y)) = (a.child(i).unwrap(), b.child(i).unwrap());
+        assert_eq!(p, q);
+        same_tree(&x, &y)
+    }
+}
 fn verify(d: &Document<Fields>, text: &[u16]) {
     let fresh = Document::new(Fields, text);
     assert_eq!(d.line_count(), fresh.line_count());
@@ -257,6 +267,7 @@ fn verify(d: &Document<Fields>, text: &[u16]) {
         assert_eq!((x.before(), x.after()), (y.before(), y.after()));
     }
     assert_eq!(d.diagnostics(), fresh.diagnostics());
+    same_tree(d.green(), fresh.green());
     let mut rebuilt = vec![];
     source(d.green(), &mut rebuilt);
     assert_eq!(rebuilt, text);

@@ -1,27 +1,5 @@
 //! All state needed to restart at a physical line must be present in the
 //! checkpoints. Lexers and parsers operate in UTF-16 units including line ends.
-//!
-//! # Errors
-//!
-//! A line language reports errors as tokens whose kind is an error, by
-//! [`TokenKind::is_error`]. `Document::diagnostics` lists them. A language
-//! with no error kinds reports nothing and needs no changes.
-//!
-//! - Missing syntax is a token with no width, from [`TokenSink::missing`].
-//! - Unexpected text is a token that keeps its width, from [`TokenSink::emit`].
-//! - The line keeps its own kind, so a line with a missing part is still
-//!   recognized.
-//! - Errors come from the lexer. When only the parser's state changes, a line
-//!   keeps its tokens, and its errors with them.
-//! - Every token advances, except missing ones. More than 1024 missing tokens
-//!   in a row stop the parse with a panic.
-//! - A line is recovered alone, from its checkpoint. An error must depend on
-//!   nothing the checkpoint doesn't hold.
-//! - A language that embeds another passes the guest's missing tokens on with
-//!   `missing`, because `emit` drops a token with no width. Its kinds for the
-//!   guest's errors must be errors too.
-//! - A missing token takes one word when `is_literal` accepts its kind, and
-//!   two otherwise.
 use std::{fmt::Debug, ops::Range};
 
 pub trait TokenKind: Copy + Debug + Eq + 'static {
@@ -32,8 +10,9 @@ pub trait TokenKind: Copy + Debug + Eq + 'static {
     fn is_literal(self, _text: &[u16]) -> bool {
         false
     }
-    /// Kinds that report an error. Only these can take no width, as missing
-    /// syntax. One with a width is unexpected text, kept as written.
+    /// In a line language, kinds that report an error. Only these can take
+    /// no width there. The nested parser doesn't read this: its errors are
+    /// the leaves `Builder::issue` makes.
     fn is_error(self) -> bool {
         false
     }

@@ -1,4 +1,23 @@
 //! Persistent syntax snapshots. Public coordinates and token widths are UTF-16 units.
+//!
+//! # Errors in line languages
+//!
+//! A line language reports errors as tokens whose kind is an error, by
+//! [`TokenKind::is_error`]. [`Document::diagnostics`] lists them.
+//!
+//! - Missing syntax is a token with no width, from [`TokenSink::missing`].
+//!   Unexpected text is an error token with a width, from [`TokenSink::emit`].
+//! - The line keeps its own kind, so a line with a missing part is still
+//!   recognized.
+//! - Errors come from the lexer. When only the parser's state changes, a line
+//!   keeps its tokens, and its errors with them.
+//! - Each line is read alone from its checkpoint, so an error can depend only
+//!   on the line and the state the checkpoint holds.
+//! - More than 1024 missing tokens in a row stop the parse with a panic. Bound
+//!   the missing tokens any input can produce, for example by capping nesting.
+//! - A language that embeds another passes the guest's missing tokens on with
+//!   `missing`, because `emit` drops a token with no width. Its kinds for the
+//!   guest's tokens must forward `is_error`.
 use std::sync::{Arc, Mutex};
 mod pages;
 use pages::Pack;
