@@ -162,7 +162,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 ## Language limitations
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most errors don't slow down edits elsewhere. An edit can still parse the whole document again, for example when there are 128 problems or more, inside a string that isn't closed yet, at the end of text whose brackets aren't closed yet, or after the outermost value. An extra closing bracket can end that value early.
-- **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed.
+- **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed. A Mermaid fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Frontmatter that is never closed takes the rest of the file.
 - **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.

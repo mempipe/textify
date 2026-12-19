@@ -1,4 +1,4 @@
-//! A diagram in a fence reads the same as the diagram alone.
+//! A diagram in a fence reads the same as the diagram alone, errors included.
 #![cfg(feature = "mermaid")]
 use textify_markdown::{Markdown, MarkdownSyntax, MarkdownToken};
 use textify_mermaid::Mermaid;
@@ -18,6 +18,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
         "flowchart LR\n  A[x] --> B\n",
         "hello\nmindmap\n  root\n",
         "---\ntitle: Plan\n---\ngantt\n  section S\n",
+        "gantt\n  T :a1, 2026-12-01,\n  :1d\n  weekday\n  A :a, b, c, d\n",
     ] {
         let alone = Document::new(Mermaid, &u(diagram));
         let fenced = Document::new(Markdown, &u(&format!("```mermaid\n{diagram}```\n")));
@@ -38,5 +39,22 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
             let wrapped: Vec<_> = f.tokens.iter().map(|t| (t.kind, t.width)).collect();
             assert_eq!(wrapped, tokens, "{diagram:?}");
         }
+        let fence = "```mermaid\n".len();
+        let errors: Vec<_> = alone
+            .diagnostics()
+            .into_iter()
+            .map(|d| {
+                (
+                    MarkdownToken::Guest(d.kind),
+                    d.range.start + fence..d.range.end + fence,
+                )
+            })
+            .collect();
+        let reported: Vec<_> = fenced
+            .diagnostics()
+            .into_iter()
+            .map(|d| (d.kind, d.range))
+            .collect();
+        assert_eq!(reported, errors, "{diagram:?}");
     }
 }
