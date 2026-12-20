@@ -11,6 +11,10 @@ fn u(s: &str) -> Vec<u16> {
 #[test]
 fn a_fenced_diagram_reads_as_it_does_alone() {
     for diagram in [
+        "---\u{a0}\ntitle: plan\n---\u{a0}\nmindmap\nroot\n  a\n\u{a0}%% [foo\n    b\n",
+        "---\ntitle: plan\n",
+        "mindmap\nroot\n  f[]\r\n  a[\"two\nlines\"]\n  ::icon(fa\n)\n  :::red\n  x[\"🧪\n",
+        "mindmap\nroot\n  ::icon(fa\n",
         "mindmap\n  root((Plan))\n    a[A]\n",
         "mindmap\n  root\n\ta(\n    a[🧪\n    b[B]\r\n  %% note\n~~~\n  [kept\n~~~\n",
         "%% note\n\nmindmap\n  root\n",

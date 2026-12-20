@@ -10,7 +10,7 @@ const kinds = ['Document','Branch','Item','Error','Trivia','Header','Label','Id'
                'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword',
                'Value','SectionKeyword','Separator','MissingName','MissingColon',
                'MissingId','MissingStart','MissingEnd','MissingTarget','MissingValue',
-               'Unexpected']
+               'Unexpected','MissingClose','MissingLabel','MissingDelimiter']
 export function openOutline(module, source) {
   const w = new WebAssembly.Instance(module).exports
   function prepare(s) {

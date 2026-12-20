@@ -1,7 +1,7 @@
 //! Gantt lines, read as Mermaid 11.17.2's lexer reads them. Its keywords
 //! ignore case and win over a task name. A value runs to the end of the line,
 //! or stops at `#` or `;`, as each keyword's rule says.
-use super::{MermaidToken, MermaidToken::*, Mode, eq, space};
+use super::{MermaidToken, MermaidToken::*, Mode, eq, space, spaces, starts};
 
 pub(crate) const GANTT: &[u8] = b"gantt";
 const TAGS: [&[u8]; 5] = [b"active", b"done", b"crit", b"milestone", b"vert"];
@@ -26,15 +26,6 @@ const VALUED: [(&[u8], &[u16]); 7] = [
     (b"title", &[]),
 ];
 
-// Inlined, it is unrolled for each keyword, which adds 5 KB to every Wasm
-// module with Mermaid.
-#[inline(never)]
-fn starts(s: &[u16], word: &[u8]) -> bool {
-    s.len() >= word.len()
-        && s.iter()
-            .zip(word)
-            .all(|(&c, &w)| c < 128 && (c as u8).eq_ignore_ascii_case(&w))
-}
 /// A word boundary after the first `n` units, as `\b` in JavaScript.
 fn boundary(s: &[u16], n: usize) -> bool {
     s.get(n)
@@ -44,9 +35,6 @@ fn boundary(s: &[u16], n: usize) -> bool {
 /// `%`, or from any unit but `}` before one.
 fn comment(s: &[u16]) -> bool {
     s.first() == Some(&37) || s.get(1) == Some(&37) && s.first() != Some(&125)
-}
-fn spaces(s: &[u16]) -> usize {
-    s.iter().take_while(|&&c| space(c)).count()
 }
 fn trimmed(s: &[u16]) -> usize {
     s.len() - s.iter().rev().take_while(|&&c| space(c)).count()

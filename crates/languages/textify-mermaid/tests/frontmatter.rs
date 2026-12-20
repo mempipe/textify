@@ -197,7 +197,7 @@ fn every_kind_has_its_place_in_the_table() {
     assert_eq!(MermaidToken::Dashes.id(), 10);
     assert_eq!(
         MermaidToken::ALL.len(),
-        31 + 16 * usize::from(cfg!(feature = "yaml"))
+        34 + 16 * usize::from(cfg!(feature = "yaml"))
     );
 }
 #[cfg(feature = "yaml")]
@@ -222,4 +222,10 @@ fn frontmatter_reports_the_errors_yaml_reports() {
         .map(|d| (d.kind, d.range))
         .collect();
     assert_eq!(hosted, alone);
+}
+
+#[test]
+fn a_lone_carriage_return_can_hide_a_closing_delimiter() {
+    let d = doc("---\ntitle: ok\n---\rmindmap\nroot");
+    assert!(d.diagnostics().is_empty());
 }

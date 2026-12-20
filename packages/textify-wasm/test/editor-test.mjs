@@ -123,3 +123,22 @@ console.log('Wasm shared and owned ranges, Unicode offsets and diagnostics agree
  assert.equal(e.slice(),text.slice(0,8190)+'hi'+text.slice(8191))
 }
 console.log('Wasm UTF-16 range boundaries, BOMs and isolated surrogate round trips passed')
+for(const storage of ['shared','owned']){
+ for(const [source,kind,at,repair] of [
+  ['mindmap\n  a[🧪\r\n','MissingClose',14,']'],
+  ['mindmap\n  a[]\n','MissingLabel',12,'x'],
+  ['mindmap\n  a["x\n','MissingClose',15,'"]\n'],
+  ['mindmap\n  ::icon(x\n','MissingClose',19,')\n'],
+  ['---\ntitle: ok\n','MissingDelimiter',14,'---\n']
+ ]){
+  for(const language of ['mermaid','markdown']){
+   const prefix=language==='markdown'?'```mermaid\n':''
+   const text=prefix+source+(prefix?'```\n':'')
+   const doc=openEditor(module,text,language,{storage})
+   const from=prefix.length+at
+   assert.deepEqual(doc.diagnostics(),[{kind,from,to:from}],source)
+   doc.apply([{from,to:from,insert:repair}])
+   assert.deepEqual(doc.diagnostics(),[])
+  }
+ }
+}
