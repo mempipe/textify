@@ -110,15 +110,4 @@ pub trait Language: Copy {
     type Parser: Parser<Token = Self::Token, Kind = Self::Syntax>;
     fn lexer(self) -> Self::Lexer;
     fn parser(self) -> Self::Parser;
-    /// Optional fused scan. Only valid when both checkpoints remain unchanged.
-    /// A miss falls back to the ordinary lexer and parser with an empty sink.
-    fn direct(
-        self,
-        _: &[u16],
-        _: LexState<Self>,
-        _: ParseState<Self>,
-        _: &mut TokenSink<Self::Token>,
-    ) -> Option<Syntax<Self::Syntax>> {
-        None
-    }
 }
