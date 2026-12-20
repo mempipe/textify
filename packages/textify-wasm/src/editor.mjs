@@ -92,7 +92,10 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     // Null when the language reports no errors, unlike an empty list.
     diagnostics(){
       const names=issues[language]
-      return names?Array.from({length:query(7)},(_,i)=>({from:query(8,i),to:query(9,i),kind:names[query(10,i)]})):null
+      if(!names)return null
+      const p=w.errors(),n=new Uint32Array(w.memory.buffer,p,1)[0]
+      const v=new Uint32Array(w.memory.buffer,p+4,3*n)
+      return Array.from({length:n},(_,i)=>({from:v[3*i],to:v[3*i+1],kind:names[v[3*i+2]]}))
     }
   }
 }
