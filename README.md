@@ -180,7 +180,16 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 - **Mermaid:** mindmaps and Gantt charts. Checked against Mermaid 11.17.2.
   - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are. A directive before the header may span lines, from `%%{` to `}%%`. One that is never closed takes the rest of the diagram.
   - Any header other than `mindmap` or `gantt`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts.
-- **Mermaid mindmaps:** a node is plain text, `id[Label]` or `id((Label))`. Other shapes that use round or square brackets are marked as errors, but not reported. Shapes such as `{{Label}}` read as plain text.
+  - Frontmatter starts on the first line. Both `---` delimiters start at column zero and can have trailing whitespace. Mermaid also accepts indented delimiters. Textify tolerates empty frontmatter.
+  - Only a closing delimiter ends frontmatter because a diagram header can be a YAML value. An unclosed block reports `MissingDelimiter` at the end of the diagram.
+  - A diagram ends at EOF or just before the closing Markdown fence. At EOF, `diagnostics()` can report a missing delimiter without a corresponding token in the tree. A fence carries that missing token before its backticks.
+  - Two differences from Mermaid can affect which lines become topics or tasks. Textify splits lines at LF and CRLF, while Mermaid also splits at lone CR. Multiline directives after the header can be read as diagram content.
+- **Mermaid mindmaps:** indentation determines each topic's parent. An incomplete topic like `a[Docs` keeps its children. A blank line, a comment, `:::class` or `::icon(name)` opens no branch.
+  - A topic can be plain text or a shape with an optional ID. IDs can contain spaces and Unicode. Mermaid accepts mixed delimiters such as `a[x)`. A parenthesis can end a description, so in `g[a (b)]` the unexpected text starts at `b`.
+  - An unquoted description missing its closer reports `MissingClose` before the line ending. Textify reads and diagnoses the following lines independently. Mermaid can read `a[Docs` and a following `b[API]` as one topic.
+  - Quoted descriptions, markdown strings and icons can span lines. The first row holds the start of the description or icon. Continuations are separate rows. A missing terminator can consume all later topics and reports `MissingClose` at the diagram boundary. Repairing it can reparse the whole suffix.
+  - A closed shape with no description reports `MissingLabel`. Whitespace counts as content. Textify keeps unrecognized topics without diagnosing them, including some lines Mermaid rejects, such as `Mindmap ideas`.
+  - Textify keeps lines between two `~~~` lines as literal text. Mermaid treats those markers as topics.
 - **Mermaid Gantt charts:** each line is a task, a section, a directive, a comment or blank.
   - Gantt charts were also checked against Mermaid 13.0.0. It reads them as Mermaid 11.17.2 does, except that it accepts `topAxis`.
   - A task has a name, a colon, tags (`active`, `done`, `crit`, `milestone` and `vert`), and then up to three fields: an ID, a start and an end. As in Mermaid, one field is the end, two are the start and the end, and three are all of them. A field changes its role when another is added before it.
@@ -195,8 +204,6 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - Missing parts are reported: a name, a colon, a field, a target after `after` or `until`, and a directive's value. So are extra fields, and text Mermaid rejects.
   - Some reported lines are accepted by Mermaid: an empty field, as in `T :a1, 2026-12-01,`, `after` or `until` with no task, and a directive with no value. On a line of its own, Mermaid takes the next line as the value. Textify reads every line on its own.
   - Names, fields and values leave out the space around them. Mermaid keeps it in some names.
-  - A diagram may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only, and its `---` lines start at the first column. Mermaid also accepts them indented.
-  - Frontmatter that is never closed takes the rest of the diagram, because a `mindmap` line can be part of a YAML value. Mermaid rejects such a diagram, and one whose frontmatter has no lines. Textify marks neither as an error.
 
 Text a parser doesn't understand is kept as written.
 

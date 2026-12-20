@@ -1,9 +1,20 @@
 # Build and verification
 
-- [ ] Check the unchanged 10,000-topic Mermaid fixture before and after.
-- [ ] Reproduce #43 and #44, then handle whitespace in delimiters and comments.
-- [ ] Exercise end-of-input edits and derive errors from the final lexer state.
-- [ ] Check topic recovery, decorations and multiline content against Mermaid
-  11.17.2. Compare edit streams with fresh parses and check sharing.
-- [ ] Check fenced guest boundaries, browser diagnostics and wire names.
-- [ ] Update the README and run the workspace and minimum Rust checks.
+- [x] Reproduce #43 and #44 and apply Mermaid whitespace rules to
+  delimiters and comments. All eight new Mermaid edit tests failed against
+  the original libraries built from `3c54a22`.
+- [x] Derive end errors from the final lexer state. Verified row sharing and
+  snapshot isolation with `cargo test -p textify-syntax --test errors`.
+- [x] Recover incomplete topics and preserve multiline descriptions and icons.
+  Compared the Wasm editor with Mermaid 11.17.2 under Node and jsdom.
+  The 192 delimiter combinations passed. The approved unquoted recovery
+  accounts for the diagnostics on valid inputs in the sample.
+- [x] Verify hierarchy, edit streams, sharing, Markdown boundaries and Wasm
+  diagnostics with `moon check --all`. All 51 tasks completed.
+- [x] Check the workspace minimum with
+  `cargo +1.88 test --workspace --exclude textify-yrs --locked`. All 152 tests passed.
+- [x] Document the recovery boundaries in the README. Measure the unchanged
+  fixture before and after with
+  `moon run benchmarks:run -- --fixture Mermaid --rounds 12`.
+  [PR #46](https://github.com/mempipe/textify/pull/46) records the timings,
+  memory and separate continuation checks. Browser and mobile timings remain unmeasured.
