@@ -357,3 +357,20 @@ fn editing_a_comment_shares_every_task() {
     let d = Document::new(Mermaid, &text);
     local(&d, &mut text, "60%", "75%", 1);
 }
+
+#[test]
+fn frontmatter_delimiters_accept_mermaid_whitespace() {
+    use textify_mermaid::MermaidSyntax::{Delimiter, Header, Item};
+    let mut text = u("--- \ntitle: plan\n--- \nmindmap\nroot");
+    let mut d = Document::new(Mermaid, &text);
+    for space in [0xa0, 32] {
+        for row in [2, 0] {
+            let at = d.line(row).unwrap().0 + 3;
+            d = replace(&d, &mut text, at..at + 1, &[space]);
+            assert_eq!(d.line(row).unwrap().1.syntax.kind, Delimiter);
+            assert_eq!(d.line(3).unwrap().1.syntax.kind, Header);
+            assert_eq!(d.line(4).unwrap().1.syntax.kind, Item);
+            assert!(d.diagnostics().is_empty());
+        }
+    }
+}

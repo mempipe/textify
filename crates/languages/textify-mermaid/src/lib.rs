@@ -250,7 +250,7 @@ fn closes_directive(s: &[u16]) -> bool {
 /// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
 fn delimiter(line: &[u16]) -> bool {
     line.strip_prefix(&[45; 3])
-        .is_some_and(|rest| rest.iter().all(|&c| c == 32 || c == 9))
+        .is_some_and(|rest| rest.iter().copied().all(space))
 }
 
 fn identifier(s: &[u16]) -> bool {
