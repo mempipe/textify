@@ -51,14 +51,10 @@ fn date(s: &[u16]) -> bool {
     }) && boundary(s, 10)
 }
 
-/// Reads one line of a Gantt chart, without its line ending, and returns the
-/// mode for the next line.
+/// Reads a Gantt line without indentation or a line ending.
 // `emit` is `dyn` here and below, so that the Mermaid and Markdown lexers share
 // one copy of this code. A copy for each adds 14 KB to every Wasm module.
-pub(crate) fn line(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> Mode {
-    let i = spaces(line);
-    emit(Indent, i);
-    let text = &line[i..];
+pub(crate) fn line(text: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> Mode {
     let after = |n: usize| &text[n + spaces(&text[n..])..];
     if text.is_empty() {
     } else if comment(text) {

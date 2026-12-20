@@ -401,6 +401,54 @@ fn parent_start(d: &Document<Mermaid>, row: usize) -> usize {
 }
 
 #[test]
+fn a_directive_preserves_the_topic_and_its_children() {
+    use textify_mermaid::MermaidSyntax::{Item, Trivia};
+    let mut text = u("mindmap\nroot\n  a\n%%{init: {\n \"theme\": \"dark\"\n}}%%\n    b");
+    let d = Document::new(Mermaid, &text);
+    assert_eq!(parent_start(&d, 6), d.line(2).unwrap().0);
+    let changed = local(&d, &mut text, "dark", "light", 1);
+    let open = local(&changed, &mut text, "}}%%", "}}%", 2);
+    assert_eq!(open.line(6).unwrap().1.syntax.kind, Trivia);
+    assert!(open.diagnostics().is_empty());
+    let fixed = local(&open, &mut text, "}}%", "}}%%", 2);
+    assert_eq!(fixed.line(6).unwrap().1.syntax.kind, Item);
+    assert_eq!(parent_start(&fixed, 6), fixed.line(2).unwrap().0);
+    assert!(fixed.diagnostics().is_empty());
+    let two = local(&fixed, &mut text, "}}%%", "}}%% %%{init: {\n}}%%", 2);
+    assert_eq!(parent_start(&two, 7), two.line(2).unwrap().0);
+}
+
+#[test]
+fn settings_cannot_finish_an_open_construct() {
+    use textify_mermaid::MermaidSyntax::{Item, Task, Trivia};
+    use textify_mermaid::MermaidToken::Comment;
+    let settings = "  %%{init: {\r\n   \"themeVariables\": {\"fontFamily\": \"X) [Y\"}\r\n  }}%%";
+    for (start, end, next) in [
+        ("mindmap\nroot\n  a[\"start", "end\"]\n    b", Item),
+        ("mindmap\nroot\n  ::icon(fa", "end)\n  a", Item),
+        ("gantt\naccDescr {\nfirst", "last\n}\nTask :1d", Task),
+    ] {
+        let mut text = u(&format!("{start}\n{settings}\r\n{end}"));
+        let d = Document::new(Mermaid, &text);
+        assert!(d.diagnostics().is_empty(), "{start}");
+        for (i, line) in settings.lines().enumerate() {
+            let row = d.line(3 + i).unwrap().1;
+            assert_eq!(row.syntax.kind, Trivia);
+            let comment = row.tokens.iter().find(|t| t.kind == Comment).unwrap();
+            let expected = if i == 0 { line.trim_start() } else { line };
+            assert_eq!(comment.width, expected.encode_utf16().count());
+        }
+        let last = d.line_count() - 1;
+        assert_eq!(d.line(6).unwrap().1.syntax.kind, Trivia);
+        assert_eq!(d.line(last).unwrap().1.syntax.kind, next);
+        let at = d.line(3).unwrap().0 + "  %%".len();
+        let broken = replace(&d, &mut text, at..at + 1, &[]);
+        let fixed = replace(&broken, &mut text, at..at, &u("{"));
+        assert!(fixed.diagnostics().is_empty());
+    }
+}
+
+#[test]
 fn broken_topics_keep_their_children_until_indentation_changes() {
     let mut text = u("mindmap\nroot\n  a[Docs]\n    b[API]\n  c[Demo]\n    d\n  e[F]\n    g\n");
     let mut d = Document::new(Mermaid, &text);
