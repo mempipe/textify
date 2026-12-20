@@ -292,37 +292,6 @@ impl Language for Mermaid {
     fn parser(self) -> MermaidParser {
         MermaidParser
     }
-    fn direct(
-        self,
-        src: &[u16],
-        mode: Mode,
-        ready: bool,
-        out: &mut Sink,
-    ) -> Option<Syntax<MermaidSyntax>> {
-        if mode != Mode::Body || !ready {
-            return None;
-        }
-        let line = body(src);
-        let i = line.iter().take_while(|&&c| c == 32).count();
-        let b = &line[i..];
-        if b.is_empty() || i > 16 || b[0] == 9 || b.starts_with(&[37, 37]) || b == [126, 126, 126] {
-            return None;
-        }
-        out.emit(Indent, i);
-        if let Some(p) = b.iter().position(|&x| matches!(x, 40 | 41 | 91 | 93)) {
-            if !shape(b, p, &mut |k, w| out.emit(k, w)) {
-                out.clear();
-                return None;
-            }
-        } else {
-            out.emit(Label, b.len());
-        }
-        out.emit(Eol, src.len() - line.len());
-        Some(Syntax {
-            kind: MermaidSyntax::Item,
-            level: i,
-        })
-    }
 }
 impl Lexer for MermaidLexer {
     type State = Mode;
@@ -507,39 +476,6 @@ impl MermaidParser {
         Syntax {
             kind,
             level: indent,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use textify_syntax::Document;
-    #[test]
-    fn direct_matches_lexer_and_parser() {
-        let mut out = TokenSink::default();
-        for indent in ["", "  ", "\t", "                 "] {
-            for label in ["A", "%% note", "a[🧪]", "id((x))", "[]", "a(", "~~~", ""] {
-                for term in ["", "\n", "\r\n"] {
-                    let s: Vec<u16> = format!("{indent}{label}{term}").encode_utf16().collect();
-                    if s.is_empty() {
-                        continue;
-                    }
-                    let mut src: Vec<u16> = "mindmap\n".encode_utf16().collect();
-                    src.extend(&s);
-                    let d = Document::new(Mermaid, &src);
-                    let row = d.line(1).unwrap().1;
-                    let (mut mode, mut ready) = (Mode::Body, true);
-                    out.clear();
-                    MermaidLexer.lex(&s, &mut mode, &mut out);
-                    assert_eq!(row.tokens.iter().collect::<Vec<_>>(), out.tokens());
-                    assert_eq!(
-                        row.syntax,
-                        MermaidParser.parse(&s, out.tokens(), &mut ready)
-                    );
-                    assert_eq!(row.after(), (mode, ready));
-                }
-            }
         }
     }
 }

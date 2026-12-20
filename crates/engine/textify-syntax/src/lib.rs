@@ -97,13 +97,8 @@ fn scan<L: Language>(
             row.tokens.clone(),
         )
     } else {
-        let syntax = if let Some(fast) = lang.direct(line, state.0, state.1, temp) {
-            fast
-        } else {
-            temp.clear();
-            lang.lexer().lex(line, &mut state.0, temp);
-            lang.parser().parse(line, temp.tokens(), &mut state.1)
-        };
+        lang.lexer().lex(line, &mut state.0, temp);
+        let syntax = lang.parser().parse(line, temp.tokens(), &mut state.1);
         (syntax, cache.pack(line, temp.tokens()))
     };
     Arc::new(Line {
