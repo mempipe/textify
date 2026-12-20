@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Keep a mindmap branch while a topic is incomplete
