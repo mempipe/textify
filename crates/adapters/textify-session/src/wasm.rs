@@ -1,12 +1,16 @@
 use super::*;
 use std::cell::RefCell;
 use textify_editor::Affinity;
+use textify_markdown::MarkdownToken;
+use textify_mermaid::MermaidToken;
+use textify_syntax::{Diagnostic, TokenKind};
 #[derive(Default)]
 struct Host {
     doc: Option<Session>,
     map: Option<ChangeSet>,
     text: Vec<u16>,
     header: Vec<u32>,
+    errors: Vec<u32>,
     out: Vec<u16>,
 }
 thread_local! {static HOST:RefCell<Host>=RefCell::new(Host::default());}
@@ -108,6 +112,41 @@ pub extern "C" fn read_units(start: usize, end: usize) -> *const u16 {
         h.out.as_ptr()
     })
 }
+/// Every error as its start, end and kind's number, after their count, from
+/// one walk of the document. A kind's number is its token ID. Markdown reports
+/// an error inside a fence or frontmatter by the kind Mermaid gives it, so
+/// JavaScript names both alike.
+#[unsafe(no_mangle)]
+pub extern "C" fn errors() -> *const u32 {
+    fn put<K: Copy>(out: &mut Vec<u32>, errors: &[Diagnostic<K>], id: impl Fn(K) -> u16) {
+        for e in errors {
+            out.extend([e.range.start as u32, e.range.end as u32, id(e.kind).into()])
+        }
+    }
+    HOST.with_borrow_mut(|h| {
+        let Host { doc, errors, .. } = h;
+        let Some(d) = doc else {
+            return std::ptr::null();
+        };
+        errors.clear();
+        errors.push(0);
+        match d {
+            Session::Plain(_) => {}
+            Session::Json(s) => put(errors, s.syntax().diagnostics(), TokenKind::id),
+            Session::Mermaid(s) => put(errors, &s.syntax().diagnostics(), MermaidToken::id),
+            Session::Markdown(s) => put(errors, &s.syntax().diagnostics(), |k| {
+                match k {
+                    MarkdownToken::Guest(k) => k,
+                    MarkdownToken::Yaml(k) => MermaidToken::Yaml(k),
+                    _ => unreachable!("Markdown's own tokens are never errors"),
+                }
+                .id()
+            }),
+        }
+        errors[0] = ((errors.len() - 1) / 3) as u32;
+        errors.as_ptr()
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn query(what: usize, a: usize, b: usize) -> usize {
     HOST.with_borrow(|h| {
@@ -121,19 +160,6 @@ pub extern "C" fn query(what: usize, a: usize, b: usize) -> usize {
             4 => buf.offset(a, b),
             5 => buf.to_byte(a),
             6 => buf.to_utf16(a),
-            7..=10 => {
-                if let Session::Json(s) = d {
-                    let errors = s.syntax().diagnostics();
-                    Some(match what {
-                        7 => errors.len(),
-                        8 => errors.get(a)?.range.start,
-                        9 => errors.get(a)?.range.end,
-                        _ => errors.get(a)?.kind as usize,
-                    })
-                } else {
-                    Some(0)
-                }
-            }
             _ => None,
         }
     })
