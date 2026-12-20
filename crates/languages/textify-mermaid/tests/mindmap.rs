@@ -12,6 +12,24 @@ fn a_line_reads_as_its_parts() {
             Item,
             0,
         ),
+        (
+            r#"a["Docs"  "#,
+            r#"Id(a) Open([) Label(\"Docs\") MissingClose() Space(  )"#,
+            Item,
+            0,
+        ),
+        (
+            "::icon()%done",
+            "Keyword(::icon() Close()) Label(%done)",
+            Item,
+            0,
+        ),
+        (
+            r#"a["<b title="] %% "hi""#,
+            r#"Id(a) Open([) Label(\"<b title=\") Close(]) Space( ) Comment(%% \"hi\")"#,
+            Item,
+            0,
+        ),
         ("a[x)", "Id(a) Open([) Label(x) Close())", Item, 0),
         (
             "two words[Text]",
@@ -135,6 +153,12 @@ fn map(body: &str) -> Document<Mermaid> {
 #[test]
 fn mermaid_11_17_2_accepts_these_topics() {
     for topic in [
+        r#"a["<b title="(ok)">Docs</b>"]"#,
+        r#"a["x="]"#,
+        r#"a["<b title="]"#,
+        r#"a["<b title="]::icon()"#,
+        r#"a["" ]"#,
+        r#"a[""%% note]"#,
         "a(Rounded)",
         "c))Bang((",
         "d)Cloud(",

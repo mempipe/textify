@@ -7,12 +7,18 @@
   snapshot isolation with `cargo test -p textify-syntax --test errors`.
 - [x] Recover incomplete topics and preserve multiline descriptions and icons.
   Compared the Wasm editor with Mermaid 11.17.2 under Node and jsdom.
-  The 192 delimiter combinations passed. The approved unquoted recovery
-  accounts for the diagnostics on valid inputs in the sample.
+  Checked 192 delimiter combinations and 22 cases with empty prefixes,
+  quoted attributes or comments. All kept the expected parents without
+  diagnostics. Breaking and repairing each case in both storage modes,
+  alone and in Markdown, matched fresh parses for 1,712 edits.
+- [x] Verify missing closers before comments, attribute continuations and
+  frontmatter edits containing lone CR with `cargo test -p textify-mermaid
+  --test edits --test mindmap`. In a separate Wasm outline with 10,000
+  topics, changing `x--y` to `x---y` in a value reparsed one row.
 - [x] Verify hierarchy, edit streams, sharing, Markdown boundaries and Wasm
   diagnostics with `moon check --all`. All 51 tasks completed.
 - [x] Check the workspace minimum with
-  `cargo +1.88 test --workspace --exclude textify-yrs --locked`. All 152 tests passed.
+  `cargo +1.88 test --workspace --exclude textify-yrs --locked`. All 156 tests passed.
 - [x] Document the recovery boundaries in the README. Measure the unchanged
   fixture before and after with
   `moon run benchmarks:run -- --fixture Mermaid --rounds 12`.

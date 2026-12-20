@@ -6,7 +6,7 @@ type Emit<'a> = dyn FnMut(MermaidToken, usize) + 'a;
 
 pub(super) fn line(line: &[u16], mode: Mode, emit: &mut Emit<'_>) -> Mode {
     let i = spaces(line);
-    let text = &line[i..];
+    let mut text = &line[i..];
     if mode != Mode::Literal && text.starts_with(&[37, 37]) {
         emit(Indent, i);
         emit(Comment, text.len());
@@ -30,25 +30,25 @@ pub(super) fn line(line: &[u16], mode: Mode, emit: &mut Emit<'_>) -> Mode {
         emit(Literal, text.len());
         return mode;
     }
+    while text.starts_with(&[58; 2]) && starts(text, b"::icon(") {
+        emit(Keyword, 7);
+        let rest = &text[7..];
+        let Some(tail) = rest.strip_prefix(&[41]) else {
+            return icon(rest, Value, emit);
+        };
+        emit(Close, 1);
+        if tail.first().is_none_or(|&c| space(c)) || tail.starts_with(&[37, 37]) {
+            trailing(tail, emit);
+            return Mode::Body;
+        }
+        text = tail;
+    }
     if text.starts_with(&[58; 3]) {
         emit(Keyword, 3);
         emit(Value, text.len() - 3);
-    } else if text.starts_with(&[58; 2]) && starts(text, b"::icon(") {
-        let rest = &text[7..];
-        // An empty icon emits no statement in Mermaid. A topic can follow it.
-        if let [41, c, ..] = rest
-            && !space(*c)
-            && *c != 37
-        {
-            emit(Unknown, text.len());
-        } else {
-            emit(Keyword, 7);
-            return icon(rest, Value, emit);
-        }
-    } else {
-        return topic(text, emit);
+        return Mode::Body;
     }
-    Mode::Body
+    topic(text, emit)
 }
 
 fn icon(s: &[u16], kind: MermaidToken, emit: &mut Emit<'_>) -> Mode {
@@ -92,7 +92,7 @@ fn topic(text: &[u16], emit: &mut Emit<'_>) -> Mode {
     };
     emit(Id, id);
     emit(Open, open);
-    let s = &text[id + open..];
+    let s = skip_empty_quotes(&text[id + open..], emit);
     match s {
         [34, 96, ..] => return quoted(s, Quote::Markdown, 2, emit),
         [34, ..] => return quoted(s, Quote::Plain, 1, emit),
@@ -110,33 +110,68 @@ fn topic(text: &[u16], emit: &mut Emit<'_>) -> Mode {
     Mode::Body
 }
 
-fn quoted(s: &[u16], q: Quote, prefix: usize, emit: &mut Emit<'_>) -> Mode {
+// Empty quote pairs emit no description in Mermaid, on either side of the label.
+fn skip_empty_quotes<'a>(mut s: &'a [u16], emit: &mut Emit<'_>) -> &'a [u16] {
+    while let [34, 34, rest @ ..] | [34, 96, 96, 34, rest @ ..] = s {
+        emit(Literal, s.len() - rest.len());
+        s = rest;
+    }
+    s
+}
+
+fn quoted(s: &[u16], mut q: Quote, prefix: usize, emit: &mut Emit<'_>) -> Mode {
     let kind = if prefix == 0 { Literal } else { Label };
-    let end: &[u16] = match q {
-        Quote::Plain => &[34],
-        Quote::Markdown => &[96, 34],
-    };
-    let Some(n) = s[prefix..].windows(end.len()).position(|w| w == end) else {
-        emit(kind, s.len());
-        return Mode::Quote(q);
-    };
-    let width = prefix + n + end.len();
-    emit(kind, width);
-    close(&s[width..], prefix > 0 && n == 0, emit);
-    Mode::Body
+    for i in prefix..s.len() {
+        // Mermaid rewrites ="..." inside <word ...> before lexing. A tag
+        // and its attribute values can both cross line boundaries.
+        q = match (q, &s[i..]) {
+            (Quote::Plain, [60, 48..=57 | 65..=90 | 95 | 97..=122, ..]) => Quote::Tag,
+            (Quote::Tag, [62, ..]) => Quote::Plain,
+            (Quote::Tag, [34, tail @ ..])
+                if i > 0 && s[i - 1] == 61 && !closes_before_comment(tail) =>
+            {
+                Quote::Attribute
+            }
+            (Quote::Attribute, [34, ..]) => Quote::Tag,
+            (Quote::Markdown, [96, 34, tail @ ..])
+            | (Quote::Plain | Quote::Tag, [34, tail @ ..]) => {
+                emit(kind, s.len() - tail.len());
+                close(skip_empty_quotes(tail, emit), false, emit);
+                return Mode::Body;
+            }
+            _ => q,
+        };
+    }
+    emit(kind, s.len());
+    Mode::Quote(q)
+}
+
+fn closer(s: &[u16]) -> Option<usize> {
+    match s {
+        [40, 40 | 45, ..] | [41, 41, ..] | [125, 125, ..] | [45, 41, ..] => Some(2),
+        [40 | 41 | 93, ..] => Some(1),
+        _ => None,
+    }
+}
+
+// A comment may itself contain quotes. Keep it outside a completed shape.
+fn closes_before_comment(s: &[u16]) -> bool {
+    closer(s).is_some_and(|n| s[n + spaces(&s[n..])..].starts_with(&[37, 37]))
 }
 
 fn close(s: &[u16], empty: bool, emit: &mut Emit<'_>) {
-    let width = match s {
-        [40, 40 | 45, ..] | [41, 41, ..] | [125, 125, ..] | [45, 41, ..] => 2,
-        [40 | 41 | 93, ..] => 1,
-        [] => return emit(MissingClose, 0),
-        [125] => {
+    let Some(width) = closer(s) else {
+        let rest = &s[spaces(s)..];
+        if s == [125] {
             emit(Close, 1);
-            return emit(MissingClose, 0);
+            emit(MissingClose, 0);
+        } else if rest.is_empty() || rest.starts_with(&[37, 37]) {
+            emit(MissingClose, 0);
+            trailing(s, emit);
+        } else {
+            emit(Unknown, s.len());
         }
-        // Empty quote pairs may precede or follow the actual description.
-        _ => return emit(Unknown, s.len()),
+        return;
     };
     if empty {
         emit(MissingLabel, 0);

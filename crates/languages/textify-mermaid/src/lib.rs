@@ -233,6 +233,10 @@ pub enum Mode {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Quote {
     Plain,
+    /// Inside a tag in an ordinary quoted description.
+    Tag,
+    /// Inside a double-quoted attribute of that tag.
+    Attribute,
     Markdown,
 }
 
@@ -303,6 +307,9 @@ impl Lexer for MermaidLexer {
     fn end(self, mode: Mode) -> Option<MermaidToken> {
         match mode {
             Mode::Front(_) => Some(MissingDelimiter),
+            // Without a complete tag Mermaid may read the attribute opener
+            // as the end of the label, as in a["<b title="].
+            Mode::Quote(Quote::Attribute) => None,
             Mode::Quote(_) | Mode::Icon => Some(MissingClose),
             _ => None,
         }
@@ -331,7 +338,7 @@ impl MermaidLexer {
             }
             // A lone CR can hide the closing delimiter inside this row.
             // Keep the rest opaque rather than reporting a false EOF error.
-            Mode::Front(_) if line.contains(&13) && line.windows(3).any(|w| w == [45; 3]) => {
+            Mode::Front(_) if line.contains(&13) && line.split(|&c| c == 13).any(delimiter) => {
                 *mode = Mode::Text;
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
@@ -453,10 +460,17 @@ impl MermaidParser {
             .peek()
             .filter(|t| t.kind == Indent)
             .map_or(0, |t| t.width);
-        let kind = match tokens
-            .find(|t| t.kind != Indent && t.kind != Eol)
-            .map(|t| t.kind)
+        let mut first = tokens.find(|t| t.kind != Indent && t.kind != Eol);
+        // Empty icons contribute no statement. A following topic still opens a branch.
+        while first.is_some_and(|t| t.kind == Keyword)
+            && tokens.next_if(|t| t.kind == Close).is_some()
         {
+            let Some(next) = tokens.next_if(|t| !matches!(t.kind, Eol | Space | Comment)) else {
+                break;
+            };
+            first = Some(next);
+        }
+        let kind = match first.map(|t| t.kind) {
             None | Some(Comment | Literal | Fence | Close) => MermaidSyntax::Trivia,
             Some(Dashes) => MermaidSyntax::Delimiter,
             // The lexer reads the first line with content as the header,

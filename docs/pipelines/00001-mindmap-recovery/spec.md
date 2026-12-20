@@ -17,7 +17,8 @@ read them as part of the same label. This keeps children under their topic.
 
 Decorations belong to the preceding topic. An icon continues until `)` or
 the diagram boundary. Treating the next line as a topic could report an
-error on valid icon content.
+error on valid icon content. An empty icon contributes no statement.
+Keep its tokens and let the next statement on that line determine the row.
 
 ### D4 — Allow quoted descriptions to span lines
 
@@ -25,6 +26,15 @@ Ordinary and markdown strings have different terminators. Keep the quote
 kind in the checkpoint. An open quote or icon can consume the remaining
 topics and invalidate the suffix until repaired. This preserves intentional
 multiline text for editors and automated repairs.
+
+Skip empty quote pairs when finding the description. Keep a trailing comment
+separate when the shape closer is missing after a quoted description.
+
+Mermaid 11.17.2 rewrites double-quoted tag attributes before lexing. Track
+the tag and attribute in the existing quote checkpoint so either can span
+lines without rewriting source. In `a["<b title="]` the last quote could
+also close a label. Prefer continuing the attribute and withhold a speculative
+error at the diagram boundary. This can hide later topics.
 
 ### D5 — Derive diagram-end diagnostics from the final lexer state
 
@@ -45,6 +55,8 @@ kinds under 7 and uses 8 for icons. Restart uses the full Rust state.
 Proposed: awaiting operator approval.
 
 Use the existing whitespace predicate for body indentation and after
-frontmatter dashes. Keep unsupported headers and literal blocks as before.
-General directive handling and changing the engine's line boundaries need
-separate decisions in #42 and #45.
+frontmatter dashes. A lone CR only obscures the rest of the diagram when
+it could bound a complete delimiter inside a frontmatter row. Dashes in a
+value leave the diagram intact. Keep unsupported headers and literal blocks
+as before. General directive handling and changing the engine's line
+boundaries need separate decisions in #42 and #45.
