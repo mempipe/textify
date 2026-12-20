@@ -7,7 +7,7 @@ const json=['LBrace','RBrace','LBracket','RBracket','Comma','Colon','String','Nu
 // Mermaid does.
 const mermaid=['Label','Id','Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol','Dashes',
   'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword','Value','Section','Separator',
-  'MissingName','MissingColon','MissingId','MissingStart','MissingEnd','MissingTarget','MissingValue','Unexpected']
+  'MissingName','MissingColon','MissingId','MissingStart','MissingEnd','MissingTarget','MissingValue','Unexpected','MissingClose','MissingLabel','MissingDelimiter']
 const issues={mermaid,markdown:mermaid,json}
 function index(p,max){
   if(!Number.isSafeInteger(p)||p<0||p>max)throw RangeError('Position out of range')

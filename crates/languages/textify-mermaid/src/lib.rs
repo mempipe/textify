@@ -26,7 +26,7 @@ pub enum MermaidToken {
     Name,
     Colon,
     Comma,
-    /// Space inside a Gantt line.
+    /// Space inside a statement.
     Space,
     /// `active`, `done`, `crit`, `milestone` or `vert`.
     Tag,
@@ -52,11 +52,14 @@ pub enum MermaidToken {
     MissingValue,
     /// Text Mermaid rejects.
     Unexpected,
+    MissingClose,
+    MissingLabel,
+    MissingDelimiter,
     #[cfg(feature = "yaml")]
     Yaml(YamlToken),
 }
 use MermaidToken::*;
-const OWN: [MermaidToken; 31] = [
+const OWN: [MermaidToken; 34] = [
     Label,
     Id,
     Open,
@@ -88,6 +91,9 @@ const OWN: [MermaidToken; 31] = [
     MissingTarget,
     MissingValue,
     Unexpected,
+    MissingClose,
+    MissingLabel,
+    MissingDelimiter,
 ];
 #[cfg(feature = "yaml")]
 const KINDS: [MermaidToken; OWN.len() + YamlToken::ALL.len()] = {
@@ -140,6 +146,9 @@ impl TokenKind for MermaidToken {
             MissingTarget => 28,
             MissingValue => 29,
             Unexpected => 30,
+            MissingClose => 31,
+            MissingLabel => 32,
+            MissingDelimiter => 33,
             #[cfg(feature = "yaml")]
             Yaml(k) => OWN.len() as u16 + k.id(),
         }
@@ -159,7 +168,7 @@ impl TokenKind for MermaidToken {
     fn is_error(self) -> bool {
         match self {
             MissingName | MissingColon | MissingId | MissingStart | MissingEnd | MissingTarget
-            | MissingValue | Unexpected => true,
+            | MissingValue | Unexpected | MissingClose | MissingLabel | MissingDelimiter => true,
             #[cfg(feature = "yaml")]
             Yaml(k) => k.is_error(),
             _ => false,
@@ -208,6 +217,10 @@ pub enum Mode {
     Directive,
     /// After a `mindmap` header.
     Body,
+    /// Inside a quoted mindmap label.
+    Quote(Quote),
+    /// Inside a mindmap icon value.
+    Icon,
     /// After a `gantt` header.
     Gantt,
     /// Inside a Gantt `accDescr {`, until a line with `}`.
@@ -217,7 +230,20 @@ pub enum Mode {
     /// Between two `~~~` lines.
     Literal,
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Quote {
+    Plain,
+    /// Inside a tag in an ordinary quoted description.
+    Tag,
+    /// A possible attribute has opened, but the tag has not ended.
+    Attribute,
+    /// A quote pair still needs a closing `>` to confirm the tag.
+    PendingTag,
+    Markdown,
+}
+
 mod gantt;
+mod mindmap;
 use gantt::GANTT;
 #[derive(Clone, Copy)]
 pub struct Mermaid;
@@ -231,6 +257,15 @@ const MINDMAP: &[u8] = b"mindmap";
 fn eq(s: &[u16], ascii: &[u8]) -> bool {
     s.iter().copied().eq(ascii.iter().map(|&x| u16::from(x)))
 }
+// Inlined, it is unrolled for each keyword, which adds 5 KB to every Wasm
+// module with Mermaid.
+#[inline(never)]
+fn starts(s: &[u16], word: &[u8]) -> bool {
+    s.len() >= word.len()
+        && s.iter()
+            .zip(word)
+            .all(|(&c, &w)| c < 128 && (c as u8).eq_ignore_ascii_case(&w))
+}
 fn body(line: &[u16]) -> &[u16] {
     if let Some(s) = line.strip_suffix(&[10]) {
         s.strip_suffix(&[13]).unwrap_or(s)
@@ -243,6 +278,9 @@ fn body(line: &[u16]) -> &[u16] {
 fn space(c: u16) -> bool {
     matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
+fn spaces(s: &[u16]) -> usize {
+    s.iter().take_while(|&&c| space(c)).count()
+}
 fn closes_directive(s: &[u16]) -> bool {
     s.windows(3).any(|w| w == [125, 37, 37])
 }
@@ -250,37 +288,9 @@ fn closes_directive(s: &[u16]) -> bool {
 /// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
 fn delimiter(line: &[u16]) -> bool {
     line.strip_prefix(&[45; 3])
-        .is_some_and(|rest| rest.iter().all(|&c| c == 32 || c == 9))
+        .is_some_and(|rest| rest.iter().copied().all(space))
 }
 
-fn identifier(s: &[u16]) -> bool {
-    let alpha = |c: u16| matches!(c,65..=90|97..=122|95);
-    s.is_empty()
-        || (alpha(s[0])
-            && s[1..]
-                .iter()
-                .all(|&c| alpha(c) || matches!(c, 45 | 48..=57)))
-}
-fn shape(text: &[u16], p: usize, emit: &mut impl FnMut(MermaidToken, usize)) -> bool {
-    let (open, close) = if text[p] == 91 {
-        (&[91][..], &[93][..])
-    } else {
-        (&[40, 40][..], &[41, 41][..])
-    };
-    let label = text[p..]
-        .strip_prefix(open)
-        .and_then(|x| x.strip_suffix(close))
-        .filter(|x| !x.contains(&open[0]) && !x.contains(&close[0]) && identifier(&text[..p]));
-    if let Some(s) = label {
-        emit(Id, p);
-        emit(Open, open.len());
-        emit(Label, s.len());
-        emit(Close, close.len());
-        true
-    } else {
-        false
-    }
-}
 impl Language for Mermaid {
     type Token = MermaidToken;
     type Syntax = MermaidSyntax;
@@ -296,6 +306,16 @@ impl Language for Mermaid {
 impl Lexer for MermaidLexer {
     type State = Mode;
     type Kind = MermaidToken;
+    fn end(self, mode: Mode) -> Option<MermaidToken> {
+        match mode {
+            Mode::Front(_) => Some(MissingDelimiter),
+            // Without a complete tag Mermaid may read the attribute opener
+            // as the end of the label, as in a["<b title="].
+            Mode::Quote(Quote::Attribute | Quote::PendingTag) => None,
+            Mode::Quote(_) | Mode::Icon => Some(MissingClose),
+            _ => None,
+        }
+    }
     fn lex(self, src: &[u16], mode: &mut Mode, tokens: &mut Sink) {
         self.scan(src, mode, |k, w| match w == 0 && k.is_error() {
             true => tokens.missing(k),
@@ -316,6 +336,13 @@ impl MermaidLexer {
                     Mode::Head
                 };
                 emit(Dashes, line.len());
+                return emit(Eol, src.len() - line.len());
+            }
+            // A lone CR can hide the closing delimiter inside this row.
+            // Keep the rest opaque rather than reporting a false EOF error.
+            Mode::Front(_) if line.contains(&13) && line.split(|&c| c == 13).any(delimiter) => {
+                *mode = Mode::Text;
+                emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
             #[cfg(feature = "yaml")]
@@ -355,7 +382,7 @@ impl MermaidLexer {
                 let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
                 emit(Indent, i);
                 let text = &line[i..];
-                let rest = &text[text.iter().take_while(|&&c| space(c)).count()..];
+                let rest = &text[spaces(text)..];
                 *mode = if rest.is_empty() {
                     emit(Literal, text.len());
                     Mode::Head
@@ -380,28 +407,9 @@ impl MermaidLexer {
                 };
                 return emit(Eol, src.len() - line.len());
             }
-            Mode::Body | Mode::Literal => {}
-        }
-        let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
-        emit(Indent, i);
-        let text = &line[i..];
-        if text == [126, 126, 126] {
-            *mode = if *mode == Mode::Literal {
-                Mode::Body
-            } else {
-                Mode::Literal
-            };
-            emit(Fence, 3)
-        } else if *mode == Mode::Literal {
-            emit(Literal, text.len())
-        } else if text.starts_with(&[37, 37]) {
-            emit(Comment, text.len())
-        } else if let Some(p) = text.iter().position(|&c| matches!(c, 91 | 93 | 40 | 41)) {
-            if !shape(text, p, &mut emit) {
-                emit(Unknown, text.len())
+            Mode::Body | Mode::Literal | Mode::Quote(_) | Mode::Icon => {
+                *mode = mindmap::line(line, *mode, &mut emit);
             }
-        } else {
-            emit(Label, text.len())
         }
         emit(Eol, src.len() - line.len());
     }
@@ -450,15 +458,23 @@ impl MermaidParser {
                 level: guest.level,
             };
         }
-        let indent = tokens
-            .peek()
-            .filter(|t| t.kind == Indent)
-            .map_or(0, |t| t.width);
-        let kind = match tokens
-            .find(|t| t.kind != Indent && t.kind != Eol)
-            .map(|t| t.kind)
-        {
-            None | Some(Comment | Literal | Fence) => MermaidSyntax::Trivia,
+        let mut indent = 0;
+        let mut first = None;
+        while let Some(t) = tokens.next() {
+            match t.kind {
+                Indent => indent = t.width,
+                Eol => break,
+                // An empty icon is a directive only if no statement follows.
+                Keyword if tokens.next_if(|t| t.kind == Close).is_some() => first = Some(Keyword),
+                Space | Comment if first.is_some() => break,
+                kind => {
+                    first = Some(kind);
+                    break;
+                }
+            }
+        }
+        let kind = match first {
+            None | Some(Comment | Literal | Fence | Close) => MermaidSyntax::Trivia,
             Some(Dashes) => MermaidSyntax::Delimiter,
             // The lexer reads the first line with content as the header,
             // whatever diagram it names.
@@ -466,11 +482,11 @@ impl MermaidParser {
                 *ready = true;
                 MermaidSyntax::Header
             }
-            Some(Unknown | Unexpected) => MermaidSyntax::Error,
+            Some(Unexpected) => MermaidSyntax::Error,
             Some(Section) => MermaidSyntax::Section,
             Some(Keyword) => MermaidSyntax::Directive,
             // A Gantt line may start with any of its parts.
-            Some(Label | Id | Open) => MermaidSyntax::Item,
+            Some(Label | Id | Open | Unknown) => MermaidSyntax::Item,
             _ => MermaidSyntax::Task,
         };
         Syntax {

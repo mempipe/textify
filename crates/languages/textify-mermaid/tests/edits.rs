@@ -46,6 +46,8 @@ fn replace(
 }
 
 const SOURCES: &[&str] = &[
+    "mindmap\nroot\n  ::icon()a[\"\"\"<b\n title=\"(ok)\nnext\">Docs</b>\"] %% hi\n    b\n",
+    "mindmap\nroot\n  a[\"`two\nlines`\"]\n  ::icon(x\n)\n  b[]\n",
     "---\ntitle: Plan\nconfig:\n  theme: dark\n---\nmindmap\n  root((Plan))\n    a[A]\n    b\n",
     "---\ntext: |\n  mindmap\n  ---\nlist: [a,\n  b]\n---\nmindmap\n  root\n~~~\n---\n~~~\n  a\n",
     "---\r\ntitle: \"open\r\nmindmap\r\n  root\r\n    %% note\r\n    a\r\n",
@@ -356,4 +358,290 @@ fn editing_a_comment_shares_every_task() {
     let mut text = u(PLAN);
     let d = Document::new(Mermaid, &text);
     local(&d, &mut text, "60%", "75%", 1);
+}
+
+#[test]
+fn frontmatter_delimiters_accept_mermaid_whitespace() {
+    use textify_mermaid::MermaidSyntax::{Delimiter, Header, Item};
+    let mut text = u("--- \ntitle: plan\n--- \nmindmap\nroot");
+    let mut d = Document::new(Mermaid, &text);
+    for space in [0xa0, 32] {
+        for row in [2, 0] {
+            let at = d.line(row).unwrap().0 + 3;
+            d = replace(&d, &mut text, at..at + 1, &[space]);
+            assert_eq!(d.line(row).unwrap().1.syntax.kind, Delimiter);
+            assert_eq!(d.line(3).unwrap().1.syntax.kind, Header);
+            assert_eq!(d.line(4).unwrap().1.syntax.kind, Item);
+            assert!(d.diagnostics().is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_comment_after_whitespace_leaves_every_topic_alone() {
+    use textify_mermaid::{MermaidSyntax, MermaidToken};
+    let mut text = u("mindmap\nroot\n  a\n %% note\n    b");
+    let mut d = Document::new(Mermaid, &text);
+    let at = d.line(3).unwrap().0;
+    for comment in ["\u{a0}%% note", "\u{a0}%% [foo", " %% [foo"] {
+        d = shared(&d, &mut text, at..at + 8, comment, 1);
+        let row = d.line(3).unwrap().1;
+        assert_eq!(row.syntax.kind, MermaidSyntax::Trivia);
+        assert_eq!(row.syntax.level, 1);
+        let token = row.tokens.iter().nth(1).unwrap();
+        assert_eq!((token.kind, token.width), (MermaidToken::Comment, 7));
+        assert!(d.diagnostics().is_empty());
+    }
+}
+
+fn parent_start(d: &Document<Mermaid>, row: usize) -> usize {
+    let token = d.red().token_at(d.line(row).unwrap().0).unwrap();
+    let branch = token.parent().unwrap().parent().unwrap();
+    branch.parent().unwrap().range().start
+}
+
+#[test]
+fn broken_topics_keep_their_children_until_indentation_changes() {
+    let mut text = u("mindmap\nroot\n  a[Docs]\n    b[API]\n  c[Demo]\n    d\n  e[F]\n    g\n");
+    let mut d = Document::new(Mermaid, &text);
+    let a = d.line(2).unwrap().0;
+    for (old, new, errors) in [
+        ("Docs]", "Docs", 1),
+        ("Docs", "Doc", 1),
+        ("Doc", "Documentation", 1),
+        ("Demo]", "Demo", 2),
+        ("F]", "F", 3),
+        ("Demo", "Demo]", 2),
+        ("Documentation", "Documentation]", 1),
+        ("F", "F]", 0),
+    ] {
+        d = local(&d, &mut text, old, new, 1);
+        assert_eq!(d.diagnostics().len(), errors);
+        for i in [3, 5, 7] {
+            assert_eq!(parent_start(&d, i), d.line(i - 1).unwrap().0);
+        }
+    }
+    d = local(&d, &mut text, "Documentation]", "Docs", 1);
+    d = local(&d, &mut text, "    b", "  b", 1);
+    assert_eq!(parent_start(&d, 3), d.line(1).unwrap().0);
+    d = local(&d, &mut text, "  b", "    b", 1);
+    assert_eq!(parent_start(&d, 3), a);
+}
+
+#[test]
+fn topic_edits_share_distant_branches() {
+    let mut text = u("mindmap\nroot\n  a[Docs\n    b\n  c[Demo]\n    d\n  e[Other]\n");
+    let d = Document::new(Mermaid, &text);
+    let edited = local(&d, &mut text, "Other", "Last", 1);
+    assert_eq!(edited.diagnostics(), d.diagnostics());
+    assert_eq!(d.diagnostics().len(), 1);
+    for i in [1, 2] {
+        let branch = |doc: &Document<Mermaid>| doc.green().child(1).unwrap().1.child(i).unwrap().1;
+        assert!(branch(&d).shares(&branch(&edited)));
+    }
+}
+
+#[test]
+fn typing_shapes_before_children_and_inserting_line_breaks() {
+    for shape in [
+        "a[Docs]",
+        "a((Docs))",
+        "a(Docs)",
+        "a{{Docs}}",
+        "a)Docs(",
+        "a))Docs((",
+        "a(-Docs-)",
+        "-)Docs(-",
+    ] {
+        let mut text = u("mindmap\r\nroot\r\n\t\r\n\t\tchild\r\n");
+        let mut d = Document::new(Mermaid, &text);
+        let at = d.line(2).unwrap().0 + 1;
+        for (i, c) in u(shape).into_iter().enumerate() {
+            d = replace(&d, &mut text, at + i..at + i, &[c]);
+            assert_eq!(parent_start(&d, 3), at - 1, "{shape} at {i}");
+        }
+        assert!(d.diagnostics().is_empty());
+        let end = at + shape.len();
+        d = replace(&d, &mut text, end..end, &u("\r\n"));
+        assert_eq!(parent_start(&d, 4), at - 1);
+        d = replace(&d, &mut text, end..end + 2, &[]);
+        for i in (at..end).rev() {
+            d = replace(&d, &mut text, i..i + 1, &[]);
+        }
+    }
+}
+
+#[test]
+fn typing_frontmatter_above_an_existing_map() {
+    let mut text = u("mindmap\nroot\n  🧪\n");
+    let mut d = Document::new(Mermaid, &text);
+    let front = u("---\ntitle: ok\n---\n");
+    for (i, &c) in front.iter().enumerate() {
+        d = replace(&d, &mut text, i..i, &[c]);
+        if i == 3 {
+            assert_eq!(d.diagnostics()[0].range, d.width()..d.width());
+        }
+    }
+    assert!(d.diagnostics().is_empty());
+    for i in (0..front.len()).rev() {
+        d = replace(&d, &mut text, i..i + 1, &[]);
+    }
+    assert!(d.diagnostics().is_empty());
+}
+
+#[test]
+fn changing_a_terminator_invalidates_only_the_affected_suffix() {
+    for (start, end) in [("a[\"", "\"]"), ("a[\"`", "`\"]"), ("::icon(", ")")] {
+        let mut text = u(&format!(
+            "mindmap\nroot\n  {start}first\nlast{end}\n    child\n  sibling"
+        ));
+        let d = Document::new(Mermaid, &text);
+        let open = local(&d, &mut text, &format!("last{end}"), "last", 3);
+        assert_eq!(open.diagnostics()[0].range, open.width()..open.width());
+        let typed = local(&open, &mut text, "last", "further", 1);
+        let repaired = local(&typed, &mut text, "further", &format!("last{end}"), 3);
+        assert!(repaired.diagnostics().is_empty());
+        assert!(d.diagnostics().is_empty());
+    }
+}
+
+#[test]
+fn decorations_do_not_disturb_deep_nesting() {
+    let mut text = u("mindmap\nroot");
+    let mut d = Document::new(Mermaid, &text);
+    for i in 1..=64 {
+        let at = text.len();
+        d = replace(
+            &d,
+            &mut text,
+            at..at,
+            &u(&format!("\n{}topic[", "\t".repeat(i))),
+        );
+        assert_eq!(parent_start(&d, i + 1), d.line(i).unwrap().0);
+    }
+    for c in u("\n::icon(fa)\n:::red\n\n%% note\n") {
+        let at = text.len();
+        d = replace(&d, &mut text, at..at, &[c]);
+    }
+    for level in [65, 64] {
+        for c in u(&format!("{}é[🧪]\n", "\t".repeat(level))) {
+            let at = text.len();
+            d = replace(&d, &mut text, at..at, &[c]);
+        }
+        assert_eq!(
+            parent_start(&d, d.line_count() - 1),
+            d.line(level).unwrap().0
+        );
+    }
+    assert_eq!(d.diagnostics().len(), 64);
+}
+
+#[test]
+fn dashes_in_a_value_do_not_hide_the_diagram() {
+    let mut text = u("---\ntitle: x--y\rfoo: bar\n---\nmindmap\nroot\n  a[x]");
+    let d = Document::new(Mermaid, &text);
+    let edited = local(&d, &mut text, "--y", "---y", 1);
+    assert_eq!(parent_start(&edited, 5), edited.line(4).unwrap().0);
+}
+
+#[test]
+fn empty_icons_leave_the_following_statement_in_charge() {
+    use textify_mermaid::MermaidSyntax::{Directive, Item};
+    let mut text = u("mindmap\nroot\n  :::hot\n    b");
+    let mut d = Document::new(Mermaid, &text);
+    let mut previous = "  :::hot";
+    for (line, kind, level) in [
+        ("  ::icon():::hot", Directive, 2),
+        ("  ::icon()::icon(fa)", Directive, 2),
+        ("  ::icon()::icon()", Directive, 2),
+        ("  ::icon()%done", Item, 2),
+        ("  ::icon()%% note", Directive, 2),
+        ("::icon()  a[Docs]", Item, 2),
+        ("::ICON()::icon()\ta[Docs]", Item, 1),
+        ("::icon()  ::icon()a[Docs]", Item, 2),
+        ("::icon()  :::hot", Directive, 2),
+    ] {
+        d = local(&d, &mut text, previous, line, 1);
+        previous = line;
+        let row = d.line(2).unwrap().1;
+        assert_eq!((row.syntax.kind, row.syntax.level), (kind, level), "{line}");
+        let parent = if kind == Item { 2 } else { 1 };
+        assert_eq!(parent_start(&d, 3), d.line(parent).unwrap().0);
+        assert!(d.diagnostics().is_empty(), "{line}");
+    }
+}
+
+#[test]
+fn deleting_a_closer_preserves_the_comment_and_insertion_point() {
+    use textify_mermaid::MermaidToken::{Comment, MissingClose};
+    for (topic, closer, icons) in [
+        ("a[\"🧪\"]", "]", ""),
+        ("a[\"`two\nlines`\"]", "]", ""),
+        ("a{{Docs}}", "}", ""),
+        ("a{{\"Docs\"}}", "}", ""),
+        ("a[\"Docs\"]", "]", "::icon()"),
+        ("a{{Docs}}", "}", "::icon()::ICON()"),
+    ] {
+        let mut text = u(&format!("mindmap\nroot\n  {topic}"));
+        let at = text.len() - 1;
+        text.extend(u(&format!("{icons} %% [status:: draft]\n    b")));
+        let d = Document::new(Mermaid, &text);
+        let broken = shared(&d, &mut text, at..at + 1, "", 1);
+        let errors = broken.diagnostics();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].kind, MissingClose);
+        assert_eq!(errors[0].range, at..at);
+        let start = at + icons.len() + 1;
+        let comment = broken.red().token_at(start).unwrap();
+        assert_eq!(comment.green().kind(), textify_syntax::Kind::Token(Comment));
+        assert_eq!(comment.range(), start..start + "%% [status:: draft]".len());
+        assert_eq!(
+            parent_start(&broken, broken.line_count() - 1),
+            d.line(2).unwrap().0
+        );
+        let fixed = shared(&broken, &mut text, at..at, closer, 1);
+        assert!(fixed.diagnostics().is_empty());
+    }
+}
+
+#[test]
+fn prefixes_and_attributes_keep_the_continuation_under_its_topic() {
+    use textify_mermaid::MermaidSyntax::Trivia;
+    for label in [
+        "a[\"<b title=\"abc\"\n  \"] %% >",
+        "a[\"<b title=\"(%%)\">Docs</b>\n  more (detail)\"]",
+        "a[\"<b title=\"] %% note\n  more [x]\">Docs</b>\"]",
+        "::icon()::icon()a[\"one\n  part [x]\"]",
+        "a[\"\"\"one\n  part [x]\"]",
+        "a[\"``\"\"one\n  part [x]\"]",
+        "a[\"<a href=\"book\">Docs</a>\n  more (detail)\"]",
+        "a[\"<b\n title=\"(ok)\">Docs</b>\"]",
+        "a[\"<b title=\"(ok)\n  hi\">Docs</b>\"]",
+        "a[\"<b title=\"]\n  hi [x]\">Docs</b>\"]",
+    ] {
+        let mut text = u("mindmap\nroot\n  a[Docs]\n    b");
+        let d = Document::new(Mermaid, &text);
+        let edited = local(&d, &mut text, "a[Docs]", label, 2);
+        assert_eq!(edited.line(3).unwrap().1.syntax.kind, Trivia, "{label}");
+        assert_eq!(parent_start(&edited, 4), edited.line(2).unwrap().0);
+        assert!(edited.diagnostics().is_empty(), "{label}");
+        local(&edited, &mut text, label, "a[Docs]", 1);
+    }
+}
+
+#[test]
+fn a_later_quote_does_not_confirm_an_unfinished_tag() {
+    let mut text = u("mindmap\nroot\n  a[\"<b title=\"]\n    b[API]\n  Notes draft");
+    let mut d = Document::new(Mermaid, &text);
+    for (old, new, parsed) in [
+        ("draft", "\"draft", 1),
+        ("\"draft", "\"draft\"", 1),
+        ("\"draft\"", "draft", 1),
+        ("<b title=", "Docs", 3),
+    ] {
+        d = local(&d, &mut text, old, new, parsed);
+        assert!(d.diagnostics().is_empty(), "{new}");
+    }
+    assert_eq!(parent_start(&d, 3), d.line(2).unwrap().0);
+    assert_eq!(parent_start(&d, 4), d.line(1).unwrap().0);
 }

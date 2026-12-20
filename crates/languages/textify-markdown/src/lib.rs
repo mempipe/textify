@@ -174,6 +174,13 @@ fn delimiter(line: &[u16]) -> bool {
 impl Lexer for MarkdownLexer {
     type Kind = MarkdownToken;
     type State = Mode;
+    #[cfg(feature = "mermaid")]
+    fn end(self, mode: Mode) -> Option<MarkdownToken> {
+        match mode {
+            Mode::Mermaid(guest) => MermaidLexer.end(guest).map(Guest),
+            _ => None,
+        }
+    }
     fn lex(self, src: &[u16], mode: &mut Mode, out: &mut TokenSink<MarkdownToken>) {
         let s = src
             .strip_suffix(&[13, 10])
@@ -225,6 +232,9 @@ impl Lexer for MarkdownLexer {
             }
             // The host looks for the end of a fence before its guest sees the line.
             _ if s == [96; 3] => {
+                if let Some(kind) = self.end(*mode) {
+                    out.missing(kind);
+                }
                 *mode = Mode::Prose;
                 out.emit(EndFence, s.len());
             }
@@ -250,7 +260,9 @@ impl Parser for MarkdownParser {
         state: &mut bool,
     ) -> Syntax<MarkdownSyntax> {
         use MarkdownSyntax as N;
-        let kind = match t[0].kind {
+        // A closing fence may carry a missing guest token at its start.
+        let first = t.iter().find(|t| t.width > 0).unwrap();
+        let kind = match first.kind {
             CodeFence | EndFence => {
                 *state = false;
                 N::Fence

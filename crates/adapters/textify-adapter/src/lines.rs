@@ -37,6 +37,8 @@ fn mode_id(mode: Mode) -> u32 {
         Mode::Directive => 4,
         Mode::Gantt => 5,
         Mode::Description => 6,
+        Mode::Quote(_) => 7,
+        Mode::Icon => 8,
     }
 }
 pub trait OutlineWire {

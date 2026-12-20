@@ -46,6 +46,7 @@ fn replace(
 }
 
 const SOURCES: &[&str] = &[
+    "```mermaid\n---\u{a0}\nx: 1\n---\u{a0}\nmindmap\nroot\n  a[\"`two\nlines`\"]\n  ::icon(x\n)\n  b[]\n\u{a0}%% [foo\n```\n",
     "---\ntitle: Notes\ntags: [a,\n  b]\n---\n# Plan\n```mermaid\n---\ntitle: |\n  Plan\n---\nmindmap\n  root\n    a[A]\n```\ntext\n",
     "---\r\ntitle: \"open\r\n# Plan\r\n```mermaid\r\n---\r\nmindmap\r\n  root\r\n~~~\r\n---\r\n```\r\n---\r\n",
     "# Plan\n```\n---\ncode\n```\n```mermaid\nmindmap\n---\n  root\n```\n",
@@ -167,5 +168,35 @@ fn a_frontmatter_edit_leaves_the_rest_alone() {
         for i in (0..d.line_count()).filter(|&i| i != line) {
             assert!(Arc::ptr_eq(d.line(i).unwrap().1, next.line(i).unwrap().1))
         }
+    }
+}
+
+#[cfg(feature = "mermaid")]
+#[test]
+fn the_fence_ends_the_guest_exactly_once() {
+    use textify_markdown::MarkdownSyntax::{Fence, Paragraph};
+    for guest in [
+        "---\r\nx: 1\r\n",
+        "mindmap\n  a[\"🧪\n",
+        "mindmap\n  ::icon(x\n",
+    ] {
+        let mut text = u(&format!("```mermaid\n{guest}"));
+        let end = text.len();
+        let open = Document::new(Markdown, &text);
+        let errors = open.diagnostics();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].range, end..end);
+        let closed = replace(
+            &open,
+            &mut text,
+            end..end,
+            &u("```\nAfter\n```mermaid\nmindmap\n  ok\n```\n"),
+        );
+        assert_eq!(closed.diagnostics(), errors);
+        assert_eq!(closed.line(3).unwrap().1.syntax.kind, Fence);
+        assert_eq!(closed.line(4).unwrap().1.syntax.kind, Paragraph);
+        let len = text.len();
+        let again = replace(&closed, &mut text, end..len, &[]);
+        assert_eq!(again.diagnostics(), errors);
     }
 }

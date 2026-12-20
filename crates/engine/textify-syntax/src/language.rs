@@ -80,6 +80,11 @@ pub trait Lexer: Copy {
     type Kind: TokenKind;
     type State: Copy + Default + Eq;
     fn lex(self, line: &[u16], state: &mut Self::State, out: &mut TokenSink<Self::Kind>);
+    /// An error at the end of the input, if the final state requires one.
+    /// The returned kind must satisfy [`TokenKind::is_error`].
+    fn end(self, _state: Self::State) -> Option<Self::Kind> {
+        None
+    }
 }
 
 pub trait Parser: Copy {

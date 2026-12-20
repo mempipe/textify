@@ -46,3 +46,12 @@ assert.deepEqual(kindsAt('---'),['Dashes','Delimiter','Document'])
 assert.deepEqual(kindsAt('Plan'),['Yaml','Frontmatter','Document'])
 assert.deepEqual(kindsAt('Search'),['Label','Item','Branch','Branch','Document'])
 console.log('Wasm outline frontmatter paths passed')
+
+const incomplete='mindmap\nroot\n  a[Docs\n  ::icon(fa)\n  :::red\n    b[API]'
+const recovering=openOutline(wasmModule,incomplete)
+const pathToChild=()=>recovering.pathAt(recovering.stats().width-2).map(n=>n.kind)
+assert.deepEqual(pathToChild(),['Label','Item','Branch','Branch','Branch','Document'])
+const end=incomplete.indexOf('Docs')+4
+recovering.edit({from:end,to:end,insert:']'})
+assert.equal(recovering.stats().parsed,1)
+assert.deepEqual(pathToChild(),['Label','Item','Branch','Branch','Branch','Document'])
