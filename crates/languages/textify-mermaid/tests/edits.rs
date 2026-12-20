@@ -549,17 +549,23 @@ fn empty_icons_leave_the_following_statement_in_charge() {
     use textify_mermaid::MermaidSyntax::{Directive, Item};
     let mut text = u("mindmap\nroot\n  :::hot\n    b");
     let mut d = Document::new(Mermaid, &text);
-    let mut previous = ":::hot";
-    for (line, kind, parent) in [
-        ("::icon():::hot", Directive, 1),
-        ("::icon()::icon(fa)", Directive, 1),
-        ("::icon()::icon()", Directive, 1),
-        ("::icon()%done", Item, 2),
-        ("::icon()%% note", Directive, 1),
+    let mut previous = "  :::hot";
+    for (line, kind, level) in [
+        ("  ::icon():::hot", Directive, 2),
+        ("  ::icon()::icon(fa)", Directive, 2),
+        ("  ::icon()::icon()", Directive, 2),
+        ("  ::icon()%done", Item, 2),
+        ("  ::icon()%% note", Directive, 2),
+        ("::icon()  a[Docs]", Item, 2),
+        ("::ICON()::icon()\ta[Docs]", Item, 1),
+        ("::icon()  ::icon()a[Docs]", Item, 2),
+        ("::icon()  :::hot", Directive, 2),
     ] {
         d = local(&d, &mut text, previous, line, 1);
         previous = line;
-        assert_eq!(d.line(2).unwrap().1.syntax.kind, kind, "{line}");
+        let row = d.line(2).unwrap().1;
+        assert_eq!((row.syntax.kind, row.syntax.level), (kind, level), "{line}");
+        let parent = if kind == Item { 2 } else { 1 };
         assert_eq!(parent_start(&d, 3), d.line(parent).unwrap().0);
         assert!(d.diagnostics().is_empty(), "{line}");
     }
@@ -568,12 +574,16 @@ fn empty_icons_leave_the_following_statement_in_charge() {
 #[test]
 fn deleting_a_closer_preserves_the_comment_and_insertion_point() {
     use textify_mermaid::MermaidToken::{Comment, MissingClose};
-    for label in ["\"🧪\"", "\"`two\nlines`\""] {
-        let mut text = u(&format!(
-            "mindmap\nroot\n  a[{label}] %% [status:: draft]\n    b"
-        ));
+    for (topic, closer) in [
+        ("a[\"🧪\"]", "]"),
+        ("a[\"`two\nlines`\"]", "]"),
+        ("a{{Docs}}", "}"),
+        ("a{{\"Docs\"}}", "}"),
+    ] {
+        let mut text = u(&format!("mindmap\nroot\n  {topic}"));
+        let at = text.len() - 1;
+        text.extend(u(" %% [status:: draft]\n    b"));
         let d = Document::new(Mermaid, &text);
-        let at = text.iter().position(|&c| c == 93).unwrap();
         let broken = shared(&d, &mut text, at..at + 1, "", 1);
         let errors = broken.diagnostics();
         assert_eq!(errors.len(), 1);
@@ -589,7 +599,7 @@ fn deleting_a_closer_preserves_the_comment_and_insertion_point() {
             parent_start(&broken, broken.line_count() - 1),
             d.line(2).unwrap().0
         );
-        let fixed = shared(&broken, &mut text, at..at, "]", 1);
+        let fixed = shared(&broken, &mut text, at..at, closer, 1);
         assert!(fixed.diagnostics().is_empty());
     }
 }
@@ -598,6 +608,9 @@ fn deleting_a_closer_preserves_the_comment_and_insertion_point() {
 fn prefixes_and_attributes_keep_the_continuation_under_its_topic() {
     use textify_mermaid::MermaidSyntax::Trivia;
     for label in [
+        "a[\"<b title=\"abc\"\n  \"] %% >",
+        "a[\"<b title=\"(%%)\">Docs</b>\n  more (detail)\"]",
+        "a[\"<b title=\"] %% note\n  more [x]\">Docs</b>\"]",
         "::icon()::icon()a[\"one\n  part [x]\"]",
         "a[\"\"\"one\n  part [x]\"]",
         "a[\"``\"\"one\n  part [x]\"]",
@@ -614,4 +627,21 @@ fn prefixes_and_attributes_keep_the_continuation_under_its_topic() {
         assert!(edited.diagnostics().is_empty(), "{label}");
         local(&edited, &mut text, label, "a[Docs]", 1);
     }
+}
+
+#[test]
+fn a_later_quote_does_not_confirm_an_unfinished_tag() {
+    let mut text = u("mindmap\nroot\n  a[\"<b title=\"]\n    b[API]\n  Notes draft");
+    let mut d = Document::new(Mermaid, &text);
+    for (old, new, parsed) in [
+        ("draft", "\"draft", 1),
+        ("\"draft", "\"draft\"", 1),
+        ("\"draft\"", "draft", 1),
+        ("<b title=", "Docs", 3),
+    ] {
+        d = local(&d, &mut text, old, new, parsed);
+        assert!(d.diagnostics().is_empty(), "{new}");
+    }
+    assert_eq!(parent_start(&d, 3), d.line(2).unwrap().0);
+    assert_eq!(parent_start(&d, 4), d.line(1).unwrap().0);
 }

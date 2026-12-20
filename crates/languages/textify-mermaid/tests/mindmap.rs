@@ -30,6 +30,24 @@ fn a_line_reads_as_its_parts() {
             Item,
             0,
         ),
+        (
+            r#"a["<b title="(%%)">Docs</b>"] %% note"#,
+            r#"Id(a) Open([) Label(\"<b title=\"(%%)\">Docs</b>\") Close(]) Space( ) Comment(%% note)"#,
+            Item,
+            0,
+        ),
+        (
+            "  ::icon()  a[x]",
+            "Indent(  ) Keyword(::icon() Close()) Space(  ) Unexpected(a[x])",
+            Directive,
+            2,
+        ),
+        (
+            "a{{x}  ",
+            "Id(a) Open({{) Label(x) Close(}) MissingClose() Space(  )",
+            Item,
+            0,
+        ),
         ("a[x)", "Id(a) Open([) Label(x) Close())", Item, 0),
         (
             "two words[Text]",
@@ -154,6 +172,8 @@ fn map(body: &str) -> Document<Mermaid> {
 fn mermaid_11_17_2_accepts_these_topics() {
     for topic in [
         r#"a["<b title="(ok)">Docs</b>"]"#,
+        r#"a["<b title="abc""] %% >"#,
+        "a[\"<b title=\"abc\"\"]\n  Notes >",
         r#"a["x="]"#,
         r#"a["<b title="]"#,
         r#"a["<b title="]::icon()"#,
@@ -213,4 +233,17 @@ fn a_half_written_hexagon_closer_needs_one_more_brace() {
         textify_mermaid::MermaidToken::MissingClose
     );
     assert_eq!(d.diagnostics()[0].range, d.width()..d.width());
+}
+
+#[test]
+fn trailing_empty_icons_preserve_the_comment_range() {
+    use textify_mermaid::MermaidToken::Comment;
+    for prefix in ["a[Docs]::icon()", "::icon(fa)::icon()::ICON()"] {
+        let d = map(&format!("{prefix} %% [status:: draft]"));
+        let at = d.line(2).unwrap().0 + 2 + prefix.len() + 1;
+        let comment = d.red().token_at(at).unwrap();
+        assert_eq!(comment.green().kind(), textify_syntax::Kind::Token(Comment));
+        assert_eq!(comment.range(), at..d.width());
+        assert!(d.diagnostics().is_empty());
+    }
 }

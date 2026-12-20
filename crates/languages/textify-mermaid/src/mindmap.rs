@@ -6,7 +6,7 @@ type Emit<'a> = dyn FnMut(MermaidToken, usize) + 'a;
 
 pub(super) fn line(line: &[u16], mode: Mode, emit: &mut Emit<'_>) -> Mode {
     let i = spaces(line);
-    let mut text = &line[i..];
+    let text = &line[i..];
     if mode != Mode::Literal && text.starts_with(&[37, 37]) {
         emit(Indent, i);
         emit(Comment, text.len());
@@ -30,18 +30,25 @@ pub(super) fn line(line: &[u16], mode: Mode, emit: &mut Emit<'_>) -> Mode {
         emit(Literal, text.len());
         return mode;
     }
-    while text.starts_with(&[58; 2]) && starts(text, b"::icon(") {
-        emit(Keyword, 7);
-        let rest = &text[7..];
-        let Some(tail) = rest.strip_prefix(&[41]) else {
-            return icon(rest, Value, emit);
-        };
-        emit(Close, 1);
-        if tail.first().is_none_or(|&c| space(c)) || tail.starts_with(&[37, 37]) {
-            trailing(tail, emit);
-            return Mode::Body;
+    if !text.starts_with(&[58; 2]) {
+        return topic(text, emit);
+    }
+    // Mermaid accepts one run of indentation, even after empty icons.
+    let mut text = empty_icons(text, emit);
+    if i == 0 && !only_trivia(text) {
+        let n = spaces(text);
+        if n > 0 {
+            emit(Indent, n);
+            text = empty_icons(&text[n..], emit);
         }
-        text = tail;
+    }
+    if text.first().is_some_and(|&c| space(c)) || text.starts_with(&[37, 37]) {
+        trailing(text, emit);
+        return Mode::Body;
+    }
+    if starts(text, b"::icon(") {
+        emit(Keyword, 7);
+        return icon(&text[7..], Value, emit);
     }
     if text.starts_with(&[58; 3]) {
         emit(Keyword, 3);
@@ -49,6 +56,15 @@ pub(super) fn line(line: &[u16], mode: Mode, emit: &mut Emit<'_>) -> Mode {
         return Mode::Body;
     }
     topic(text, emit)
+}
+
+fn empty_icons<'a>(mut s: &'a [u16], emit: &mut Emit<'_>) -> &'a [u16] {
+    while s.starts_with(&[58; 2]) && starts(s, b"::icon()") {
+        emit(Keyword, 7);
+        emit(Close, 1);
+        s = &s[8..];
+    }
+    s
 }
 
 fn icon(s: &[u16], kind: MermaidToken, emit: &mut Emit<'_>) -> Mode {
@@ -120,30 +136,49 @@ fn skip_empty_quotes<'a>(mut s: &'a [u16], emit: &mut Emit<'_>) -> &'a [u16] {
 }
 
 fn quoted(s: &[u16], mut q: Quote, prefix: usize, emit: &mut Emit<'_>) -> Mode {
+    use Quote::*;
     let kind = if prefix == 0 { Literal } else { Label };
+    let mut finish = |tail: Option<&[u16]>, next| {
+        if let Some(tail) = tail {
+            emit(kind, s.len() - tail.len());
+            close(skip_empty_quotes(tail, emit), false, emit);
+        } else {
+            emit(kind, s.len());
+        }
+        next
+    };
+    // Preserve a possible closer and comment without diagnosing text that
+    // could still be part of an attribute.
+    let complete = |tail: &&[u16]| closer(tail).is_some_and(|n| only_trivia(&tail[n..]));
+    let mut candidate = None;
     for i in prefix..s.len() {
-        // Mermaid rewrites ="..." inside <word ...> before lexing. A tag
-        // and its attribute values can both cross line boundaries.
+        // Mermaid rewrites ="..." only inside a complete <word ...> tag.
+        // A later quote alone cannot prove that the tag exists.
         q = match (q, &s[i..]) {
-            (Quote::Plain, [60, 48..=57 | 65..=90 | 95 | 97..=122, ..]) => Quote::Tag,
-            (Quote::Tag, [62, ..]) => Quote::Plain,
-            (Quote::Tag, [34, tail @ ..])
-                if i > 0 && s[i - 1] == 61 && !closes_before_comment(tail) =>
-            {
-                Quote::Attribute
+            (Plain, [60, 48..=57 | 65..=90 | 95 | 97..=122, ..]) => Tag,
+            (Tag | PendingTag, [62, ..]) => {
+                candidate = None;
+                Plain
             }
-            (Quote::Attribute, [34, ..]) => Quote::Tag,
-            (Quote::Markdown, [96, 34, tail @ ..])
-            | (Quote::Plain | Quote::Tag, [34, tail @ ..]) => {
-                emit(kind, s.len() - tail.len());
-                close(skip_empty_quotes(tail, emit), false, emit);
-                return Mode::Body;
+            (Tag | PendingTag, [34, tail @ ..]) if i > 0 && s[i - 1] == 61 => {
+                candidate = Some(tail);
+                Attribute
+            }
+            (Attribute, [34, ..]) => PendingTag,
+            // A '>' before the second quote rules out the attribute.
+            (Attribute, [62, ..]) => return finish(candidate, Mode::Body),
+            (PendingTag, [34, tail @ ..]) => {
+                // With or without the rewrite, the label has ended by here.
+                let end = candidate.into_iter().chain([tail]).find(complete);
+                return finish(end, Mode::Body);
+            }
+            (Markdown, [96, 34, tail @ ..]) | (Plain | Tag, [34, tail @ ..]) => {
+                return finish(Some(tail), Mode::Body);
             }
             _ => q,
         };
     }
-    emit(kind, s.len());
-    Mode::Quote(q)
+    finish(candidate.filter(complete), Mode::Quote(q))
 }
 
 fn closer(s: &[u16]) -> Option<usize> {
@@ -154,20 +189,18 @@ fn closer(s: &[u16]) -> Option<usize> {
     }
 }
 
-// A comment may itself contain quotes. Keep it outside a completed shape.
-fn closes_before_comment(s: &[u16]) -> bool {
-    closer(s).is_some_and(|n| s[n + spaces(&s[n..])..].starts_with(&[37, 37]))
+fn only_trivia(s: &[u16]) -> bool {
+    let rest = &s[spaces(s)..];
+    rest.is_empty() || rest.starts_with(&[37, 37])
 }
 
 fn close(s: &[u16], empty: bool, emit: &mut Emit<'_>) {
     let Some(width) = closer(s) else {
-        let rest = &s[spaces(s)..];
-        if s == [125] {
-            emit(Close, 1);
+        let tail = s.strip_prefix(&[125]).unwrap_or(s);
+        if only_trivia(tail) {
+            emit(Close, s.len() - tail.len());
             emit(MissingClose, 0);
-        } else if rest.is_empty() || rest.starts_with(&[37, 37]) {
-            emit(MissingClose, 0);
-            trailing(s, emit);
+            trailing(tail, emit);
         } else {
             emit(Unknown, s.len());
         }
@@ -181,6 +214,7 @@ fn close(s: &[u16], empty: bool, emit: &mut Emit<'_>) {
 }
 
 fn trailing(s: &[u16], emit: &mut Emit<'_>) {
+    let s = empty_icons(s, emit);
     let n = spaces(s);
     emit(Space, n);
     let rest = &s[n..];
