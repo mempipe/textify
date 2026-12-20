@@ -11,11 +11,12 @@
   quoted attributes or comments. All kept the expected parents without
   diagnostics. Breaking and repairing each case in both storage modes,
   alone and in Markdown, matched fresh parses for 1,784 edits.
-- [x] Verify indentation after empty icons, comments after icons and partial
-  closers, and ambiguous tag edits. Six regression tests failed on `d9a30ca`.
-  All passed after the fix. Nine Wasm edits each reparsed one row. The edits
-  and their reversals matched fresh diagnostics in both storage modes,
-  alone and in Markdown.
+- [x] Verify indentation, empty icons, partial closers and ambiguous tags.
+  With Mermaid 11.17.2 and the Wasm editor, check deletion and repair
+  before zero, one or two empty icons and a metadata comment. Quoted,
+  markdown and hexagon cases matched fresh diagnostics in both storage
+  modes, alone and in Markdown, for 96 edits. Each deletion reparsed one
+  row. Six additional inputs retained the exact comment range.
 - [x] Verify missing closers before comments, attribute continuations and
   frontmatter edits containing lone CR with `cargo test -p textify-mermaid
   --test edits --test mindmap`. In a separate Wasm outline with 10,000

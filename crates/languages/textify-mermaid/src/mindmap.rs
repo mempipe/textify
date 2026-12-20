@@ -150,6 +150,7 @@ fn quoted(s: &[u16], mut q: Quote, prefix: usize, emit: &mut Emit<'_>) -> Mode {
     // Preserve a possible closer and comment without diagnosing text that
     // could still be part of an attribute.
     let complete = |tail: &&[u16]| closer(tail).is_some_and(|n| only_trivia(&tail[n..]));
+    let mut attribute = None;
     let mut candidate = None;
     for i in prefix..s.len() {
         // Mermaid rewrites ="..." only inside a complete <word ...> tag.
@@ -161,15 +162,19 @@ fn quoted(s: &[u16], mut q: Quote, prefix: usize, emit: &mut Emit<'_>) -> Mode {
                 Plain
             }
             (Tag | PendingTag, [34, tail @ ..]) if i > 0 && s[i - 1] == 61 => {
-                candidate = Some(tail);
+                attribute = Some(tail);
+                // A later =" can be inside the first possible comment.
+                if candidate.is_none() {
+                    candidate = attribute.filter(complete);
+                }
                 Attribute
             }
             (Attribute, [34, ..]) => PendingTag,
             // A '>' before the second quote rules out the attribute.
-            (Attribute, [62, ..]) => return finish(candidate, Mode::Body),
+            (Attribute, [62, ..]) => return finish(attribute, Mode::Body),
             (PendingTag, [34, tail @ ..]) => {
                 // With or without the rewrite, the label has ended by here.
-                let end = candidate.into_iter().chain([tail]).find(complete);
+                let end = candidate.or_else(|| Some(tail).filter(complete));
                 return finish(end, Mode::Body);
             }
             (Markdown, [96, 34, tail @ ..]) | (Plain | Tag, [34, tail @ ..]) => {
@@ -178,7 +183,7 @@ fn quoted(s: &[u16], mut q: Quote, prefix: usize, emit: &mut Emit<'_>) -> Mode {
             _ => q,
         };
     }
-    finish(candidate.filter(complete), Mode::Quote(q))
+    finish(candidate, Mode::Quote(q))
 }
 
 fn closer(s: &[u16]) -> Option<usize> {
@@ -190,6 +195,7 @@ fn closer(s: &[u16]) -> Option<usize> {
 }
 
 fn only_trivia(s: &[u16]) -> bool {
+    let s = empty_icons(s, &mut |_, _| {});
     let rest = &s[spaces(s)..];
     rest.is_empty() || rest.starts_with(&[37, 37])
 }

@@ -574,27 +574,27 @@ fn empty_icons_leave_the_following_statement_in_charge() {
 #[test]
 fn deleting_a_closer_preserves_the_comment_and_insertion_point() {
     use textify_mermaid::MermaidToken::{Comment, MissingClose};
-    for (topic, closer) in [
-        ("a[\"🧪\"]", "]"),
-        ("a[\"`two\nlines`\"]", "]"),
-        ("a{{Docs}}", "}"),
-        ("a{{\"Docs\"}}", "}"),
+    for (topic, closer, icons) in [
+        ("a[\"🧪\"]", "]", ""),
+        ("a[\"`two\nlines`\"]", "]", ""),
+        ("a{{Docs}}", "}", ""),
+        ("a{{\"Docs\"}}", "}", ""),
+        ("a[\"Docs\"]", "]", "::icon()"),
+        ("a{{Docs}}", "}", "::icon()::ICON()"),
     ] {
         let mut text = u(&format!("mindmap\nroot\n  {topic}"));
         let at = text.len() - 1;
-        text.extend(u(" %% [status:: draft]\n    b"));
+        text.extend(u(&format!("{icons} %% [status:: draft]\n    b")));
         let d = Document::new(Mermaid, &text);
         let broken = shared(&d, &mut text, at..at + 1, "", 1);
         let errors = broken.diagnostics();
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].kind, MissingClose);
         assert_eq!(errors[0].range, at..at);
-        let comment = broken.red().token_at(at + 1).unwrap();
+        let start = at + icons.len() + 1;
+        let comment = broken.red().token_at(start).unwrap();
         assert_eq!(comment.green().kind(), textify_syntax::Kind::Token(Comment));
-        assert_eq!(
-            comment.range(),
-            at + 1..at + 1 + "%% [status:: draft]".len()
-        );
+        assert_eq!(comment.range(), start..start + "%% [status:: draft]".len());
         assert_eq!(
             parent_start(&broken, broken.line_count() - 1),
             d.line(2).unwrap().0

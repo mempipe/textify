@@ -31,6 +31,36 @@ fn a_line_reads_as_its_parts() {
             0,
         ),
         (
+            r#"a["<b title="] %% [query:: "name="]"#,
+            r#"Id(a) Open([) Label(\"<b title=\") Close(]) Space( ) Comment(%% [query:: \"name=\"])"#,
+            Item,
+            0,
+        ),
+        (
+            r#"a["<b title="] %% " x="] %% hi >"#,
+            r#"Id(a) Open([) Label(\"<b title=\"] %% \" x=\") Close(]) Space( ) Comment(%% hi >)"#,
+            Item,
+            0,
+        ),
+        (
+            r#"a["<b title="]::icon() %% note"#,
+            r#"Id(a) Open([) Label(\"<b title=\") Close(]) Keyword(::icon() Close()) Space( ) Comment(%% note)"#,
+            Item,
+            0,
+        ),
+        (
+            r#"a["<b title="abc""] %% >"#,
+            r#"Id(a) Open([) Label(\"<b title=\"abc\"\") Close(]) Space( ) Comment(%% >)"#,
+            Item,
+            0,
+        ),
+        (
+            r#"a["x"""] %% note"#,
+            r#"Id(a) Open([) Label(\"x\") Literal(\"\") Close(]) Space( ) Comment(%% note)"#,
+            Item,
+            0,
+        ),
+        (
             r#"a["<b title="(%%)">Docs</b>"] %% note"#,
             r#"Id(a) Open([) Label(\"<b title=\"(%%)\">Docs</b>\") Close(]) Space( ) Comment(%% note)"#,
             Item,
@@ -172,7 +202,6 @@ fn map(body: &str) -> Document<Mermaid> {
 fn mermaid_11_17_2_accepts_these_topics() {
     for topic in [
         r#"a["<b title="(ok)">Docs</b>"]"#,
-        r#"a["<b title="abc""] %% >"#,
         "a[\"<b title=\"abc\"\"]\n  Notes >",
         r#"a["x="]"#,
         r#"a["<b title="]"#,
@@ -195,8 +224,8 @@ fn mermaid_11_17_2_accepts_these_topics() {
         "::icon()text",
         "a[foo-))",
         "a[x]\r  b[y]",
+        "a\r  %% b[]",
         "a[\"x\"-)",
-        "a[\"x\"\"\"]",
     ] {
         let d = map(topic);
         assert_eq!(d.line(2).unwrap().1.syntax.kind, Item, "{topic}");
@@ -210,6 +239,7 @@ fn only_the_opening_line_owns_the_statement() {
         ("a[\"First", "last\"]", Item),
         ("a[\"`First", "last`\"]", Item),
         ("::icon(one", "two)", Directive),
+        ("::icon(one", ")", Directive),
     ] {
         let open = map(start);
         assert_eq!(open.line(2).unwrap().1.syntax.kind, kind);
