@@ -149,7 +149,10 @@ fn quoted(s: &[u16], mut q: Quote, prefix: usize, emit: &mut Emit<'_>) -> Mode {
     };
     // Preserve a possible closer and comment without diagnosing text that
     // could still be part of an attribute.
-    let complete = |tail: &&[u16]| closer(tail).is_some_and(|n| only_trivia(&tail[n..]));
+    let complete = |tail: &&[u16]| {
+        let s = skip_empty_quotes(tail, &mut |_, _| {});
+        closer(s).is_some_and(|n| only_trivia(&s[n..]))
+    };
     let mut attribute = None;
     let mut candidate = None;
     for i in prefix..s.len() {

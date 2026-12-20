@@ -55,6 +55,12 @@ fn a_line_reads_as_its_parts() {
             0,
         ),
         (
+            r#"a["<b title="abc""""] %% >"#,
+            r#"Id(a) Open([) Label(\"<b title=\"abc\"\") Literal(\"\") Close(]) Space( ) Comment(%% >)"#,
+            Item,
+            0,
+        ),
+        (
             r#"a["x"""] %% note"#,
             r#"Id(a) Open([) Label(\"x\") Literal(\"\") Close(]) Space( ) Comment(%% note)"#,
             Item,
@@ -225,6 +231,7 @@ fn mermaid_11_17_2_accepts_these_topics() {
         "a[foo-))",
         "a[x]\r  b[y]",
         "a\r  %% b[]",
+        "a[\"x\n  y\"]\r  b[z]",
         "a[\"x\"-)",
     ] {
         let d = map(topic);

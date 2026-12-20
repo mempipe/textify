@@ -16,7 +16,9 @@
   before zero, one or two empty icons and a metadata comment. Quoted,
   markdown and hexagon cases matched fresh diagnostics in both storage
   modes, alone and in Markdown, for 96 edits. Each deletion reparsed one
-  row. Six additional inputs retained the exact comment range.
+  row. Six additional inputs retained the exact comment range. Inserting
+  and removing empty quote pairs before a possible closer preserved
+  comments and matched fresh parses across 48 more Wasm edits.
 - [x] Verify missing closers before comments, attribute continuations and
   frontmatter edits containing lone CR with `cargo test -p textify-mermaid
   --test edits --test mindmap`. In a separate Wasm outline with 10,000
