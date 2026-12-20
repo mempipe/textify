@@ -374,3 +374,20 @@ fn frontmatter_delimiters_accept_mermaid_whitespace() {
         }
     }
 }
+
+#[test]
+fn a_comment_after_whitespace_leaves_every_topic_alone() {
+    use textify_mermaid::{MermaidSyntax, MermaidToken};
+    let mut text = u("mindmap\nroot\n  a\n %% note\n    b");
+    let mut d = Document::new(Mermaid, &text);
+    let at = d.line(3).unwrap().0;
+    for comment in ["\u{a0}%% note", "\u{a0}%% [foo", " %% [foo"] {
+        d = shared(&d, &mut text, at..at + 8, comment, 1);
+        let row = d.line(3).unwrap().1;
+        assert_eq!(row.syntax.kind, MermaidSyntax::Trivia);
+        assert_eq!(row.syntax.level, 1);
+        let token = row.tokens.iter().nth(1).unwrap();
+        assert_eq!((token.kind, token.width), (MermaidToken::Comment, 7));
+        assert!(d.diagnostics().is_empty());
+    }
+}

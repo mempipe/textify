@@ -382,7 +382,7 @@ impl MermaidLexer {
             }
             Mode::Body | Mode::Literal => {}
         }
-        let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
+        let i = line.iter().take_while(|&&c| space(c)).count();
         emit(Indent, i);
         let text = &line[i..];
         if text == [126, 126, 126] {
