@@ -1,6 +1,9 @@
 use super::*;
-use std::cell::RefCell;
+use std::{cell::RefCell, ops::Range};
 use textify_editor::Affinity;
+use textify_markdown::MarkdownToken;
+use textify_mermaid::MermaidToken;
+use textify_syntax::{Diagnostic, TokenKind};
 #[derive(Default)]
 struct Host {
     doc: Option<Session>,
@@ -108,6 +111,34 @@ pub extern "C" fn read_units(start: usize, end: usize) -> *const u16 {
         h.out.as_ptr()
     })
 }
+/// Each error's range, and its kind's number. A Mermaid kind's number is its
+/// token ID. Markdown reports an error inside a fence or frontmatter by the
+/// kind Mermaid gives it, so JavaScript names both alike.
+fn errors(d: &Session) -> Vec<(Range<usize>, usize)> {
+    fn numbered<K: Copy>(
+        errors: &[Diagnostic<K>],
+        number: impl Fn(K) -> usize,
+    ) -> Vec<(Range<usize>, usize)> {
+        errors
+            .iter()
+            .map(|e| (e.range.clone(), number(e.kind)))
+            .collect()
+    }
+    match d {
+        Session::Plain(_) => Vec::new(),
+        Session::Json(s) => numbered(s.syntax().diagnostics(), |k| k as usize),
+        Session::Mermaid(s) => numbered(&s.syntax().diagnostics(), |k| k.id().into()),
+        Session::Markdown(s) => numbered(&s.syntax().diagnostics(), |k| {
+            match k {
+                MarkdownToken::Guest(k) => k,
+                MarkdownToken::Yaml(k) => MermaidToken::Yaml(k),
+                _ => unreachable!("Markdown's own tokens are never errors"),
+            }
+            .id()
+            .into()
+        }),
+    }
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn query(what: usize, a: usize, b: usize) -> usize {
     HOST.with_borrow(|h| {
@@ -122,17 +153,13 @@ pub extern "C" fn query(what: usize, a: usize, b: usize) -> usize {
             5 => buf.to_byte(a),
             6 => buf.to_utf16(a),
             7..=10 => {
-                if let Session::Json(s) = d {
-                    let errors = s.syntax().diagnostics();
-                    Some(match what {
-                        7 => errors.len(),
-                        8 => errors.get(a)?.range.start,
-                        9 => errors.get(a)?.range.end,
-                        _ => errors.get(a)?.kind as usize,
-                    })
-                } else {
-                    Some(0)
-                }
+                let errors = errors(d);
+                Some(match what {
+                    7 => errors.len(),
+                    8 => errors.get(a)?.0.start,
+                    9 => errors.get(a)?.0.end,
+                    _ => errors.get(a)?.1,
+                })
             }
             _ => None,
         }

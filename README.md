@@ -146,7 +146,7 @@ In a browser, compile the module with `WebAssembly.compileStreaming(fetch(url))`
 
 Each function takes a compiled module:
 
-- **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`.
+- **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`. Its `diagnostics()` lists each error as `{from, to, kind}`. A missing part has `from` equal to `to`. Plain text reports no errors, so its list is `null`.
 - **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
 - **`openOutline`** does the same for a Mermaid mindmap or Gantt chart. It uses `lines.wasm` or `syntax.wasm`.
 - **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`.

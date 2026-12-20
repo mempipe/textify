@@ -2,7 +2,13 @@
 // Offsets refer to UTF-16 code units, like String.slice and CodeMirror.
 const languages=['plain','mermaid','markdown','json']
 const origins=['local','remote','undo','redo','program']
-const issues=['LBrace','RBrace','LBracket','RBracket','Comma','Colon','String','Number','True','False','Null','Whitespace','Invalid','MissingKey','MissingValue','MissingColon','MissingComma','MissingBrace','MissingBracket']
+const json=['LBrace','RBrace','LBracket','RBracket','Comma','Colon','String','Number','True','False','Null','Whitespace','Invalid','MissingKey','MissingValue','MissingColon','MissingComma','MissingBrace','MissingBracket']
+// Mermaid's token IDs. Markdown names an error in a fence or frontmatter as
+// Mermaid does.
+const mermaid=['Label','Id','Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol','Dashes',
+  'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword','Value','Section','Separator',
+  'MissingName','MissingColon','MissingId','MissingStart','MissingEnd','MissingTarget','MissingValue','Unexpected']
+const issues={mermaid,markdown:mermaid,json}
 function index(p,max){
   if(!Number.isSafeInteger(p)||p<0||p>max)throw RangeError('Position out of range')
   return p
@@ -83,6 +89,10 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     lineCol(p){const line=query(3,index(p,length));return {line,column:p-query(2,line)}},
     offset:(line,column)=>query(4,index(line,length),index(column,length)),
     toByte:p=>query(5,index(p,length)),toUtf16:p=>query(6,index(p,query(1))),
-    diagnostics:()=>Array.from({length:query(7)},(_,i)=>({from:query(8,i),to:query(9,i),kind:issues[query(10,i)]}))
+    // Null when the language reports no errors, unlike an empty list.
+    diagnostics(){
+      const names=issues[language]
+      return names?Array.from({length:query(7)},(_,i)=>({from:query(8,i),to:query(9,i),kind:names[query(10,i)]})):null
+    }
   }
 }

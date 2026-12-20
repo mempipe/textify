@@ -19,6 +19,17 @@ assert.throws(()=>sample.apply([{from:1,to:3,insert:''},{from:2,to:4,insert:''}]
 assert.throws(()=>sample.apply([{from:0,to:99,insert:''}]))
 assert.equal(sample.version,2)
 assert.equal(sample.slice(),'{"a":null,"b":42}')
+{
+ const chart='gantt\n  Design :a1, 2026-12-01,\n  weekday funday\n'
+ const errors=[{from:31,to:31,kind:'MissingEnd'},{from:42,to:48,kind:'Unexpected'}]
+ assert.deepEqual(openEditor(module,chart,'mermaid').diagnostics(),errors)
+ const note='# Plan\n```mermaid\n'+chart+'```\n',at=note.indexOf(chart)
+ const fenced=openEditor(module,note,'markdown')
+ assert.deepEqual(fenced.diagnostics(),errors.map(e=>({...e,from:e.from+at,to:e.to+at})))
+ fenced.apply([{from:at+31,to:at+31,insert:' 3d'},{from:at+48,to:at+48,insert:'x'}])
+ assert.deepEqual(fenced.diagnostics(),[{from:at+45,to:at+52,kind:'Unexpected'}])
+ assert.equal(openEditor(module,'a').diagnostics(),null)
+}
 const same=openEditor(module,'ab')
 same.apply([{from:1,to:1,insert:'A'},{from:1,to:1,insert:'B'}])
 assert.equal(same.slice(),'aABb')
