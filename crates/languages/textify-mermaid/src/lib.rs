@@ -214,8 +214,18 @@ pub enum LexerState {
     /// After an unsupported header. Each line is kept as text.
     Text,
     Content(Mode),
-    /// Resume this mode after the closing `}%%`.
-    Directive(Mode),
+    /// The suspended mode and the part of the directive to read next.
+    Directive(Mode, DirectivePart),
+}
+
+/// Whitespace around the directive name, colon and argument can include newlines.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DirectivePart {
+    Name,
+    AfterName,
+    Argument,
+    Body,
+    Close,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -287,16 +297,75 @@ fn spaces(s: &[u16]) -> usize {
     s.iter().take_while(|&&c| space(c)).count()
 }
 const DIRECTIVE: &[u16] = &[37, 37, 123];
+const DIRECTIVE_END: &[u16] = &[125, 37, 37];
 
-fn directive_continues(mut s: &[u16]) -> bool {
-    while let Some(end) = s.windows(3).position(|w| w == [125, 37, 37]) {
-        let rest = &s[end + 3..];
-        let Some(next) = rest[spaces(rest)..].strip_prefix(DIRECTIVE) else {
-            return false;
-        };
-        s = next;
+fn word_len(s: &[u16]) -> usize {
+    s.iter()
+        .take_while(|&&c| matches!(c, 48..=57 | 65..=90 | 95 | 97..=122))
+        .count()
+}
+
+// Mermaid removes a word argument even without `}%%`. In `end"]` the
+// quote still closes the label. Return None to let that mode read the line.
+fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<LexerState> {
+    use DirectivePart::*;
+    use LexerState::*;
+    // Once one directive ends on this line, even a malformed second
+    // opener leaves the line a comment.
+    let mut fallback = None;
+    loop {
+        if part != Body {
+            s = &s[spaces(s)..];
+        }
+        if s.is_empty() {
+            return Some(Directive(mode, part));
+        }
+        match part {
+            // Before the header only an explicit closer resumes detection.
+            Name if mode == Mode::Head => part = Body,
+            Name => {
+                let n = word_len(s);
+                if n == 0 {
+                    return fallback;
+                }
+                s = &s[n..];
+                part = AfterName;
+            }
+            AfterName => {
+                s = s.strip_prefix(&[58]).unwrap_or(s);
+                part = Argument;
+            }
+            Argument => {
+                let n = word_len(s);
+                s = &s[n..];
+                part = if n == 0 { Body } else { Close };
+            }
+            Body => {
+                // Mermaid's body pattern admits newlines but JavaScript's
+                // dot stops at a Unicode line or paragraph separator.
+                let Some(end) = (0..s.len()).find(|&i| {
+                    s[i..].starts_with(DIRECTIVE_END)
+                        || mode != Mode::Head && matches!(s[i], 0x2028 | 0x2029)
+                }) else {
+                    return Some(Directive(mode, Body));
+                };
+                s = &s[end..];
+                fallback = Some(Content(mode));
+                part = Close;
+            }
+            Close => {
+                let Some(rest) = s.strip_prefix(DIRECTIVE_END) else {
+                    return fallback;
+                };
+                fallback = Some(Content(mode));
+                let Some(next) = rest[spaces(rest)..].strip_prefix(DIRECTIVE) else {
+                    return fallback;
+                };
+                s = next;
+                part = Name;
+            }
+        }
     }
-    true
 }
 
 /// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
@@ -324,7 +393,7 @@ impl Lexer for MermaidLexer {
         use LexerState::*;
         match state {
             Front(_) => Some(MissingDelimiter),
-            Content(mode) | Directive(mode) => match mode {
+            Content(mode) | Directive(mode, _) => match mode {
                 // Without a complete tag Mermaid may read the attribute opener
                 // as the end of the label, as in a["<b title="].
                 Mode::Quote(Quote::Attribute | Quote::PendingTag) => None,
@@ -384,12 +453,13 @@ impl MermaidLexer {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
-            Directive(resume) => {
-                if !directive_continues(line) {
-                    *state = Content(resume);
+            Directive(resume, part) => {
+                if let Some(next) = directive(line, resume, part) {
+                    *state = next;
+                    emit(Comment, line.len());
+                    return emit(Eol, src.len() - line.len());
                 }
-                emit(Comment, line.len());
-                return emit(Eol, src.len() - line.len());
+                resume
             }
             Start => Mode::Head,
             Content(mode) => mode,
@@ -410,14 +480,11 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
     };
     if mode != Mode::Literal
         && let Some(rest) = text.strip_prefix(DIRECTIVE)
+        && let Some(next) = directive(rest, mode, DirectivePart::Name)
     {
         emit(Indent, indent);
         emit(Comment, line.len() - indent);
-        return if directive_continues(rest) {
-            Directive(mode)
-        } else {
-            Content(mode)
-        };
+        return next;
     }
     match mode {
         Mode::Head => {

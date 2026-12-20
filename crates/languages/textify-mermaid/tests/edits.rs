@@ -403,8 +403,17 @@ fn parent_start(d: &Document<Mermaid>, row: usize) -> usize {
 #[test]
 fn a_directive_preserves_the_topic_and_its_children() {
     use textify_mermaid::MermaidSyntax::{Item, Trivia};
-    let mut text = u("mindmap\nroot\n  a\n%%{init: {\n \"theme\": \"dark\"\n}}%%\n    b");
+    let mut text = u("mindmap\nroot\n  a\n%% note\n    b");
     let d = Document::new(Mermaid, &text);
+    let comment = local(&d, &mut text, "%% note", "%%{}", 1);
+    assert_eq!(parent_start(&comment, 4), comment.line(2).unwrap().0);
+    let d = local(
+        &comment,
+        &mut text,
+        "%%{}",
+        "%%{init: {\n \"theme\": \"dark\"\n}}%%",
+        3,
+    );
     assert_eq!(parent_start(&d, 6), d.line(2).unwrap().0);
     let changed = local(&d, &mut text, "dark", "light", 1);
     let open = local(&changed, &mut text, "}}%%", "}}%", 2);
@@ -416,6 +425,44 @@ fn a_directive_preserves_the_topic_and_its_children() {
     assert!(fixed.diagnostics().is_empty());
     let two = local(&fixed, &mut text, "}}%%", "}}%% %%{init: {\n}}%%", 2);
     assert_eq!(parent_start(&two, 7), two.line(2).unwrap().0);
+}
+
+#[test]
+fn a_directive_leaves_the_outer_closer_visible() {
+    use textify_mermaid::MermaidSyntax::Item;
+    for (start, end) in [
+        ("a[\"start", "end\"]"),
+        ("a[\"`start", "end`\"]"),
+        ("::icon(fa", "end)"),
+    ] {
+        let mut text = u(&format!(
+            "mindmap\nroot\n  {start}\n%%{{init:\n{end}\n    b"
+        ));
+        let mut d = Document::new(Mermaid, &text);
+        assert!(d.diagnostics().is_empty(), "{start}");
+        let at = text.len();
+        d = replace(&d, &mut text, at..at, &u("\n%%{init: {}}%%\n    c"));
+        let from = d.line(3).unwrap().0;
+        let mut width = "%%{init:".len();
+        for prefix in [
+            "%%{init: dark",
+            "%%{init",
+            "%%{}",
+            "%%{init:",
+            "%%{init: {\u{2028}",
+            "%%{init: {\n\u{2029}",
+            "%%{init: dark\n}%%",
+            "%%{\n init\n :\n {\n \"theme\": \"dark\"\n}}%%",
+            "%%{init: {}}%%",
+        ] {
+            let insert = u(prefix);
+            d = replace(&d, &mut text, from..from + width, &insert);
+            width = insert.len();
+            assert!(d.diagnostics().is_empty(), "{start} {prefix}");
+            let child = d.line_count() - 3;
+            assert_eq!(d.line(child).unwrap().1.syntax.kind, Item, "{prefix}");
+        }
+    }
 }
 
 #[test]

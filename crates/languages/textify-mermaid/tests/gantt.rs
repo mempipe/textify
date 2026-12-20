@@ -40,6 +40,7 @@ fn errors(body: &str) -> Vec<MermaidToken> {
 
 #[test]
 fn settings_do_not_create_tasks() {
+    assert_eq!(kinds("%%{}\nTask :2026-01-01, 1d"), [Trivia, Task]);
     let chart = gantt("%%{init: {\n \"theme\": \"dark\"\n}}%%\nTask :2026-01-01, 1d");
     assert!(chart.diagnostics().is_empty());
     for i in 1..=3 {

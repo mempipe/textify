@@ -173,6 +173,17 @@ fn a_frontmatter_edit_leaves_the_rest_alone() {
 
 #[cfg(feature = "mermaid")]
 #[test]
+fn a_word_argument_does_not_hide_a_label_closer_at_the_fence() {
+    let mut text = u("```mermaid\nmindmap\nroot\n  a[\"start\n%%{init:\nend\"]\n    b\n");
+    let open = Document::new(Markdown, &text);
+    let at = text.len();
+    let closed = replace(&open, &mut text, at..at, &u("```\nAfter\n"));
+    assert!(closed.diagnostics().is_empty());
+    assert!(open.diagnostics().is_empty());
+}
+
+#[cfg(feature = "mermaid")]
+#[test]
 fn a_directive_ends_at_the_fence_even_while_its_closer_is_broken() {
     use textify_markdown::MarkdownSyntax::{Fence, Paragraph};
     let mut text = u(concat!(

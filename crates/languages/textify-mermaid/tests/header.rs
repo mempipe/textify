@@ -94,8 +94,8 @@ fn a_line_of_text_is_one_token() {
     );
 }
 
-/// Mermaid 11.17.2 accepts a directive over several lines before the header,
-/// and rejects one that is never closed.
+/// Mermaid 11.17.2 rejects an unclosed object but accepts a word argument
+/// without a closer. Textify requires the closer before the header in both cases.
 #[test]
 fn a_directive_can_span_lines_before_the_header() {
     assert_eq!(
@@ -108,6 +108,7 @@ fn a_directive_can_span_lines_before_the_header() {
     );
     let open = kinds("%%{init: {\n  \"theme\": \"dark\"\nmindmap\n  root\n");
     assert!(open.iter().all(|&k| k == Trivia), "{open:?}");
+    assert_eq!(kinds("%%{init: dark\nmindmap\nroot"), [Trivia; 3]);
 }
 
 /// Mermaid skips any whitespace JavaScript knows before the header.

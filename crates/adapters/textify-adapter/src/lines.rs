@@ -35,7 +35,7 @@ fn mode_id(state: LexerState) -> u32 {
         Content(Mode::Literal) => 1,
         Front(_) => 2,
         Text => 3,
-        Directive(_) => 4,
+        Directive(..) => 4,
         Content(Mode::Gantt) => 5,
         Content(Mode::Description) => 6,
         Content(Mode::Quote(_)) => 7,
