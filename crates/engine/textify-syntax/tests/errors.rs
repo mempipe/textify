@@ -16,6 +16,7 @@ enum Part {
     End,
     MissingEquals,
     MissingValue,
+    MissingQuote,
     Junk,
 }
 use Part::*;
@@ -28,6 +29,7 @@ impl TokenKind for Part {
         End,
         MissingEquals,
         MissingValue,
+        MissingQuote,
         Junk,
     ];
     fn id(self) -> u16 {
@@ -37,7 +39,7 @@ impl TokenKind for Part {
         true
     }
     fn is_error(self) -> bool {
-        matches!(self, MissingEquals | MissingValue | Junk)
+        matches!(self, MissingEquals | MissingValue | MissingQuote | Junk)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +58,9 @@ struct Fields;
 impl Lexer for Fields {
     type Kind = Part;
     type State = bool;
+    fn end(self, quoted: bool) -> Option<Part> {
+        quoted.then_some(MissingQuote)
+    }
     fn lex(self, line: &[u16], quoted: &mut bool, out: &mut TokenSink<Part>) {
         let end = usize::from(line.last() == Some(&10));
         let body = &line[..line.len() - end];
@@ -306,4 +311,22 @@ fn edits_that_break_and_repair_match_a_fresh_parse() {
             }
         }
     }
+}
+
+#[test]
+fn closing_and_reopening_at_eof_shares_the_previous_line() {
+    let open = Document::new(Fields, &u("a=\n\"\n"));
+    let errors = [error(MissingValue, 2..2), error(MissingQuote, 5..5)];
+    assert_eq!(open.diagnostics(), errors);
+    let closed = open.edit(5..5, &u("\"")).unwrap();
+    verify(&closed, &u("a=\n\"\n\""));
+    assert_eq!(closed.diagnostics(), &errors[..1]);
+    let again = closed.edit(5..6, &[]).unwrap();
+    verify(&again, &u("a=\n\"\n"));
+    assert!(Arc::ptr_eq(
+        open.line(1).unwrap().1,
+        again.line(1).unwrap().1
+    ));
+    assert_eq!(again.diagnostics(), errors);
+    assert_eq!(open.diagnostics(), errors);
 }
