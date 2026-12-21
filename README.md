@@ -178,12 +178,16 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.
   - An indentation or a nesting depth past 255 counts as 255.
 - **Mermaid:** mindmaps and Gantt charts. Checked against Mermaid 11.17.2.
-  - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are. A directive before the header may span lines, from `%%{` to `}%%`. One that is never closed takes the rest of the diagram.
+  - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are.
+  - Before the header, a directive starting with `%%{` takes the lines through `}%%` or the end of the diagram.
+  - In a mindmap or Gantt chart, `%%{` needs a directive name. A line like `%%{}` leaves the next topic or task intact. The name and argument can start on later lines. Textify preserves the directive as comments and resumes the diagram, quoted label, icon or Gantt accessibility description.
+  - A word argument such as `dark` in `%%{init: dark` can end without `}%%`. A settings object can span lines until `}%%` or the end of the diagram. Unicode line and paragraph separators also end the value. Textify does not validate settings.
   - Any header other than `mindmap` or `gantt`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts.
   - Frontmatter starts on the first line. Both `---` delimiters start at column zero and can have trailing whitespace. Mermaid also accepts indented delimiters. Textify tolerates empty frontmatter.
   - Only a closing delimiter ends frontmatter because a diagram header can be a YAML value. An unclosed block reports `MissingDelimiter` at the end of the diagram.
   - A diagram ends at EOF or just before the closing Markdown fence. At EOF, `diagnostics()` can report a missing delimiter without a corresponding token in the tree. A fence carries that missing token before its backticks.
-  - Two differences from Mermaid can affect which lines become topics or tasks. Textify splits lines at LF and CRLF, while Mermaid also splits at lone CR. Multiline directives after the header can be read as diagram content.
+  - Textify handles directives on their own lines. Mermaid can also remove inline directives and join the surrounding text. Keep the closing brace of a Gantt accessibility description on its own line. After `}%%` on the same line, the brace stays in the comment and later tasks remain part of the description.
+  - Textify splits lines at LF and CRLF, while Mermaid also splits at lone CR.
 - **Mermaid mindmaps:** indentation determines each topic's parent. An incomplete topic like `a[Docs` keeps its children. A blank line, a comment, `:::class` or `::icon(name)` opens no branch. An empty `::icon()` lets the next statement on the same line determine the branch.
   - A topic can be plain text or a shape with an optional ID. IDs can contain spaces and Unicode. Mermaid accepts mixed delimiters such as `a[x)`. A parenthesis can end a description, so in `g[a (b)]` the unexpected text starts at `b`.
   - An unquoted description missing its closer reports `MissingClose` before the line ending. Textify reads and diagnoses the following lines independently. Mermaid can read `a[Docs` and a following `b[API]` as one topic.

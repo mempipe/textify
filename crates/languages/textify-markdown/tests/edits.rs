@@ -173,6 +173,42 @@ fn a_frontmatter_edit_leaves_the_rest_alone() {
 
 #[cfg(feature = "mermaid")]
 #[test]
+fn a_word_argument_does_not_hide_a_label_closer_at_the_fence() {
+    let mut text = u("```mermaid\nmindmap\nroot\n  a[\"start\n%%{init:\nend\"]\n    b\n");
+    let open = Document::new(Markdown, &text);
+    let at = text.len();
+    let closed = replace(&open, &mut text, at..at, &u("```\nAfter\n"));
+    assert!(closed.diagnostics().is_empty());
+    assert!(open.diagnostics().is_empty());
+}
+
+#[cfg(feature = "mermaid")]
+#[test]
+fn a_directive_ends_at_the_fence_even_while_its_closer_is_broken() {
+    use textify_markdown::MarkdownSyntax::{Fence, Paragraph};
+    let mut text = u(concat!(
+        "```mermaid\nmindmap\nroot\n  %%{init: {\n",
+        "    \"themeVariables\": {\n      \"fontFamily\": \"A[foo\"\n    }\n  }}%%\n",
+        "  a\n```\nAfter\n```mermaid\ngantt\nBroken\n```\n",
+    ));
+    let d = Document::new(Markdown, &text);
+    let at = d.line(7).unwrap().0 + "  }}%".len();
+    let open = replace(&d, &mut text, at..at + 1, &[]);
+    let fixed = replace(&open, &mut text, at..at, &u("%"));
+    for doc in [&d, &open, &fixed] {
+        assert_eq!(doc.line(9).unwrap().1.syntax.kind, Fence);
+        assert_eq!(doc.line(10).unwrap().1.syntax.kind, Paragraph);
+        let errors = doc.diagnostics();
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].range.start,
+            doc.line(13).unwrap().0 + "Broken".len()
+        );
+    }
+}
+
+#[cfg(feature = "mermaid")]
+#[test]
 fn the_fence_ends_the_guest_exactly_once() {
     use textify_markdown::MarkdownSyntax::{Fence, Paragraph};
     for guest in [

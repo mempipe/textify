@@ -137,7 +137,7 @@ pub enum Mode {
     Prose,
     Code,
     #[cfg(feature = "mermaid")]
-    Mermaid(textify_mermaid::Mode),
+    Mermaid(textify_mermaid::LexerState),
 }
 #[derive(Clone, Copy)]
 pub struct Markdown;

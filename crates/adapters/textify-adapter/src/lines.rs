@@ -1,7 +1,7 @@
 //! Compatibility layer for the v4 fixture protocol and JavaScript adapter.
 pub use textify_markdown::Markdown;
 pub use textify_mermaid::Mermaid as Outline;
-use textify_mermaid::Mode;
+use textify_mermaid::{LexerState, Mode};
 pub(crate) use textify_mermaid::{MermaidSyntax, MermaidToken};
 pub use textify_syntax::Document;
 use textify_syntax::{Kind, TokenKind};
@@ -28,17 +28,18 @@ pub(crate) fn kind_id(k: Kind<MermaidToken, MermaidSyntax>) -> usize {
     }
 }
 /// The protocol's lexer states were 0 and 1, for outside and inside `~~~`.
-fn mode_id(mode: Mode) -> u32 {
-    match mode {
-        Mode::Start | Mode::Head | Mode::Body => 0,
-        Mode::Literal => 1,
-        Mode::Front(_) => 2,
-        Mode::Text => 3,
-        Mode::Directive => 4,
-        Mode::Gantt => 5,
-        Mode::Description => 6,
-        Mode::Quote(_) => 7,
-        Mode::Icon => 8,
+fn mode_id(state: LexerState) -> u32 {
+    use LexerState::*;
+    match state {
+        Start | Content(Mode::Head | Mode::Body) => 0,
+        Content(Mode::Literal) => 1,
+        Front(_) => 2,
+        Text => 3,
+        Directive(..) => 4,
+        Content(Mode::Gantt) => 5,
+        Content(Mode::Description) => 6,
+        Content(Mode::Quote(_)) => 7,
+        Content(Mode::Icon) => 8,
     }
 }
 pub trait OutlineWire {

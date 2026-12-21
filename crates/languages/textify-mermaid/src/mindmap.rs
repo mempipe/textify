@@ -4,8 +4,7 @@ use super::{MermaidToken, MermaidToken::*, Mode, Quote, space, spaces, starts};
 
 type Emit<'a> = dyn FnMut(MermaidToken, usize) + 'a;
 
-pub(super) fn line(line: &[u16], mode: Mode, emit: &mut Emit<'_>) -> Mode {
-    let i = spaces(line);
+pub(super) fn line(line: &[u16], i: usize, mode: Mode, emit: &mut Emit<'_>) -> Mode {
     let text = &line[i..];
     if mode != Mode::Literal && text.starts_with(&[37, 37]) {
         emit(Indent, i);

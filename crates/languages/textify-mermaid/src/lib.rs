@@ -200,21 +200,38 @@ pub type Front = ();
 // Not `Front::default()`: clippy rejects a unit value passed to a function,
 // which is what that is without YAML.
 #[cfg(feature = "yaml")]
-const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
+const OPENED: LexerState = LexerState::Front(textify_yaml::Mode::Plain);
 #[cfg(not(feature = "yaml"))]
-const OPENED: Mode = Mode::Front(());
+const OPENED: LexerState = LexerState::Front(());
+
 /// What the lines after this one belong to.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum Mode {
+pub enum LexerState {
     /// Nothing yet. Frontmatter can open on the first line only.
     #[default]
     Start,
     Front(Front),
+    /// After an unsupported header. Each line is kept as text.
+    Text,
+    Content(Mode),
+    /// The suspended mode and the part of the directive to read next.
+    Directive(Mode, DirectivePart),
+}
+
+/// Whitespace around the directive name, colon and argument can include newlines.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DirectivePart {
+    Name,
+    AfterName,
+    Argument,
+    Body,
+    Close,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Mode {
     /// Before the header. Blank lines, comments and directives can come first.
     Head,
-    /// Inside a directive that opened with `%%{` before the header, until a
-    /// line with `}%%`.
-    Directive,
     /// After a `mindmap` header.
     Body,
     /// Inside a quoted mindmap label.
@@ -225,8 +242,6 @@ pub enum Mode {
     Gantt,
     /// Inside a Gantt `accDescr {`, until a line with `}`.
     Description,
-    /// After any other header. Each line is kept as text.
-    Text,
     /// Between two `~~~` lines.
     Literal,
 }
@@ -281,8 +296,84 @@ fn space(c: u16) -> bool {
 fn spaces(s: &[u16]) -> usize {
     s.iter().take_while(|&&c| space(c)).count()
 }
-fn closes_directive(s: &[u16]) -> bool {
-    s.windows(3).any(|w| w == [125, 37, 37])
+const DIRECTIVE: &[u16] = &[37, 37, 123];
+const DIRECTIVE_END: &[u16] = &[125, 37, 37];
+
+fn word_len(s: &[u16]) -> usize {
+    s.iter()
+        .take_while(|&&c| matches!(c, 48..=57 | 65..=90 | 95 | 97..=122))
+        .count()
+}
+
+// Mermaid removes a word argument even without `}%%`. In `end"]` the
+// quote still closes the label. Return None to let that mode read the line.
+fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<LexerState> {
+    use DirectivePart::*;
+    use LexerState::*;
+    // Before the header the first explicit closer ends the whole comment.
+    if mode == Mode::Head {
+        if s.windows(DIRECTIVE_END.len()).any(|w| w == DIRECTIVE_END) {
+            return Some(Content(mode));
+        }
+        return Some(Directive(mode, Body));
+    }
+    // A second opener may have no name. Keep the row a comment if the
+    // first directive already accounted for it.
+    let mut fallback = None;
+    loop {
+        if part != Body {
+            s = &s[spaces(s)..];
+        }
+        if s.is_empty() {
+            return Some(Directive(mode, part));
+        }
+        match part {
+            Name => {
+                let n = word_len(s);
+                if n == 0 {
+                    return fallback;
+                }
+                s = &s[n..];
+                part = AfterName;
+            }
+            AfterName => {
+                s = s.strip_prefix(&[58]).unwrap_or(s);
+                part = Argument;
+            }
+            Argument => {
+                let n = word_len(s);
+                s = &s[n..];
+                part = if n == 0 { Body } else { Close };
+            }
+            Body => {
+                // Mermaid's body pattern admits newlines but JavaScript's
+                // dot stops at a Unicode line or paragraph separator.
+                let Some(end) = (0..s.len()).find(|&i| {
+                    s[i..].starts_with(DIRECTIVE_END) || matches!(s[i], 0x2028 | 0x2029)
+                }) else {
+                    return Some(Directive(mode, Body));
+                };
+                s = &s[end..];
+                fallback = Some(Content(mode));
+                part = Close;
+            }
+            Close => {
+                if let Some(rest) = s.strip_prefix(DIRECTIVE_END) {
+                    fallback = Some(Content(mode));
+                    s = &rest[spaces(rest)..];
+                } else if matches!(mode, Mode::Body | Mode::Gantt) && s.starts_with(&[37, 37]) {
+                    // After a word, %% starts a diagram comment. In a label
+                    // or icon, the same suffix can still hold its closer.
+                    fallback = Some(Content(mode));
+                }
+                let Some(next) = s.strip_prefix(DIRECTIVE) else {
+                    return fallback;
+                };
+                s = next;
+                part = Name;
+            }
+        }
+    }
 }
 
 /// `---` alone on its line, as Mermaid needs it to open or close frontmatter.
@@ -304,20 +395,24 @@ impl Language for Mermaid {
     }
 }
 impl Lexer for MermaidLexer {
-    type State = Mode;
+    type State = LexerState;
     type Kind = MermaidToken;
-    fn end(self, mode: Mode) -> Option<MermaidToken> {
-        match mode {
-            Mode::Front(_) => Some(MissingDelimiter),
-            // Without a complete tag Mermaid may read the attribute opener
-            // as the end of the label, as in a["<b title="].
-            Mode::Quote(Quote::Attribute | Quote::PendingTag) => None,
-            Mode::Quote(_) | Mode::Icon => Some(MissingClose),
-            _ => None,
+    fn end(self, state: LexerState) -> Option<MermaidToken> {
+        use LexerState::*;
+        match state {
+            Front(_) => Some(MissingDelimiter),
+            Content(mode) | Directive(mode, _) => match mode {
+                // Without a complete tag Mermaid may read the attribute opener
+                // as the end of the label, as in a["<b title="].
+                Mode::Quote(Quote::Attribute | Quote::PendingTag) => None,
+                Mode::Quote(_) | Mode::Icon => Some(MissingClose),
+                _ => None,
+            },
+            Start | Text => None,
         }
     }
-    fn lex(self, src: &[u16], mode: &mut Mode, tokens: &mut Sink) {
-        self.scan(src, mode, |k, w| match w == 0 && k.is_error() {
+    fn lex(self, src: &[u16], state: &mut LexerState, tokens: &mut Sink) {
+        self.scan(src, state, |k, w| match w == 0 && k.is_error() {
             true => tokens.missing(k),
             false => tokens.emit(k, w),
         })
@@ -326,94 +421,120 @@ impl Lexer for MermaidLexer {
 impl MermaidLexer {
     /// Map guest tokens directly into a host sink. Optional pieces may have
     /// width zero. An error with width zero is missing syntax.
-    pub fn scan(self, src: &[u16], mode: &mut Mode, mut emit: impl FnMut(MermaidToken, usize)) {
+    pub fn scan(
+        self,
+        src: &[u16],
+        state: &mut LexerState,
+        mut emit: impl FnMut(MermaidToken, usize),
+    ) {
+        use LexerState::*;
         let line = body(src);
-        match *mode {
-            Mode::Start | Mode::Front(_) if delimiter(line) => {
-                *mode = if *mode == Mode::Start {
+        let mode = match *state {
+            Start | Front(_) if delimiter(line) => {
+                *state = if *state == Start {
                     OPENED
                 } else {
-                    Mode::Head
+                    Content(Mode::Head)
                 };
                 emit(Dashes, line.len());
                 return emit(Eol, src.len() - line.len());
             }
             // A lone CR can hide the closing delimiter inside this row.
             // Keep the rest opaque rather than reporting a false EOF error.
-            Mode::Front(_) if line.contains(&13) && line.split(|&c| c == 13).any(delimiter) => {
-                *mode = Mode::Text;
+            Front(_) if line.contains(&13) && line.split(|&c| c == 13).any(delimiter) => {
+                *state = Text;
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
             #[cfg(feature = "yaml")]
-            Mode::Front(mut yaml) => {
+            Front(mut yaml) => {
                 YamlLexer.scan(src, &mut yaml, &mut |k, w| emit(Yaml(k), w));
-                *mode = Mode::Front(yaml);
+                *state = Front(yaml);
                 return;
             }
             #[cfg(not(feature = "yaml"))]
-            Mode::Front(()) => {
+            Front(()) => {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
-            Mode::Text => {
+            Text => {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
-            Mode::Gantt => {
-                *mode = gantt::line(line, &mut emit);
-                return emit(Eol, src.len() - line.len());
-            }
-            Mode::Description => {
-                if line.contains(&125) {
-                    *mode = Mode::Gantt
+            Directive(resume, part) => {
+                if let Some(next) = directive(line, resume, part) {
+                    *state = next;
+                    emit(Comment, line.len());
+                    return emit(Eol, src.len() - line.len());
                 }
-                emit(Literal, line.len());
-                return emit(Eol, src.len() - line.len());
+                resume
             }
-            Mode::Directive => {
-                if closes_directive(line) {
-                    *mode = Mode::Head
-                }
-                emit(Comment, line.len());
-                return emit(Eol, src.len() - line.len());
-            }
-            Mode::Start | Mode::Head => {
-                let i = line.iter().take_while(|&&c| c == 32 || c == 9).count();
-                emit(Indent, i);
-                let text = &line[i..];
-                let rest = &text[spaces(text)..];
-                *mode = if rest.is_empty() {
-                    emit(Literal, text.len());
-                    Mode::Head
-                } else if rest.starts_with(&[37, 37]) {
-                    emit(Comment, text.len());
-                    if rest.starts_with(&[37, 37, 123]) && !closes_directive(&rest[3..]) {
-                        Mode::Directive
-                    } else {
-                        Mode::Head
-                    }
-                } else {
-                    emit(Label, text.len());
-                    if eq(rest, MINDMAP) {
-                        Mode::Body
-                    } else if rest.get(..GANTT.len()).is_some_and(|w| eq(w, GANTT))
-                        && rest[GANTT.len()..].iter().all(|&c| space(c))
-                    {
-                        Mode::Gantt
-                    } else {
-                        Mode::Text
-                    }
-                };
-                return emit(Eol, src.len() - line.len());
-            }
-            Mode::Body | Mode::Literal | Mode::Quote(_) | Mode::Icon => {
-                *mode = mindmap::line(line, *mode, &mut emit);
-            }
-        }
+            Start => Mode::Head,
+            Content(mode) => mode,
+        };
+        *state = content(line, mode, &mut emit);
         emit(Eol, src.len() - line.len());
     }
 }
+
+fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) -> LexerState {
+    use LexerState::*;
+    let leading = spaces(line);
+    let text = &line[leading..];
+    let indent = if mode == Mode::Head {
+        line.iter().take_while(|&&c| c == 32 || c == 9).count()
+    } else {
+        leading
+    };
+    if mode != Mode::Literal
+        && let Some(rest) = text.strip_prefix(DIRECTIVE)
+        && let Some(next) = directive(rest, mode, DirectivePart::Name)
+    {
+        emit(Indent, indent);
+        emit(Comment, line.len() - indent);
+        return next;
+    }
+    match mode {
+        Mode::Head => {
+            emit(Indent, indent);
+            let width = line.len() - indent;
+            if text.is_empty() {
+                emit(Literal, width);
+                return Content(Mode::Head);
+            }
+            if text.starts_with(&[37, 37]) {
+                emit(Comment, width);
+                return Content(Mode::Head);
+            }
+            emit(Label, width);
+            if eq(text, MINDMAP) {
+                Content(Mode::Body)
+            } else if text.get(..GANTT.len()).is_some_and(|w| eq(w, GANTT))
+                && text[GANTT.len()..].iter().all(|&c| space(c))
+            {
+                Content(Mode::Gantt)
+            } else {
+                Text
+            }
+        }
+        Mode::Gantt => {
+            emit(Indent, indent);
+            Content(gantt::line(text, emit))
+        }
+        Mode::Description => {
+            emit(Literal, line.len());
+            Content(if line.contains(&125) {
+                Mode::Gantt
+            } else {
+                mode
+            })
+        }
+        Mode::Body | Mode::Literal | Mode::Quote(_) | Mode::Icon => {
+            Content(mindmap::line(line, indent, mode, emit))
+        }
+    }
+}
+
 impl Parser for MermaidParser {
     type State = bool;
     type Token = MermaidToken;

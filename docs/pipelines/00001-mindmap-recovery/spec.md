@@ -2,8 +2,6 @@
 
 ### D1 — Keep incomplete topics in the indentation tree
 
-Proposed: awaiting operator approval.
-
 Classify `Unknown` as an item. Leave leading `Unexpected` for Gantt errors.
 The parser can keep its header flag without repeating the lexer's grammar choice.
 
@@ -53,14 +51,10 @@ a missing guest token before the fence and reset its guest state.
 
 ### D6 — Extend the existing protocol
 
-Proposed: awaiting operator approval.
-
 Append the three error kinds. The compatibility dump groups all quote
 states under 7 and uses 8 for icons. Restart uses the full Rust state.
 
 ### D7 — Reuse Mermaid whitespace rules
-
-Proposed: awaiting operator approval.
 
 Use the existing whitespace predicate for body indentation and after
 frontmatter dashes. A lone CR only obscures the rest of the diagram when
