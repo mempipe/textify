@@ -310,6 +310,13 @@ fn word_len(s: &[u16]) -> usize {
 fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<LexerState> {
     use DirectivePart::*;
     use LexerState::*;
+    // Before the header the first explicit closer ends the whole comment.
+    if mode == Mode::Head {
+        if s.windows(DIRECTIVE_END.len()).any(|w| w == DIRECTIVE_END) {
+            return Some(Content(mode));
+        }
+        return Some(Directive(mode, Body));
+    }
     // Once one directive ends on this line, even a malformed second
     // opener leaves the line a comment.
     let mut fallback = None;
@@ -321,8 +328,6 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<Lexer
             return Some(Directive(mode, part));
         }
         match part {
-            // Before the header only an explicit closer resumes detection.
-            Name if mode == Mode::Head => part = Body,
             Name => {
                 let n = word_len(s);
                 if n == 0 {
@@ -344,8 +349,7 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<Lexer
                 // Mermaid's body pattern admits newlines but JavaScript's
                 // dot stops at a Unicode line or paragraph separator.
                 let Some(end) = (0..s.len()).find(|&i| {
-                    s[i..].starts_with(DIRECTIVE_END)
-                        || mode != Mode::Head && matches!(s[i], 0x2028 | 0x2029)
+                    s[i..].starts_with(DIRECTIVE_END) || matches!(s[i], 0x2028 | 0x2029)
                 }) else {
                     return Some(Directive(mode, Body));
                 };
@@ -354,11 +358,11 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<Lexer
                 part = Close;
             }
             Close => {
-                let Some(rest) = s.strip_prefix(DIRECTIVE_END) else {
-                    return fallback;
-                };
-                fallback = Some(Content(mode));
-                let Some(next) = rest[spaces(rest)..].strip_prefix(DIRECTIVE) else {
+                if let Some(rest) = s.strip_prefix(DIRECTIVE_END) {
+                    fallback = Some(Content(mode));
+                    s = &rest[spaces(rest)..];
+                }
+                let Some(next) = s.strip_prefix(DIRECTIVE) else {
                     return fallback;
                 };
                 s = next;

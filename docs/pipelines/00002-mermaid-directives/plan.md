@@ -14,8 +14,9 @@
 
 The examples failed before the fix. The focused tests pass with
 `cargo test --locked -p textify-mermaid -p textify-markdown --no-fail-fast -- a_directive settings_ word_argument`.
-They cover the three examples in #42, adjacent directives, split names
-and arguments, and settings inside quoted labels, icons and descriptions.
+They cover the three examples in #42, the first explicit closer before
+the header, adjacent directives with and without a word argument's closer,
+split names and arguments, and settings inside labels, icons and descriptions.
 
 - `moon check --all` passed all 51 tasks.
 - `cargo +1.88 test --workspace --exclude textify-yrs --locked` passed.

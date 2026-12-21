@@ -109,6 +109,10 @@ fn a_directive_can_span_lines_before_the_header() {
     let open = kinds("%%{init: {\n  \"theme\": \"dark\"\nmindmap\n  root\n");
     assert!(open.iter().all(|&k| k == Trivia), "{open:?}");
     assert_eq!(kinds("%%{init: dark\nmindmap\nroot"), [Trivia; 3]);
+    assert_eq!(
+        kinds("%%{init: {}}%% %%{}\nmindmap\nroot"),
+        [Trivia, Header, Item]
+    );
 }
 
 /// Mermaid skips any whitespace JavaScript knows before the header.
