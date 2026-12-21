@@ -240,7 +240,7 @@ pub enum Mode {
     Icon,
     /// After a `gantt` header.
     Gantt,
-    /// Inside a Gantt `accDescr {`, until a line with `}`.
+    /// Inside a Gantt `accDescr {`, until a `}` in the description text.
     Description,
     /// Between two `~~~` lines.
     Literal,
@@ -523,7 +523,10 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
         }
         Mode::Description => {
             emit(Literal, line.len());
-            Content(if line.contains(&125) {
+            // Mermaid strips full-line %% comments before Gantt parsing,
+            // but leaves a nameless opener like %%{} in the description.
+            let comment = text.starts_with(&[37, 37]) && !text.starts_with(DIRECTIVE);
+            Content(if !comment && text.contains(&125) {
                 Mode::Gantt
             } else {
                 mode

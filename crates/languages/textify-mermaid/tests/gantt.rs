@@ -196,6 +196,14 @@ fn lines_textify_does_not_read_are_text() {
     assert_eq!(errors(body), []);
 }
 #[test]
+fn a_percent_sign_in_description_text_does_not_hide_the_closing_brace() {
+    for end in ["% comment }", "text %% }", "%%{}"] {
+        let body = format!("accDescr {{\nbegin\n{end}\nTask :2026-01-01, 1d");
+        assert_eq!(kinds(&body), [Trivia, Trivia, Trivia, Task], "{end}");
+    }
+}
+
+#[test]
 fn a_section_holds_the_lines_below_it() {
     let d = gantt("A :1d\nsection S\nB :1d\n%% c\nexcludes weekends\nsection R\nC :1d\n");
     let root = d.green();

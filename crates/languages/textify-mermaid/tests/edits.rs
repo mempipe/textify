@@ -482,6 +482,21 @@ fn a_directive_leaves_the_outer_closer_visible() {
 }
 
 #[test]
+fn a_comment_brace_keeps_the_gantt_description_open() {
+    use textify_mermaid::MermaidSyntax::{Task, Trivia};
+    let mut text = u("gantt\naccDescr {\nbegin\n%% comment\nend\n}\nTask :2026-01-01, 1d");
+    let d = Document::new(Mermaid, &text);
+    let added = local(&d, &mut text, "comment", "comment }", 1);
+    let indented = local(&added, &mut text, "%% comment }", "  %%}", 1);
+    let removed = local(&indented, &mut text, "%%}", "%%", 1);
+    for chart in [&added, &indented, &removed] {
+        assert!(chart.diagnostics().is_empty());
+        assert_eq!(chart.line(4).unwrap().1.syntax.kind, Trivia);
+        assert_eq!(chart.line(6).unwrap().1.syntax.kind, Task);
+    }
+}
+
+#[test]
 fn settings_cannot_finish_an_open_construct() {
     use textify_mermaid::MermaidSyntax::{Item, Task, Trivia};
     use textify_mermaid::MermaidToken::Comment;

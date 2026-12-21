@@ -206,7 +206,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - As in Mermaid, a comment can also start right after a `;` or `#` that ends the data, or after a keyword with no value.
   - Otherwise a line holds one statement. Mermaid also reads a directive or a section after a directive on the same line, as in `weekday monday section S`. Textify reads that as a task, and reports its missing colon.
   - A section holds the lines below it, up to the next section.
-  - `click`, `accTitle` and `accDescr` lines are kept as text, and so is a multi-line `accDescr { … }`.
+  - `click`, `accTitle` and `accDescr` lines are kept as text, and so is a multi-line `accDescr { … }`. A `}` in a full-line `%%` comment leaves the description open. In `% note }` or `%%{}`, the brace closes it.
   - Missing parts are reported: a name, a colon, a field, a target after `after` or `until`, and a directive's value. So are extra fields, and text Mermaid rejects.
   - Some reported lines are accepted by Mermaid: an empty field, as in `T :a1, 2026-12-01,`, `after` or `until` with no task, and a directive with no value. On a line of its own, Mermaid takes the next line as the value. Textify reads every line on its own.
   - Names, fields and values leave out the space around them. Mermaid keeps it in some names.
