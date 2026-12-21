@@ -429,13 +429,18 @@ fn a_directive_preserves_the_topic_and_its_children() {
 
 #[test]
 fn a_directive_can_follow_a_word_without_a_closer() {
-    let mut text =
-        u("mindmap\nroot\n  a\n%%{wrap: true}%% %%{init: {\n \"theme\": \"dark\"\n}}%%\n    b");
-    let pair = Document::new(Mermaid, &text);
-    let implicit = local(&pair, &mut text, "true}%%", "true", 1);
-    assert_eq!(parent_start(&implicit, 6), implicit.line(2).unwrap().0);
-    let restored = local(&implicit, &mut text, "true", "true}%%", 1);
-    assert_eq!(parent_start(&restored, 6), restored.line(2).unwrap().0);
+    for settings in [
+        "%%{wrap: true}%% %%{init: {\n \"theme\": \"dark\"\n}}%%",
+        "%%{wrap:\ntrue}%% %%{}",
+    ] {
+        let mut text = u(&format!("mindmap\nroot\n  a\n{settings}\n    b"));
+        let pair = Document::new(Mermaid, &text);
+        let child = pair.line_count() - 1;
+        let implicit = local(&pair, &mut text, "true}%%", "true", 1);
+        assert_eq!(parent_start(&implicit, child), implicit.line(2).unwrap().0);
+        let restored = local(&implicit, &mut text, "true", "true}%%", 1);
+        assert_eq!(parent_start(&restored, child), restored.line(2).unwrap().0);
+    }
 }
 
 #[test]

@@ -41,6 +41,10 @@ fn errors(body: &str) -> Vec<MermaidToken> {
 #[test]
 fn settings_do_not_create_tasks() {
     assert_eq!(kinds("%%{}\nTask :2026-01-01, 1d"), [Trivia, Task]);
+    assert_eq!(
+        kinds("%%{wrap:\ntrue %%{}\nTask :2026-01-01, 1d"),
+        [Trivia, Trivia, Task]
+    );
     let settings = "%%{init: {\n \"theme\": \"dark\"\n}}%%\nTask :2026-01-01, 1d";
     for prefix in ["", "%%{wrap: true "] {
         let chart = gantt(&format!("{prefix}{settings}"));

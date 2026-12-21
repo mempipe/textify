@@ -21,9 +21,11 @@ split names and arguments, and settings inside labels, icons and descriptions.
 - `moon check --all` passed all 51 tasks.
 - `cargo +1.88 test --workspace --exclude textify-yrs --locked` passed.
 - The Wasm editor matched fresh text and diagnostics for 648 edits in
-  shared and owned storage. The same 18 replacements ran in six contexts
-  standalone, in a closed fence and in an open fence. Replacing `%%`
-  with `%%{}` above 10,000 topics reparsed one row.
-- `moon run benchmarks:run -- --fixture Mermaid --rounds 12` measured
-  the same live heap after opening as before the change, 1.386 MiB
-  native and 0.902 MiB in Wasm.
+  shared and owned storage. Each of 18 replacements ran in six contexts
+  standalone, in a closed fence and in an open fence. The replacements
+  included a split argument followed by `%%{}` or another directive.
+  Mermaid 11.17.2 accepted 103 of the 108 sources. None of those produced
+  a diagnostic. Replacing `%%` with `%%{}` above 10,000 topics reparsed one row.
+- At `cf6e3fb`, `moon run benchmarks:run -- --fixture Mermaid --rounds 12`
+  measured the same live heap after opening as before the change,
+  1.386 MiB native and 0.902 MiB in Wasm.

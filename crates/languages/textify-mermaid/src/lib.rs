@@ -317,8 +317,8 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<Lexer
         }
         return Some(Directive(mode, Body));
     }
-    // Once one directive ends on this line, even a malformed second
-    // opener leaves the line a comment.
+    // A second opener may have no name. Keep the row a comment if the
+    // first directive already accounted for it.
     let mut fallback = None;
     loop {
         if part != Body {
@@ -361,6 +361,10 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<Lexer
                 if let Some(rest) = s.strip_prefix(DIRECTIVE_END) {
                     fallback = Some(Content(mode));
                     s = &rest[spaces(rest)..];
+                } else if matches!(mode, Mode::Body | Mode::Gantt) && s.starts_with(&[37, 37]) {
+                    // After a word, %% starts a diagram comment. In a label
+                    // or icon, the same suffix can still hold its closer.
+                    fallback = Some(Content(mode));
                 }
                 let Some(next) = s.strip_prefix(DIRECTIVE) else {
                     return fallback;
