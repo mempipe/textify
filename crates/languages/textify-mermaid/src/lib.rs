@@ -358,12 +358,17 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<Lexer
                 part = Close;
             }
             Close => {
+                let comment = match mode {
+                    Mode::Body => s.starts_with(&[37, 37]),
+                    Mode::Gantt => gantt::comment(s),
+                    // In a label or icon, the same suffix can still hold
+                    // its closer.
+                    _ => false,
+                };
                 if let Some(rest) = s.strip_prefix(DIRECTIVE_END) {
                     fallback = Some(Content(mode));
                     s = &rest[spaces(rest)..];
-                } else if matches!(mode, Mode::Body | Mode::Gantt) && s.starts_with(&[37, 37]) {
-                    // After a word, %% starts a diagram comment. In a label
-                    // or icon, the same suffix can still hold its closer.
+                } else if comment {
                     fallback = Some(Content(mode));
                 }
                 let Some(next) = s.strip_prefix(DIRECTIVE) else {

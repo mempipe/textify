@@ -57,6 +57,26 @@ fn settings_do_not_create_tasks() {
 }
 
 #[test]
+fn a_comment_can_follow_a_split_directive_argument() {
+    let after = |line: &str| format!("%%{{wrap:\n{line}\nTask :2026-01-01, 1d");
+    for line in [
+        "true % note",
+        "true% note",
+        "true x% note",
+        "true %{ note",
+        "true % a : b",
+        "true }%% % note",
+    ] {
+        assert_eq!(kinds(&after(line)), [Trivia, Trivia, Task], "{line}");
+        assert_eq!(errors(&after(line)), [], "{line}");
+    }
+    // Mermaid rejects these charts.
+    for line in ["true word", "true }% note", "true a b% note"] {
+        assert_eq!(errors(&after(line)), [MissingColon], "{line}");
+    }
+}
+
+#[test]
 fn the_header_selects_the_grammar() {
     let body = "  title A\n  section S\n  T :a1, 2026-12-01, 3d\n";
     assert_eq!(kinds(body), [Directive, Section, Task]);

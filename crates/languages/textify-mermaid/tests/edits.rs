@@ -444,6 +444,23 @@ fn a_directive_can_follow_a_word_without_a_closer() {
 }
 
 #[test]
+fn a_gantt_comment_can_follow_a_word_without_a_closer() {
+    use textify_mermaid::MermaidSyntax::{Task, Trivia};
+    let mut text = u("gantt\n%%{wrap:\ntrue }%% % note\nTask :2026-01-01, 1d");
+    let d = Document::new(Mermaid, &text);
+    let implicit = local(&d, &mut text, "}%% ", "", 1);
+    let word = local(&implicit, &mut text, "% note", "note", 1);
+    assert_eq!(word.diagnostics().len(), 1);
+    let comment = local(&word, &mut text, "note", "% note", 1);
+    let restored = local(&comment, &mut text, "% note", "}%% % note", 1);
+    for chart in [&d, &implicit, &comment, &restored] {
+        assert!(chart.diagnostics().is_empty());
+        assert_eq!(chart.line(2).unwrap().1.syntax.kind, Trivia);
+        assert_eq!(chart.line(3).unwrap().1.syntax.kind, Task);
+    }
+}
+
+#[test]
 fn a_directive_leaves_the_outer_closer_visible() {
     use textify_mermaid::MermaidSyntax::Item;
     for (start, end) in [

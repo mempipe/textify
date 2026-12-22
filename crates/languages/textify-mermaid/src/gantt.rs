@@ -33,7 +33,7 @@ fn boundary(s: &[u16], n: usize) -> bool {
 }
 /// Where Mermaid's lexer starts a token, it skips the rest of the line from a
 /// `%`, or from any unit but `}` before one.
-fn comment(s: &[u16]) -> bool {
+pub(crate) fn comment(s: &[u16]) -> bool {
     s.first() == Some(&37) || s.get(1) == Some(&37) && s.first() != Some(&125)
 }
 fn trimmed(s: &[u16]) -> usize {
