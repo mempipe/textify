@@ -368,12 +368,13 @@ fn scan_directive(mut s: &[u16], mut part: DirectivePart) -> Scan<'_> {
 }
 
 /// Reads the directives at the start of a line. If they make it a comment,
-/// returns the next state and what follows the last `}%%`.
+/// returns the next state and the text after them.
 // Mermaid removes a word argument even without `}%%`. In `end"]` the
 // quote still closes the label. Return None to let that mode read the line.
 fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<(LexerState, &[u16])> {
     use LexerState::*;
-    // Before the header the first explicit closer ends the whole comment.
+    // Before the header only `}%%` ends a directive. The caller looks for
+    // another one after it.
     if mode == Mode::Head {
         let end = s
             .windows(DIRECTIVE_END.len())

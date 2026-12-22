@@ -179,7 +179,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - An indentation or a nesting depth past 255 counts as 255.
 - **Mermaid:** mindmaps and Gantt charts. Checked against Mermaid 11.17.2.
   - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are.
-  - Before the header, a directive starting with `%%{` takes the lines through `}%%` or the end of the diagram.
+  - Before the header, a directive starting with `%%{` takes the lines through `}%%` or the end of the diagram, even after a word argument that Mermaid would end without `}%%`.
   - In a mindmap or Gantt chart, `%%{` needs a directive name. A line like `%%{}` leaves the next topic or task intact. The name and argument can start on later lines. Textify preserves the directive as comments and resumes the diagram, quoted label, icon or Gantt accessibility description.
   - A word argument such as `dark` in `%%{init: dark` can end without `}%%`. A settings object can span lines until `}%%` or the end of the diagram. Unicode line and paragraph separators also end the value. Textify does not validate settings.
   - Any header other than `mindmap` or `gantt`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts.
