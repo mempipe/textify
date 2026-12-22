@@ -109,6 +109,8 @@ fn an_inline_directive_creates_no_tasks() {
     for head in [
         format!("gantt {settings}"),
         format!("%% c {settings} {settings}\ngantt"),
+        "%%{init: {}}%% %%{wrap: true\ngantt".into(),
+        "%%{init: {}}%% %%{wrap: true\n}%%\ngantt".into(),
     ] {
         let d = Document::new(Mermaid, &u(&format!("{head}\nB :2026-01-01, 1d")));
         assert_eq!(

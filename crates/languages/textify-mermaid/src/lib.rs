@@ -373,9 +373,9 @@ fn scan_directive(mut s: &[u16], mut part: DirectivePart) -> Scan<'_> {
 // quote still closes the label. Return None to let that mode read the line.
 fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<(LexerState, &[u16])> {
     use LexerState::*;
-    // Before the header only `}%%` ends a directive. The caller looks for
-    // another one after it.
-    if mode == Mode::Head {
+    // Before the header only `}%%` ends a directive that starts its line. One
+    // that opens later, which the caller finds, can end after a word argument.
+    if mode == Mode::Head && part != DirectivePart::Close {
         let end = s
             .windows(DIRECTIVE_END.len())
             .position(|w| w == DIRECTIVE_END);
