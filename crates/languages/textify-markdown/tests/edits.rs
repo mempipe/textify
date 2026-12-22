@@ -47,6 +47,7 @@ fn replace(
 
 const SOURCES: &[&str] = &[
     "```mermaid\n---\u{a0}\nx: 1\n---\u{a0}\nmindmap\nroot\n  a[\"`two\nlines`\"]\n  ::icon(x\n)\n  b[]\n\u{a0}%% [foo\n```\n",
+    "```mermaid\nmindmap\nroot\n  a[\"x %%{init: {\n y: 1\n}}%%\"] %%{init: {\n```\n# Plan\n",
     "---\ntitle: Notes\ntags: [a,\n  b]\n---\n# Plan\n```mermaid\n---\ntitle: |\n  Plan\n---\nmindmap\n  root\n    a[A]\n```\ntext\n",
     "---\r\ntitle: \"open\r\n# Plan\r\n```mermaid\r\n---\r\nmindmap\r\n  root\r\n~~~\r\n---\r\n```\r\n---\r\n",
     "# Plan\n```\n---\ncode\n```\n```mermaid\nmindmap\n---\n  root\n```\n",
