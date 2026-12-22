@@ -58,7 +58,7 @@ const SOURCES: &[&str] = &[
     "\u{a0}\n%%{init: {\n  \"theme\": \"dark\"\n}}%%\nmindmap\n  root\n    a\n",
     "gantt\n  dateFormat YYYY-MM-DD\n  section A\n    T :crit, t1, 2026-12-01, 3d\n    U :after t1, 2d; V :1d\n  accDescr {\n  x\n  }\n",
     "mindmap\nroot\n  a[\"x %%{init: {\n \"theme\": 1\n}}%%\"] %%{wrap:\nyes\n    b\n",
-    "gantt\n  A :1d %%{init: {\n x: 1\n}}%%\n  accDescr { %%{a: {\n}}%% }\n  B :1d\n",
+    "%% c %%{a: {\n}}%%\ngantt %%{b: {\n}}%%\n  A :1d %%{init: {\n x: 1\n}}%%\n  accDescr { %%{a: {\n}}%% }\n  B :1d\n",
     "gantt\r\n  title Plan 🧪\r\n  section 设计\r\n    T :t1, ,\r\n\r\n  %% [task:: t1]\r\n    U :until\r\n  section\r\n",
 ];
 /// Characters that open, close or move a construct.
@@ -523,6 +523,7 @@ fn an_inline_directive_keeps_the_children_of_its_topic() {
         ("a[x] ", ""),
         ("a :::hot ", ""),
         ("a %% note ", ""),
+        ("a ", " ~~~"),
         ("a[\"x ", "\"]"),
         ("a[\"`x ", " y`\"]"),
     ] {

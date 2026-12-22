@@ -103,6 +103,20 @@ fn an_inline_directive_creates_no_tasks() {
     // The brace after the closer still ends the description.
     let body = format!("accDescr {{\nx {settings} }}\nB :2026-01-01, 1d");
     assert_eq!(kinds(&body), [Trivia, Trivia, Trivia, Trivia, Task]);
+    // Hidden text after the closer cannot open a description.
+    let body = format!("% note {settings} accDescr {{\nB :2026-01-01, 1d");
+    assert_eq!(kinds(&body), [Trivia, Trivia, Trivia, Task]);
+    for head in [
+        format!("gantt {settings}"),
+        format!("%% c {settings}\ngantt"),
+    ] {
+        let d = Document::new(Mermaid, &u(&format!("{head}\nB :2026-01-01, 1d")));
+        assert_eq!(
+            d.line(d.line_count() - 1).unwrap().1.syntax.kind,
+            Task,
+            "{head}"
+        );
+    }
     // A directive that closes on its line stays part of the text around it.
     assert_eq!(errors("A :2026-01-01, 1d %%{init: {}}%%\nB :1d"), []);
 }

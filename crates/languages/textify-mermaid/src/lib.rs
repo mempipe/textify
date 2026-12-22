@@ -487,8 +487,7 @@ impl MermaidLexer {
         use LexerState::*;
         let line = body(src);
         let mut text = line;
-        // After a directive's last line, the rest stays in its comment. It can
-        // still close or open a label, an icon or a description.
+        // After a directive's last line, the rest stays in its comment.
         let mut hidden = false;
         let mode = match *state {
             Start | Front(_) if delimiter(line) => {
@@ -537,16 +536,19 @@ impl MermaidLexer {
             Start => Mode::Head,
             Content(mode) => mode,
         };
-        let open = match mode {
-            Mode::Head | Mode::Literal => None,
-            _ => open_directive(text).filter(|&(at, _)| at > spaces(text)),
-        };
+        let open =
+            open_directive(text).filter(|&(at, _)| mode != Mode::Literal && at > spaces(text));
         let end = open.map_or(text.len(), |(at, _)| at);
-        *state = content(&text[..end], mode, &mut |k, w| {
-            if !hidden {
-                emit(k, w)
-            }
-        });
+        *state = match mode {
+            // Hidden text can close a label, an icon or a description that is
+            // already open. It cannot start a statement.
+            Mode::Head | Mode::Body | Mode::Gantt | Mode::Literal if hidden => Content(mode),
+            _ => content(&text[..end], mode, &mut |k, w| {
+                if !hidden {
+                    emit(k, w)
+                }
+            }),
+        };
         if let Some((at, part)) = open {
             if !hidden {
                 emit(Comment, text.len() - at);
