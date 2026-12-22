@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Keep Gantt descriptions open across comments
