@@ -57,6 +57,8 @@ const SOURCES: &[&str] = &[
     "flowchart LR\n  A[x] --> B\n---\nmindmap\n  root\n",
     "\u{a0}\n%%{init: {\n  \"theme\": \"dark\"\n}}%%\nmindmap\n  root\n    a\n",
     "gantt\n  dateFormat YYYY-MM-DD\n  section A\n    T :crit, t1, 2026-12-01, 3d\n    U :after t1, 2d; V :1d\n  accDescr {\n  x\n  }\n",
+    "mindmap\nroot\n  a[\"x %%{init: {\n \"theme\": 1\n}}%%\"] %%{wrap:\nyes\n    b\n",
+    "%% c %%{a: {\n}}%% %%{c: {\n}}%%\ngantt %%{b: {\n}}%%\n  A :1d %%{init: {\n x: 1\n}}%%\n  accDescr { %%{a: {\n}}%% }\n  B :1d\n",
     "gantt\r\n  title Plan 🧪\r\n  section 设计\r\n    T :t1, ,\r\n\r\n  %% [task:: t1]\r\n    U :until\r\n  section\r\n",
 ];
 /// Characters that open, close or move a construct.
@@ -510,6 +512,37 @@ fn a_comment_brace_keeps_the_gantt_description_open() {
         assert!(chart.diagnostics().is_empty());
         assert_eq!(chart.line(4).unwrap().1.syntax.kind, Trivia);
         assert_eq!(chart.line(6).unwrap().1.syntax.kind, Task);
+    }
+}
+
+#[test]
+fn an_inline_directive_keeps_the_children_of_its_topic() {
+    use textify_mermaid::MermaidSyntax::{Item, Trivia};
+    for (start, end) in [
+        ("a ", ""),
+        ("a[x] ", ""),
+        ("a :::hot ", ""),
+        ("a %% note ", ""),
+        ("a ", " ~~~"),
+        ("a[\"x ", "\"]"),
+        ("a[\"`x ", " y`\"]"),
+    ] {
+        let mut text = u(&format!(
+            "mindmap\nroot\n  {start}%%{{init: {{\n \"theme\": \"dark\"\n}}}}%%{end}\n    b"
+        ));
+        let d = Document::new(Mermaid, &text);
+        let broken = local(&d, &mut text, "%%{init", "%{init", 3);
+        let fixed = local(&broken, &mut text, "%{init", "%%{init", 3);
+        let open = local(&fixed, &mut text, "}}%%", "}}%", 2);
+        assert_eq!(open.line(5).unwrap().1.syntax.kind, Trivia, "{start}");
+        let closed = local(&open, &mut text, "}}%", "}}%%", 2);
+        for d in [&d, &fixed, &closed] {
+            assert!(d.diagnostics().is_empty(), "{start}");
+            assert_eq!(d.line(2).unwrap().1.syntax.kind, Item, "{start}");
+            assert_eq!(d.line(3).unwrap().1.syntax.kind, Trivia, "{start}");
+            assert_eq!(d.line(4).unwrap().1.syntax.kind, Trivia, "{start}");
+            assert_eq!(parent_start(d, 5), d.line(2).unwrap().0, "{start}");
+        }
     }
 }
 

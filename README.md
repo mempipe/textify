@@ -179,14 +179,17 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - An indentation or a nesting depth past 255 counts as 255.
 - **Mermaid:** mindmaps and Gantt charts. Checked against Mermaid 11.17.2.
   - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are.
-  - Before the header, a directive starting with `%%{` takes the lines through `}%%` or the end of the diagram.
+  - Before the header, a directive that starts its line takes the lines through `}%%` or the end of the diagram.
   - In a mindmap or Gantt chart, `%%{` needs a directive name. A line like `%%{}` leaves the next topic or task intact. The name and argument can start on later lines. Textify preserves the directive as comments and resumes the diagram, quoted label, icon or Gantt accessibility description.
   - A word argument such as `dark` in `%%{init: dark` can end without `}%%`. A settings object can span lines until `}%%` or the end of the diagram. Unicode line and paragraph separators also end the value. Textify does not validate settings.
   - Any header other than `mindmap` or `gantt`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts.
   - Frontmatter starts on the first line. Both `---` delimiters start at column zero and can have trailing whitespace. Mermaid also accepts indented delimiters. Textify tolerates empty frontmatter.
   - Only a closing delimiter ends frontmatter because a diagram header can be a YAML value. An unclosed block reports `MissingDelimiter` at the end of the diagram.
   - A diagram ends at EOF or just before the closing Markdown fence. At EOF, `diagnostics()` can report a missing delimiter without a corresponding token in the tree. A fence carries that missing token before its backticks.
-  - Textify handles directives on their own lines. Mermaid can also remove inline directives and join the surrounding text. Keep the closing brace of a Gantt accessibility description on its own line. After `}%%` on the same line, the brace stays in the comment and later tasks remain part of the description.
+  - A directive can also open after other text on a line. If it continues on the next line, the text before it is read as usual and the directive is a comment. If it closes on the same line, it stays part of the surrounding text.
+  - Mermaid removes a directive and joins the text on both sides. Textify doesn't. Text after `}%%` stays in the comment. When the directive spans lines, that text can still close a quoted label, an icon or a Gantt accessibility description, unless it starts with `%%`. When a directive on its own line closes there too, put the closer on another line.
+  - An unquoted label or a task that continues after a directive is read without that text, so `a[x %%{…}%%]` over several lines reports a missing `]`.
+  - If a word argument is on its own line without `}%%`, other text after it is read as a new line of the diagram.
   - Textify splits lines at LF and CRLF, while Mermaid also splits at lone CR.
 - **Mermaid mindmaps:** indentation determines each topic's parent. An incomplete topic like `a[Docs` keeps its children. A blank line, a comment, `:::class` or `::icon(name)` opens no branch. An empty `::icon()` lets the next statement on the same line determine the branch.
   - A topic can be plain text or a shape with an optional ID. IDs can contain spaces and Unicode. Mermaid accepts mixed delimiters such as `a[x)`. A parenthesis can end a description, so in `g[a (b)]` the unexpected text starts at `b`.

@@ -66,14 +66,61 @@ fn a_comment_can_follow_a_split_directive_argument() {
         "true %{ note",
         "true % a : b",
         "true }%% % note",
+        "true }%% %% note",
     ] {
         assert_eq!(kinds(&after(line)), [Trivia, Trivia, Task], "{line}");
         assert_eq!(errors(&after(line)), [], "{line}");
     }
+    assert_eq!(
+        kinds(&after("true\n%% note")),
+        [Trivia, Trivia, Trivia, Task]
+    );
     // Mermaid rejects these charts.
     for line in ["true word", "true }% note", "true a b% note"] {
         assert_eq!(errors(&after(line)), [MissingColon], "{line}");
     }
+}
+
+#[test]
+fn an_inline_directive_creates_no_tasks() {
+    let settings = "%%{init: {\n \"theme\": \"dark\"\n}}%%";
+    for (start, kind) in [
+        ("A :2026-01-01, 1d", Task),
+        ("section S", Section),
+        ("title Plan", Directive),
+        ("weekday monday", Directive),
+        ("% note", Trivia),
+        ("%%{wrap: true}%% note", Trivia),
+    ] {
+        let body = format!("{start} {settings}\nB :2026-01-01, 1d");
+        assert_eq!(kinds(&body), [kind, Trivia, Trivia, Task], "{start}");
+        assert_eq!(errors(&body), [], "{start}");
+    }
+    assert_eq!(
+        tokens(&format!("A :a1, 1d {settings}")),
+        "Name(A) Space( ) Colon(:) Start(a1) Comma(,) Space( ) End(1d) Space( ) Comment(%%{init: {)"
+    );
+    // The brace after the closer still ends the description.
+    let body = format!("accDescr {{\nx {settings} }}\nB :2026-01-01, 1d");
+    assert_eq!(kinds(&body), [Trivia, Trivia, Trivia, Trivia, Task]);
+    // Hidden text after the closer cannot open a description.
+    let body = format!("% note {settings} accDescr {{\nB :2026-01-01, 1d");
+    assert_eq!(kinds(&body), [Trivia, Trivia, Trivia, Task]);
+    for head in [
+        format!("gantt {settings}"),
+        format!("%% c {settings} {settings}\ngantt"),
+        "%%{init: {}}%% %%{wrap: true\ngantt".into(),
+        "%%{init: {}}%% %%{wrap: true\n}%%\ngantt".into(),
+    ] {
+        let d = Document::new(Mermaid, &u(&format!("{head}\nB :2026-01-01, 1d")));
+        assert_eq!(
+            d.line(d.line_count() - 1).unwrap().1.syntax.kind,
+            Task,
+            "{head}"
+        );
+    }
+    // A directive that closes on its line stays part of the text around it.
+    assert_eq!(errors("A :2026-01-01, 1d %%{init: {}}%%\nB :1d"), []);
 }
 
 #[test]

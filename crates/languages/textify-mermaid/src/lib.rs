@@ -305,33 +305,32 @@ fn word_len(s: &[u16]) -> usize {
         .count()
 }
 
-// Mermaid removes a word argument even without `}%%`. In `end"]` the
-// quote still closes the label. Return None to let that mode read the line.
-fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<LexerState> {
+enum Scan<'a> {
+    /// The directive continues on the next line, from this part.
+    Open(DirectivePart),
+    /// What follows a closed directive.
+    Closed(&'a [u16]),
+    /// What follows a word argument without `}%%`.
+    Word(&'a [u16]),
+    Unnamed,
+}
+
+/// Reads one directive after its `%%{`, or the rest of one from `part`.
+fn scan_directive(mut s: &[u16], mut part: DirectivePart) -> Scan<'_> {
     use DirectivePart::*;
-    use LexerState::*;
-    // Before the header the first explicit closer ends the whole comment.
-    if mode == Mode::Head {
-        if s.windows(DIRECTIVE_END.len()).any(|w| w == DIRECTIVE_END) {
-            return Some(Content(mode));
-        }
-        return Some(Directive(mode, Body));
-    }
-    // A second opener may have no name. Keep the row a comment if the
-    // first directive already accounted for it.
-    let mut fallback = None;
+    let mut closed = false;
     loop {
         if part != Body {
             s = &s[spaces(s)..];
         }
         if s.is_empty() {
-            return Some(Directive(mode, part));
+            return Scan::Open(part);
         }
         match part {
             Name => {
                 let n = word_len(s);
                 if n == 0 {
-                    return fallback;
+                    return Scan::Unnamed;
                 }
                 s = &s[n..];
                 part = AfterName;
@@ -351,32 +350,89 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<Lexer
                 let Some(end) = (0..s.len()).find(|&i| {
                     s[i..].starts_with(DIRECTIVE_END) || matches!(s[i], 0x2028 | 0x2029)
                 }) else {
-                    return Some(Directive(mode, Body));
+                    return Scan::Open(Body);
                 };
                 s = &s[end..];
-                fallback = Some(Content(mode));
+                closed = true;
                 part = Close;
             }
             Close => {
+                return match s.strip_prefix(DIRECTIVE_END) {
+                    Some(rest) => Scan::Closed(&rest[spaces(rest)..]),
+                    None if closed => Scan::Closed(s),
+                    None => Scan::Word(s),
+                };
+            }
+        }
+    }
+}
+
+/// Reads the directives at the start of a line. If they make it a comment,
+/// returns the next state and the text after them.
+// Mermaid removes a word argument even without `}%%`. In `end"]` the
+// quote still closes the label. Return None to let that mode read the line.
+fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<(LexerState, &[u16])> {
+    use LexerState::*;
+    // Before the header only `}%%` ends a directive that starts its line. One
+    // that opens later, which the caller finds, can end after a word argument.
+    if mode == Mode::Head && part != DirectivePart::Close {
+        let end = s
+            .windows(DIRECTIVE_END.len())
+            .position(|w| w == DIRECTIVE_END);
+        return Some(match end {
+            Some(i) => (Content(mode), &s[i + DIRECTIVE_END.len()..]),
+            None => (Directive(mode, DirectivePart::Body), &[]),
+        });
+    }
+    // A second opener may have no name. Keep the row a comment if the
+    // first directive already accounted for it.
+    let mut fallback = None;
+    loop {
+        s = match scan_directive(s, part) {
+            Scan::Open(part) => return Some((Directive(mode, part), &[])),
+            Scan::Unnamed => return fallback,
+            Scan::Closed(rest) => {
+                fallback = Some((Content(mode), rest));
+                rest
+            }
+            Scan::Word(rest) => {
                 let comment = match mode {
-                    Mode::Body => s.starts_with(&[37, 37]),
-                    Mode::Gantt => gantt::comment(s),
+                    Mode::Body => rest.starts_with(&[37, 37]),
+                    Mode::Gantt => gantt::comment(rest),
                     // In a label or icon, the same suffix can still hold
                     // its closer.
                     _ => false,
                 };
-                if let Some(rest) = s.strip_prefix(DIRECTIVE_END) {
-                    fallback = Some(Content(mode));
-                    s = &rest[spaces(rest)..];
-                } else if comment {
-                    fallback = Some(Content(mode));
+                if comment {
+                    fallback = Some((Content(mode), rest));
                 }
-                let Some(next) = s.strip_prefix(DIRECTIVE) else {
-                    return fallback;
-                };
-                s = next;
-                part = Name;
+                rest
             }
+        };
+        let Some(next) = s.strip_prefix(DIRECTIVE) else {
+            return fallback;
+        };
+        s = next;
+        part = DirectivePart::Name;
+    }
+}
+
+/// Where a directive that continues on the next line opens.
+fn open_directive(line: &[u16]) -> Option<(usize, DirectivePart)> {
+    // Most lines have no `%`. This loop is vectorized. Searching each line for
+    // the whole opener made opening a chart 5% slower.
+    if !line.iter().fold(false, |found, &c| found | (c == 37)) {
+        return None;
+    }
+    let mut s = line;
+    loop {
+        s = &s[s.windows(DIRECTIVE.len()).position(|w| w == DIRECTIVE)?..];
+        let at = line.len() - s.len();
+        s = &s[DIRECTIVE.len()..];
+        match scan_directive(s, DirectivePart::Name) {
+            Scan::Open(part) => return Some((at, part)),
+            Scan::Closed(rest) | Scan::Word(rest) => s = rest,
+            Scan::Unnamed => {}
         }
     }
 }
@@ -434,6 +490,9 @@ impl MermaidLexer {
     ) {
         use LexerState::*;
         let line = body(src);
+        let mut text = line;
+        // After a directive's last line, the rest stays in its comment.
+        let mut hidden = false;
         let mode = match *state {
             Start | Front(_) if delimiter(line) => {
                 *state = if *state == Start {
@@ -467,17 +526,44 @@ impl MermaidLexer {
                 return emit(Eol, src.len() - line.len());
             }
             Directive(resume, part) => {
-                if let Some(next) = directive(line, resume, part) {
-                    *state = next;
+                if let Some((next, rest)) = directive(line, resume, part) {
                     emit(Comment, line.len());
-                    return emit(Eol, src.len() - line.len());
+                    if next != Content(resume) {
+                        *state = next;
+                        return emit(Eol, src.len() - line.len());
+                    }
+                    text = rest;
+                    hidden = true;
                 }
                 resume
             }
             Start => Mode::Head,
             Content(mode) => mode,
         };
-        *state = content(line, mode, &mut emit);
+        let open = match mode {
+            Mode::Literal => None,
+            // `content` reads a directive that starts its line.
+            _ => open_directive(text).filter(|&(at, _)| hidden || at > spaces(text)),
+        };
+        let end = open.map_or(text.len(), |(at, _)| at);
+        *state = match mode {
+            // Hidden text can close a label, an icon or a description that is
+            // already open. It cannot start a statement.
+            Mode::Head | Mode::Body | Mode::Gantt | Mode::Literal if hidden => Content(mode),
+            _ => content(&text[..end], mode, &mut |k, w| {
+                if !hidden {
+                    emit(k, w)
+                }
+            }),
+        };
+        if let Some((at, part)) = open {
+            if !hidden {
+                emit(Comment, text.len() - at);
+            }
+            if let Content(mode) | Directive(mode, _) = *state {
+                *state = Directive(mode, part);
+            }
+        }
         emit(Eol, src.len() - line.len());
     }
 }
@@ -493,7 +579,7 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
     };
     if mode != Mode::Literal
         && let Some(rest) = text.strip_prefix(DIRECTIVE)
-        && let Some(next) = directive(rest, mode, DirectivePart::Name)
+        && let Some((next, _)) = directive(rest, mode, DirectivePart::Name)
     {
         emit(Indent, indent);
         emit(Comment, line.len() - indent);
