@@ -375,10 +375,13 @@ fn directive(mut s: &[u16], mode: Mode, mut part: DirectivePart) -> Option<(Lexe
     use LexerState::*;
     // Before the header the first explicit closer ends the whole comment.
     if mode == Mode::Head {
-        if s.windows(DIRECTIVE_END.len()).any(|w| w == DIRECTIVE_END) {
-            return Some((Content(mode), &[]));
-        }
-        return Some((Directive(mode, DirectivePart::Body), &[]));
+        let end = s
+            .windows(DIRECTIVE_END.len())
+            .position(|w| w == DIRECTIVE_END);
+        return Some(match end {
+            Some(i) => (Content(mode), &s[i + DIRECTIVE_END.len()..]),
+            None => (Directive(mode, DirectivePart::Body), &[]),
+        });
     }
     // A second opener may have no name. Keep the row a comment if the
     // first directive already accounted for it.
@@ -536,8 +539,11 @@ impl MermaidLexer {
             Start => Mode::Head,
             Content(mode) => mode,
         };
-        let open =
-            open_directive(text).filter(|&(at, _)| mode != Mode::Literal && at > spaces(text));
+        let open = match mode {
+            Mode::Literal => None,
+            // `content` reads a directive that starts its line.
+            _ => open_directive(text).filter(|&(at, _)| hidden || at > spaces(text)),
+        };
         let end = open.map_or(text.len(), |(at, _)| at);
         *state = match mode {
             // Hidden text can close a label, an icon or a description that is

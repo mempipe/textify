@@ -108,7 +108,7 @@ fn an_inline_directive_creates_no_tasks() {
     assert_eq!(kinds(&body), [Trivia, Trivia, Trivia, Task]);
     for head in [
         format!("gantt {settings}"),
-        format!("%% c {settings}\ngantt"),
+        format!("%% c {settings} {settings}\ngantt"),
     ] {
         let d = Document::new(Mermaid, &u(&format!("{head}\nB :2026-01-01, 1d")));
         assert_eq!(
