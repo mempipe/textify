@@ -184,6 +184,19 @@ fn a_word_argument_does_not_hide_a_label_closer_at_the_fence() {
 
 #[cfg(feature = "mermaid")]
 #[test]
+fn a_fenced_gantt_comment_can_follow_a_word_without_a_closer() {
+    let mut text = u("```mermaid\ngantt\n%%{wrap:\ntrue }%% % note\nTask :1d\n```\n");
+    let d = Document::new(Markdown, &text);
+    let at = d.line(3).unwrap().0 + "true ".len();
+    let implicit = replace(&d, &mut text, at..at + 4, &[]);
+    let restored = replace(&implicit, &mut text, at..at, &u("}%% "));
+    for doc in [&d, &implicit, &restored] {
+        assert!(doc.diagnostics().is_empty());
+    }
+}
+
+#[cfg(feature = "mermaid")]
+#[test]
 fn a_directive_ends_at_the_fence_even_while_its_closer_is_broken() {
     use textify_markdown::MarkdownSyntax::{Fence, Paragraph};
     let mut text = u(concat!(
