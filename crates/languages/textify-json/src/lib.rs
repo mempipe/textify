@@ -84,12 +84,11 @@ pub enum Entry {
 type Input<'a> = Builder<'a, Json>;
 type Parsed = Result<(), usize>;
 
+fn blank(c: u16) -> bool {
+    matches!(c, 9 | 10 | 13 | 32)
+}
 fn whitespace(b: &mut Input) {
-    let n = b
-        .remaining()
-        .iter()
-        .take_while(|&&u| matches!(u, 9 | 10 | 13 | 32))
-        .count();
+    let n = b.remaining().iter().take_while(|&&u| blank(u)).count();
     if n != 0 {
         b.token(Whitespace, n)
     }
@@ -295,26 +294,33 @@ impl Grammar for Json {
     }
     fn item(self, p: &Node, index: usize) -> bool {
         let kind = |i: usize| p.child(i).unwrap().1.kind();
-        let item = match p.kind() {
-            Kind::Node(Object) => kind(index) == Kind::Node(Member),
-            Kind::Node(Array | Error) => matches!(
-                kind(index),
-                Kind::Node(_) | Kind::Token(String | Number | True | False | Null)
-            ),
-            _ => false,
-        };
+        let blank = Kind::Token(Whitespace);
         let mut before = (0..index).rev().map(kind);
-        let separator = before.find(|k| *k != Kind::Token(Whitespace));
-        item && matches!(separator, Some(Kind::Token(LBrace | LBracket | Comma)))
+        match (before.find(|k| *k != blank), p.kind(), kind(index)) {
+            (Some(Kind::Token(LBrace | LBracket | Comma)), Kind::Node(list), item) => match item {
+                Kind::Node(Member) => list == Object,
+                Kind::Node(_) | Kind::Token(String | Number | True | False | Null) => {
+                    matches!(list, Array | Error)
+                }
+                _ => false,
+            },
+            // Text without a comma after it may go on, but not past a blank and
+            // a bracket.
+            (Some(Kind::Token(MissingComma)), _, Kind::Node(Object | Array)) => {
+                before.next() == Some(blank)
+            }
+            _ => false,
+        }
     }
 }
 
-/// Where the last lookahead past closing brackets ended, and what is there. A
-/// long run of them is then read once, not once for each bracket.
+/// Where the last lookahead past closing brackets ended, and the next two units
+/// from there that aren't blank. A long run of brackets is then read once, not
+/// once for each of them.
 #[derive(Default)]
 struct Lookahead {
     end: usize,
-    unit: Option<u16>,
+    next: [Option<u16>; 2],
 }
 impl Lookahead {
     /// Whether the next closing bracket ends no open group. One that ends the
@@ -336,29 +342,32 @@ impl Lookahead {
         if !open.clone().any(|g| g == kind(c)) {
             return true;
         }
-        let blank = |c: u16| matches!(c, 9 | 10 | 13 | 32);
         let s = b.remaining();
         let at = b.position();
         if self.end <= at {
             let next = s.iter().position(|&c| !blank(c) && !matches!(c, 93 | 125));
             self.end = at + next.unwrap_or(s.len());
-            self.unit = next.map(|i| s[i])
+            let mut units = s[self.end - at..].iter().copied().filter(|c| !blank(*c));
+            self.next = [units.next(), units.next()].map(|unit| unit.or(b.after()))
         }
-        if self.unit != Some(44) {
-            return !own && self.unit.is_some();
+        let [unit, next] = self.next;
+        if unit != Some(44) {
+            return !own && unit.is_some();
         }
         if object && c == 93 {
             return true;
         }
-        let (brackets, next) = s.split_at(self.end - at);
-        for &c in brackets.iter().filter(|c| !blank(**c)).take(MAX_DEPTH) {
+        for &c in s[..self.end - at]
+            .iter()
+            .filter(|c| !blank(**c))
+            .take(MAX_DEPTH)
+        {
             let mut outer = open.clone();
             if outer.any(|g| g == kind(c)) {
                 open = outer
             }
         }
-        let next = next[1..].iter().copied().find(|c| !blank(*c));
-        let group = matches!(next.or(b.after()), Some(91 | 123));
+        let group = matches!(next, Some(91 | 123));
         match open.next() {
             Some(Array | Error) => false,
             Some(Object) => group,
@@ -389,6 +398,12 @@ fn bad_atom(b: &mut Input) {
             }
             if c == 92 && n < s.len() && !matches!(s[n], 10 | 13) {
                 n += 1
+            }
+        }
+        // Punctuation at the end of an open string was likely there first.
+        if n < s.len() || b.after().is_none() {
+            while matches!(s[n - 1], 9 | 32 | 44 | 93 | 125) {
+                n -= 1
             }
         }
     } else {
@@ -448,7 +463,7 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r:
     }
     let mut separated = true;
     loop {
-        if separated && b.reuse() {
+        if (separated || !object) && b.reuse() {
         } else if matches!(b.peek(), None | Some(44 | 93 | 125)) {
             b.issue(if object { MissingKey } else { MissingValue }, 0)
         } else if object {
@@ -461,6 +476,13 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r:
                 bad_atom(b)
             }
             whitespace(b);
+            // Only a colon belongs here, so a bracket before it is extra.
+            if let Some((91 | 93 | 123 | 125, rest)) = b.remaining().split_first()
+                && rest.iter().copied().find(|c| !blank(*c)).or(b.after()) == Some(58)
+            {
+                b.issue(Invalid, 1);
+                whitespace(b)
+            }
             if b.peek() == Some(58) {
                 b.token(Colon, 1)
             } else {
@@ -472,10 +494,15 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r:
         } else {
             recover_value(b, depth, r)
         }
+        let end = b.position();
         whitespace(b);
         r.skip_unmatched(b);
         separated = b.peek() == Some(44);
         match b.peek() {
+            // The next group was left out.
+            None if !object && b.position() > end && matches!(b.after(), Some(91 | 123)) => {
+                b.issue(MissingComma, 0)
+            }
             None | Some(93 | 125) => return,
             Some(44) => {
                 b.token(Comma, 1);

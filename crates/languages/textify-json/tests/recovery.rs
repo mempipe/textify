@@ -752,6 +752,28 @@ fn random_streams_around_the_limit() {
         "{local} local, {crossed} crossed"
     );
 }
+/// Records with no commas between them, as in JSON Lines.
+#[test]
+fn records_without_commas() {
+    for n in SIZES {
+        let lines = json(n).replace("},{", "}\n{");
+        for text in [lines[1..lines.len() - 1].to_string(), lines] {
+            let e = Editor::open(&text);
+            e.error_count((n - 1).min(128));
+            for id in [0, n / 2, n - 1] {
+                let at = e.value(id);
+                e.local(at.clone(), "2")
+                    .local(at.clone(), "")
+                    .local(at.start..at.start, "x");
+            }
+            let mut e = e;
+            for c in "\n{\"a\":[1]}".chars() {
+                let end = e.text.len();
+                e = e.local(end..end, &c.to_string());
+            }
+        }
+    }
+}
 /// Items that move deeper keep to the limit on depth, also when they move again.
 #[test]
 fn items_that_move_deeper() {
@@ -768,5 +790,40 @@ fn items_that_move_deeper() {
             e = e.edit(end..end, "]").edit(end..end + 1, "");
         }
         e.edit(0..38, "");
+    }
+}
+/// Only a colon belongs after a key, so a bracket between them is the mistake.
+#[test]
+fn brackets_before_a_colon() {
+    for n in SIZES {
+        let fields: Vec<_> = (0..n).map(|i| format!(r#""k{i}":{{"l":[1,2]}}"#)).collect();
+        let e = Editor::open(&format!(r#"{{"head":12,{}}}"#, fields.join(",")));
+        for bracket in ["{", "[", "}", "]"] {
+            let broken = e.local(7..7, bracket);
+            broken.error_count(1);
+            broken.local(7..8, "").error_count(0);
+        }
+    }
+}
+/// While someone types a string before other text, only the string is an error.
+#[test]
+fn typing_an_open_string() {
+    for (before, after) in [
+        ("[{\n  \"a\": ", ",\n  \"b\": 1\n}]"),
+        ("[{\n  \"a\": ", "\n}, 2]"),
+        ("{\"a\":[", "]}"),
+        ("[1, ", ", ]\n"),
+    ] {
+        let mut e = Editor::open(&format!("{before}{after}"));
+        let mut at = before.len();
+        for c in "\"Hi, you two".chars() {
+            e = e.edit(at..at, &c.to_string());
+            at += 1;
+            if c != ',' && c != ' ' {
+                let errors = e.doc.diagnostics();
+                assert_eq!(errors[0].range, before.len()..at);
+            }
+        }
+        e.edit(at..at, "\"");
     }
 }
