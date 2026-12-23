@@ -796,16 +796,37 @@ fn items_that_move_deeper() {
         e.edit(0..38, "");
     }
 }
-/// Only a colon belongs after a key, so a bracket between them is the mistake.
+/// A bracket that splits a key, a colon, a value and a comma is the mistake.
 #[test]
-fn brackets_before_a_colon() {
+fn brackets_inside_a_member() {
     for n in SIZES {
         let fields: Vec<_> = (0..n).map(|i| format!(r#""k{i}":{{"l":[1,2]}}"#)).collect();
         let e = Editor::open(&format!(r#"{{"head":12,{}}}"#, fields.join(",")));
-        for bracket in ["{", "[", "}", "]"] {
-            let broken = e.local(7..7, bracket);
-            broken.error_count(1);
-            broken.local(7..8, "").error_count(0);
+        for (at, brackets) in [(7, "{[}]"), (8, "}]"), (10, "{[")] {
+            for bracket in brackets.chars() {
+                let broken = e.local(at..at, &bracket.to_string());
+                broken.error_count(1);
+                broken.local(at..at + 1, "").error_count(0);
+            }
+        }
+    }
+}
+/// A record on the next line shows that the one before it isn't closed.
+#[test]
+fn typing_a_record_between_lines() {
+    let record = r#"{"id":-1,"s":"a, b","l":[1,{"p":[]}],"v":1}"#;
+    for n in SIZES {
+        let lines = json(n).replace("},{", "}\n{");
+        for text in [lines[1..lines.len() - 1].to_string(), lines] {
+            let start = 1 + text.find("\n").unwrap();
+            let mut e = Editor::open(&text).edit(start..start, "\n");
+            for (at, c) in (start..).zip(record.chars()) {
+                e = e.edit(at..at, &c.to_string());
+                // Until its `]` is typed, this list takes in the next records.
+                let work = e.doc.work();
+                assert!(work.submitted <= MAX_AT_BRACKET || matches!(c, '[' | ']'));
+            }
+            e.error_count(n.min(128));
         }
     }
 }

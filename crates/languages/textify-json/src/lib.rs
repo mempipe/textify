@@ -428,6 +428,16 @@ fn bad_atom(b: &mut Input) {
     }
     b.issue(Invalid, n)
 }
+/// Skip a bracket that the unit right after it shows to be extra.
+fn skip_bracket(b: &mut Input, extra: fn(u16, u16) -> bool) {
+    if let Some((&c @ (91 | 93 | 123 | 125), rest)) = b.remaining().split_first()
+        && let Some(next) = rest.first().copied().or(b.after())
+        && extra(c, next)
+    {
+        b.issue(Invalid, 1);
+        whitespace(b)
+    }
+}
 fn recover_value(b: &mut Input, depth: usize, r: &mut Lookahead) {
     match b.peek() {
         Some(123 | 91) if depth < MAX_DEPTH => {
@@ -476,34 +486,37 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r:
                 bad_atom(b)
             }
             whitespace(b);
-            // Only a colon belongs here, so a bracket before it is extra.
-            if let Some((91 | 93 | 123 | 125, rest)) = b.remaining().split_first()
-                && rest.iter().copied().find(|c| !blank(*c)).or(b.after()) == Some(58)
-            {
-                b.issue(Invalid, 1);
-                whitespace(b)
-            }
+            skip_bracket(b, |_, next| next == 58);
             if b.peek() == Some(58) {
                 b.token(Colon, 1)
             } else {
                 b.issue(MissingColon, 0)
             }
             whitespace(b);
+            skip_bracket(b, |c, next| {
+                let ends = matches!(next, 44 | 58 | 93 | 125) || blank(next);
+                matches!(c, 93 | 125) && !ends
+            });
             recover_value(b, depth, r);
             b.finish()
         } else {
             recover_value(b, depth, r)
         }
-        let end = b.position();
+        // After a blank, this could be the start of the next record.
+        skip_bracket(b, |c, next| matches!(c, 91 | 123) && next == 44);
+        let rest = b.remaining();
         whitespace(b);
         r.skip_unmatched(b);
+        let gap = &rest[..rest.len() - b.remaining().len()];
         separated = b.peek() == Some(44);
         match b.peek() {
             // The next group was left out.
-            None if !object && b.position() > end && matches!(b.after(), Some(91 | 123)) => {
+            None if !object && !gap.is_empty() && matches!(b.after(), Some(91 | 123)) => {
                 b.issue(MissingComma, 0)
             }
             None | Some(93 | 125) => return,
+            // A group that starts a line is the next record. This one isn't closed.
+            Some(91 | 123) if object && gap.contains(&10) => return,
             Some(44) => {
                 b.token(Comma, 1);
                 whitespace(b)
