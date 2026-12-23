@@ -129,6 +129,8 @@ for (const count of [100, 1000, 10000]) {
   // Its `}` ends an object around the list, which misplaces the records after it.
   const outer = '{"r":{"data":'
   cases.push({name: '{ of a nested record', source: `${outer}${source}}}`, at: outer.length + removed['{ of a record']})
+  cases.push({name: 'the last ]', source, at: source.length - 1})
+  cases.push({name: 'the first { around a list', source: `{"data":${source}}`, at: 0})
   // No line break ends the open string here, so it goes on to the next quote.
   const minified = JSON.stringify(records.slice(0, count))
   const closing = text => text.indexOf('"', text.indexOf(`Topic ${count / 2}"`))
