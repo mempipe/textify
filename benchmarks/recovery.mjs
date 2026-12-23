@@ -129,6 +129,12 @@ for (const count of [100, 1000, 10000]) {
   // Its `}` ends an object around the list, which misplaces the records after it.
   const outer = '{"r":{"data":'
   cases.push({name: '{ of a nested record', source: `${outer}${source}}}`, at: outer.length + removed['{ of a record']})
+  // No line break ends the open string here, so it goes on to the next quote.
+  const minified = JSON.stringify(records.slice(0, count))
+  const closing = text => text.indexOf('"', text.indexOf(`Topic ${count / 2}"`))
+  cases.push({name: 'closing quote, minified', source: minified, at: closing(minified)})
+  const unfinished = minified.slice(0, minified.indexOf('"', minified.lastIndexOf('"Topic ') + 1) + 1)
+  cases.push({name: 'closing quote, unfinished text', source: unfinished, at: unfinished.length - 1})
   const [time, reach] = [[], []]
   for (const {name, source, at} of cases) {
     const workload = {source, at, end: source.lastIndexOf('Topic ') + 5}
