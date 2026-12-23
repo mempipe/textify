@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Keep edits local at the damage itself
