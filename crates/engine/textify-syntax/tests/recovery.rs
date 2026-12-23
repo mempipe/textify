@@ -243,6 +243,43 @@ fn a_full_list_is_filled_from_the_tree() {
         }
     }
 }
+/// The start and the end of an item with no width are the same place.
+#[test]
+fn an_item_without_text() {
+    #[derive(Clone, Copy)]
+    struct Empty;
+    impl Grammar for Empty {
+        type Token = Token;
+        type Node = Node;
+        type Entry = ();
+        const DEPTH: usize = usize::MAX;
+        fn root(self) {}
+        fn error_kinds(self) -> (Node, Token) {
+            (Node::Program, Token::Bad)
+        }
+        fn parse(self, _: (), b: &mut Builder<'_, Self>) -> Result<(), usize> {
+            Err(b.position())
+        }
+        fn recover(self, b: &mut Builder<'_, Self>) -> bool {
+            b.start(Node::Program);
+            b.token(Token::Word, 1);
+            b.token(Token::Semicolon, 1);
+            if !b.reuse() {
+                b.issue(Token::Missing, 0)
+            }
+            b.token(Token::Word, b.remaining().len());
+            b.finish();
+            true
+        }
+        fn item(self, program: &Green<Self>, i: usize) -> bool {
+            program.child(i).unwrap().1.kind() == Kind::Token(Token::Missing)
+        }
+    }
+    let d = Document::new(Empty, &u(&format!("a;{}", "b".repeat(100))));
+    let next = d.edit(0..1, &u("c")).unwrap();
+    assert_eq!(next.diagnostics(), d.diagnostics());
+    assert_eq!(d.diagnostics().len(), 1);
+}
 #[test]
 #[should_panic(expected = "zero-width tokens in a row")]
 fn a_grammar_that_never_advances_is_stopped() {

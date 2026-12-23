@@ -591,6 +591,10 @@ fn failures_add_up() {
             let size = next.text.len();
             assert!(next.doc.work().submitted <= size + (size / 16).max(512));
         }
+        // A paste that ends in an open object, and is most of the new text.
+        let e = Editor::open(&format!("[{}2]", "3,".repeat(n)));
+        let next = e.edit(1..1, &format!(r#"{{"a":"{long}{long}","#));
+        assert_eq!(next.doc.work().submitted, next.text.len());
     }
 }
 /// An error at every level of a nested item.
@@ -803,6 +807,15 @@ fn brackets_before_a_colon() {
             broken.error_count(1);
             broken.local(7..8, "").error_count(0);
         }
+    }
+}
+/// The search for items passes over the errors at the start.
+#[test]
+fn a_full_list_before_many_items() {
+    for n in SIZES {
+        let e = Editor::open(&format!("[{}{}0]", "?,".repeat(128), "0,".repeat(n)));
+        let end = e.text.len();
+        e.within(300, end - 2..end - 1, "1");
     }
 }
 /// While someone types a string before other text, only the string is an error.

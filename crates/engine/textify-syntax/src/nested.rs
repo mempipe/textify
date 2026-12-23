@@ -633,7 +633,9 @@ impl<G: Grammar> Document<G> {
                     range: d.range.start - r.start..d.range.end - r.start,
                 }),
         );
-        missing(r.len(), &mut errors);
+        if !r.is_empty() {
+            missing(r.len(), &mut errors)
+        }
         Some(errors)
     }
     pub fn edit(&self, range: Range<usize>, insert: &[u16]) -> Option<Self> {
@@ -697,7 +699,7 @@ impl<G: Grammar> Document<G> {
         }
         // Looking for holes, and attempts that fail, must cost little next to the
         // full parse that may follow.
-        let mut looks = (size / 64).max(256);
+        let mut looks = (size / 64).max(1024);
         let mut holes = Vec::new();
         self.holes(
             &self.green,
@@ -710,11 +712,14 @@ impl<G: Grammar> Document<G> {
         if looks == 0 {
             holes.clear()
         }
+        let limit = (size / 16).max(512);
         let mut buf = Vec::new();
         loop {
+            // What was inserted is parsed anyway, but twice if an attempt fails. That
+            // is only worth it for an insertion shorter than what is left out.
             let filled: usize = holes.iter().map(|h| h.old.len()).sum();
             let around = size - filled - insert.len();
-            if work.submitted + around > (size / 16).max(512) {
+            if work.submitted + around > limit || insert.len() > filled {
                 holes.clear()
             }
             buf.clear();
@@ -765,6 +770,7 @@ impl<G: Grammar> Document<G> {
                     };
                     let more = h.old.start + buf.len();
                     while h.items.start < h.items.end
+                        && h.old.start < more + limit
                         && (h.old.start < more || !lang.item(h.parent, h.items.start))
                     {
                         h.old.start += h.parent.child(h.items.start)?.1.width();
