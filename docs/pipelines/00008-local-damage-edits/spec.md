@@ -141,8 +141,9 @@ helped 61 of the 17,003 places, so it isn't worth its code.
   Without its `{`, an object's members are read as items of a list.
 - **A bracket that moves a list with several errors to another place**, such as the
   first `{` of `{"a":1,"data":[ … ]}`. Each attempt splits the list at one error.
-  At 10,000 records, 5 errors take 0.3 ms, and 10 errors 12 ms. `main` takes 5 ms,
-  and Lezer 0.1 ms.
+  At 10,000 records with the errors spread evenly, 5 errors take 0.3 ms, and 10
+  errors 12 ms. `main` takes 5 ms, and Lezer 0.1 ms. Errors next to each other
+  cost less, and a shorter list allows fewer.
 - **A quote with no other quote or line break after it.** The string is then the
   rest of the document. Lezer reads all of it too, but is faster: at 290,000
   units, 1.6 ms against 2.4 ms when the quote is typed, and 0.2 ms against
@@ -293,4 +294,4 @@ that parses the whole document takes no longer.
   takes 4.4 ms instead of 3.9 ms at 40,000 numbers. The attempts that fail first
   parse 5% more text, which explains part of it.
 - **Size.** The three modules with JSON grow by 28 to 31 KB. That is 10% for the
-  editor, 11% for syntax and 31% for JSON alone.
+  editor, 11% for syntax and 32% for JSON alone.
