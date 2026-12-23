@@ -45,9 +45,9 @@ pub trait Grammar: Copy {
     /// Lossless fallback for a malformed root.
     fn error_kinds(self) -> (Self::Node, Self::Token);
     /// Safe entry point for a single token in its parent. Return one only if the
-    /// rest of the tree and its errors stay the same, whatever the token becomes.
-    /// The engine only checks for errors that touch the token. So recovery must
-    /// not judge other text by which value follows it.
+    /// rest of the tree and its errors stay the same, whatever the token becomes,
+    /// unless an error touches it. So recovery must not judge other text by which
+    /// value follows it.
     fn restart(self, _parent: &Green<Self>, _index: usize) -> Option<Self::Entry> {
         None
     }
@@ -57,7 +57,8 @@ pub trait Grammar: Copy {
     fn item(self, _parent: &Green<Self>, _index: usize) -> bool {
         false
     }
-    /// Whether two kinds of list read an item without errors the same way.
+    /// Whether two kinds of list read items without errors, and all that is
+    /// between them, the same way.
     fn alike(a: Self::Node, b: Self::Node) -> bool {
         a == b
     }
@@ -717,9 +718,6 @@ impl<G: Grammar> Document<G> {
             &mut looks,
             &mut holes,
         );
-        if looks == 0 {
-            holes.clear()
-        }
         let limit = (size / 16).max(512);
         let mut buf = Vec::new();
         loop {
@@ -727,7 +725,7 @@ impl<G: Grammar> Document<G> {
             // is only worth it for an insertion shorter than what is left out.
             let filled: usize = holes.iter().map(|h| h.old.len()).sum();
             let around = size - filled - insert.len();
-            if work.submitted + around > limit || insert.len() > filled {
+            if work.submitted + around > limit || insert.len() > filled || looks == 0 {
                 holes.clear()
             }
             buf.clear();
@@ -776,13 +774,22 @@ impl<G: Grammar> Document<G> {
                         holes.clear();
                         continue;
                     };
-                    let more = h.old.start + buf.len();
+                    let mut more = h.old.start + buf.len();
+                    let mut inner = Vec::new();
                     while h.items.start < h.items.end
                         && h.old.start < more + limit
                         && (h.old.start < more || !lang.item(h.parent, h.items.start))
                     {
-                        h.old.start += h.parent.child(h.items.start)?.1.width();
-                        h.items.start += 1
+                        let child = h.parent.child(h.items.start)?.1;
+                        let start = h.old.start;
+                        h.old.start += child.width();
+                        h.items.start += 1;
+                        // Too long to take in, but the items in it may still fit.
+                        if child.width() > limit {
+                            let groups = &mut h.groups.clone();
+                            self.holes(child, start, &range, groups, &mut looks, &mut inner);
+                            more = h.old.start
+                        }
                     }
                     if h.items.is_empty() {
                         holes.remove(filled);
@@ -790,6 +797,7 @@ impl<G: Grammar> Document<G> {
                         h.run = h.parent.run(h.items.clone());
                         h.errors = self.errors_in(&h.run, h.old.clone())
                     }
+                    holes.splice(filled..filled, inner);
                 }
             }
         }

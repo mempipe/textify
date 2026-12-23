@@ -431,8 +431,20 @@ fn edits_around_the_outermost_value() {
             after.local(after.value(n - 1), "2");
             after.local(end..end + 12, "").error_count(0);
         }
-        let e = Editor::open(&format!(r#"{{"data":{list},"next":1}}"#));
-        e.local(0..1, "").local(0..0, "{").error_count(0);
+        // The members can't stay as they are, but the records in them can.
+        for text in [
+            format!(r#"{{"data":{list},"next":1}}"#),
+            format!(r#"{{"a":1,"data":{list},"next":1}}"#),
+            format!(r#"{{"a":1,"r":{{"b":2,"data":{list}}},"more":{list}}}"#),
+            format!(r#"{{"a":1,"data":{list}x,"next":1}}"#),
+        ] {
+            let e = Editor::open(&text);
+            let errors = e.doc.diagnostics().len();
+            e.local(0..1, "").local(0..0, "{").error_count(errors);
+            for (at, c) in [(0, "\""), (1, "}")] {
+                e.local(at..at, c).local(at..at + 1, "").error_count(errors);
+            }
+        }
     }
 }
 /// The items after a list's end, or without its `[`, are still read as items.
