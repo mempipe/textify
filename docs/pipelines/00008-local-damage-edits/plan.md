@@ -23,3 +23,6 @@
 - [x] Valid documents. `moon run benchmarks:run` on `JSON pretty` and
   `JSON minified`, before and after. The spec lists what costs more.
 - [x] `moon check --all`, and the tests on Rust 1.88.
+- [ ] Not tested: the limit on the search after a failed attempt. Only its time
+  shows. A quote typed before 100,000 numbers without commas took 31 ms without
+  it, natively, and takes 3.8 ms in Wasm now.

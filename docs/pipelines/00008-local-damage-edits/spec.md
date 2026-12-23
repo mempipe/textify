@@ -56,14 +56,17 @@ then doesn't stop where the engine left items out. The engine puts about as
 much text again back in, and parses once more.
 
 All attempts together may parse a sixteenth of the document, or 512 units if
-that is more. Inserted text isn't counted, so pasting stays local. An attempt
-that would go past the limit isn't made, and the whole document is parsed.
-Without a limit, an edit that has to read everything took twice as long as a
-full parse.
+that is more. An attempt that would go past the limit isn't made, and the whole
+document is parsed. Without a limit, an edit that has to read everything took
+twice as long as a full parse.
 
-Looking for items is limited too, to one child for every 64 units. In 100,000
-numbers without commas there are none to find, and looking through all of them
-took 14 times as long as a full parse.
+Inserted text isn't counted, so pasting stays local. But it is parsed again if
+the attempt fails, so an attempt is only made when more text is left out than
+inserted.
+
+Looking for items is limited too, to one child for every 64 units, or 1,024 if
+that is more. In 100,000 numbers without commas there are none to find, and
+looking through all of them took 14 times as long as a full parse.
 
 ### D4 — Follow a closing bracket to where it leads
 
@@ -91,26 +94,30 @@ Any other text after the outermost value was one error. It is now read as a
 list without brackets, so it keeps its syntax. That covers a missing outermost
 `{` or `[`, and several values in a row, one on each line.
 
-Two more rules came from comparing with Lezer:
+Three more rules came from comparing with Lezer:
 
-- A bracket between a key and its colon is skipped, because only a colon belongs
-  there.
+- A bracket is skipped if the unit right after it shows that it splits a member:
+  between a key and its colon, a closing one between a colon and its value, or an
+  opening one between a value and its comma.
 - An open string leaves out the commas, brackets and blanks at the end of its
   line. They were likely there before the string was typed.
+- An object ends where a `{` or `[` starts a line without a comma before it. That
+  is the next record, as in JSON Lines. Without this rule, an unfinished record
+  took in all the records after it.
 
 Every single wrong character was tried at 17,003 places in seven kinds of
 document, before and after:
 
 | | Before | After |
 | --- | ---: | ---: |
-| Errors in total | 79,692 | 46,205 |
-| Documents with 100 errors or more | 292 | 51 |
+| Errors in total | 79,692 | 40,613 |
+| Documents with 100 errors or more | 292 | 40 |
 | Documents where one error covers more than 50 units | 163 | 0 |
 
 Some mistakes list more errors than before. Each of them used to be one error
 that covered the whole document.
 
-One of the 51 is a `[` typed before a value in a long object. The members after
+One of the 40 is a `[` typed before a value in a long object. The members after
 it are then in a list, and each of them is an error. The text allows that
 reading, so a rule can't avoid it.
 
@@ -118,21 +125,22 @@ The same was done against Lezer, with one more document that is pretty-printed:
 
 | | Textify | Lezer |
 | --- | ---: | ---: |
-| Errors, lists of 2 records | 27,337 | 15,413 |
-| Errors, lists of 60 records | 54,468 | 135,539 |
-| Units marked, lists of 2 records | 13,603 | 112,278 |
-| Units marked, lists of 60 records | 26,148 | 5,109,995 |
+| Errors, lists of 2 records | 24,973 | 15,413 |
+| Errors, lists of 60 records | 48,411 | 135,539 |
+| Units marked, lists of 2 records | 13,227 | 112,278 |
+| Units marked, lists of 60 records | 24,871 | 5,109,995 |
 
 So Textify loses the syntax of much less text, but lists more errors in small
-documents. Lezer is clearly better at about 1 mistake in 20. Most of those are an
-opening bracket that doesn't belong, as in `"id":{0,`. Textify takes it as
-meant. A rule to skip it after a value was tried and dropped, because `{,` can
-also start the next record.
+documents. Lezer is clearly better at about 1 mistake in 30. Most of those are a
+bracket that could be meant, as in `"id":{0,`, or a closing one after a comma. A
+rule for the first one was tried. It helped 61 of the 17,003 places, so it isn't
+worth its code.
 
 ## What still parses the whole document
 
 - **A bracket that moves records into another kind of group.** Without its `[`,
-  a plain list is read as text after its first record.
+  a plain list is read as text after its first record. In JSON Lines, a `[` typed
+  in a record takes in the records after it until its `]` is typed.
 - **A quote with no other quote or line break after it.** The string is then the
   rest of the document. Lezer reads all of it too, but is faster: at 290,000
   units, 1.6 ms against 2.4 ms when the quote is typed, and 0.2 ms against
@@ -159,5 +167,5 @@ characters, not the rest of the document. Two things speak against copying it:
   Typing inside a token costs the same as before.
 - **Documents of a few records.** An edit there that parses everything can take
   up to 0.01 ms longer. The operator has seen this and hasn't decided on it.
-- **Size.** Modules with JSON grow by 23 to 24 KB, which is 8% for the editor
-  and 26% for JSON alone.
+- **Size.** Modules with JSON grow by 25 to 26 KB, which is 8% for the editor
+  and 28% for JSON alone.
