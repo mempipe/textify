@@ -34,7 +34,7 @@ A language that embeds another lexes the lines it owns, and hands each other lin
 
 `crates/adapters` connects the engine and the languages to an outside environment. Today that is WebAssembly. Adapters may use any engine or language crate.
 
-- **`textify-session`**: edits text in a language chosen at run time.
+- **`textify-session`**: edits text in a language chosen at run time, and reads its syntax.
 - **`textify-adapter`**: inspects syntax. Its features select languages, for smaller modules.
 
 [`packages/textify-wasm`](../packages/textify-wasm) builds these into modules and wraps them in JavaScript.
@@ -44,6 +44,10 @@ A language that embeds another lexes the lines it owns, and hands each other lin
 `crates/tooling` supports development. Nothing that ships depends on it.
 
 - **`textify-bench`**: the code that [`benchmarks/`](../benchmarks/README.md) measures.
+
+### Examples
+
+[`examples`](../examples) shows a host using the JavaScript package. A UI library such as CodeMirror is a dependency of its example only.
 
 ## Which crate uses which
 
@@ -67,7 +71,7 @@ Tests may reach further. The editor's tests use the language crates, for example
 - The engine never depends on a language, an extension or an adapter.
 - A language depends on `textify-syntax`, and on another language only as an option.
 - Yrs stays inside `textify-yrs`. `moon run textify-yrs:isolation` checks this.
-- JavaScript and UI dependencies stay out of every Rust crate.
+- JavaScript and UI dependencies stay out of every Rust crate. UI dependencies stay out of `packages/` too.
 
 Only the Yrs rule has its own check. The others are kept by review.
 
