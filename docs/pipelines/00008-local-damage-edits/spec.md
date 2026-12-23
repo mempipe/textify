@@ -48,9 +48,13 @@ records it took about 0.3 ms, and a full parse took 7 ms.
 
 A new quote or bracket can change how the text after it is read. The grammar
 then doesn't stop where the engine left items out. The engine puts about as
-much text again back in, and parses once more. If an item is too long for that,
-the items in it are left out instead. In `{"a":1,"data":[ … ]}` without its `{`,
-the member can't go back, but its records can.
+much text again back in, and parses once more. Two things keep that text short:
+
+- If an item is too long to put in, the items in it are left out instead. In
+  `{"a":1,"data":[ … ]}` without its `{`, the member can't go back, but its
+  records can.
+- If a run has an error, it is split there. The items before the error can then
+  move without it.
 
 All attempts together may parse a sixteenth of the document, or 512 units if
 that is more. An attempt that would go past the limit isn't made, and the whole
@@ -172,6 +176,11 @@ records:
 
 Removing the bracket clears every error. The operator accepted this gap.
 
+A `}` in such a list has the same effect, as in `"b":[0},1,2]`, also without a
+blank. It is only skipped if a group follows the comma. At 40,000 numbers it takes
+4.3 ms and lists 128 errors. `main` takes 3.8 ms and lists as many. Lezer takes
+0.2 ms and lists 1. This one awaits approval.
+
 **Why there is no rule for it.** Two were tried:
 
 - Skip the `]` if a number follows the blank. This breaks the rule that an edit
@@ -245,15 +254,17 @@ up to 128 errors for each mistake.
 
 ## What costs more than before
 
-The operator accepted these, except the first, which awaits approval. The first
-four are exceptions to the intent. It says that valid documents edit as fast as
-before, and that an edit that parses the whole document takes no longer.
+The operator accepted these, except two that await approval: the first, and the
+size, which was 8% and 28% when it was accepted. The first four are exceptions to
+the intent. It says that valid documents edit as fast as before, and that an edit
+that parses the whole document takes no longer.
 
 - **Text after the outermost value.** It used to be one error without syntax,
   which is quick to make. Now it is parsed as a list, so it takes as long as a
   valid one. Without that, D4 couldn't keep its syntax. This matters in JSON Lines,
-  and in an object with thousands of members that loses its brackets. An object
-  around a long list isn't affected. These are medians in Wasm:
+  and in an object with hundreds of members or more that loses its brackets. An
+  object around a few long lists isn't affected. These are medians in Node, with
+  Textify in Wasm and Lezer in JavaScript:
 
   | 10,000 records | Before | Now | Lezer |
   | --- | ---: | ---: | ---: |
@@ -263,7 +274,7 @@ before, and that an edit that parses the whole document takes no longer.
   | Object, delete the first `{` | 5 ms | 13 ms | 88 ms |
   | Object, type a `}` after the first `{` | 5 ms | 13 ms | 87 ms |
   | Object, type a `"` before the first `{` | 5 ms | 14 ms | 187 ms |
-  | Object, undo one of these three | 5 ms | 9 ms | 66 ms |
+  | Object, undo any of these three | 5 ms | 8 to 9 ms | 66 to 67 ms |
 
   JSON Lines has the record described above on each line. The object is
   `{"k0":{ … },"k1":{ … }, … }` with the same records and no blanks.
@@ -276,5 +287,5 @@ before, and that an edit that parses the whole document takes no longer.
 - **Some edits that parse a long document.** Typing the `]` in `"b":[0,] 1, 2, … ]`
   takes 4.4 ms instead of 3.9 ms at 40,000 numbers. The attempts that fail first
   parse 5% more text, which explains part of it.
-- **Size.** Modules with JSON grow by 26 to 27 KB, which is 9% for the editor
-  and 29% for JSON alone.
+- **Size.** The three modules with JSON grow by 28 to 31 KB. That is 10% for the
+  editor, 11% for syntax and 31% for JSON alone.
