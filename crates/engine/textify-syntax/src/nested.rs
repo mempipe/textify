@@ -789,8 +789,9 @@ impl<G: Grammar> Document<G> {
                         // The items in a long one may still fit, so less is parsed.
                         if child.width() > 512 {
                             let groups = &mut h.groups.clone();
+                            let known = parts.len();
                             self.holes(child, at, &range, groups, &mut looks, &mut parts);
-                            more += child.width()
+                            more += parts[known..].iter().map(|h| h.old.len()).sum::<usize>()
                         }
                         at += child.width();
                         items.start += 1

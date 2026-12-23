@@ -447,6 +447,31 @@ fn edits_around_the_outermost_value() {
         }
     }
 }
+/// Nothing in a long string can be left out, so it has to be parsed.
+#[test]
+fn a_quote_among_long_items() {
+    let long = "a".repeat(600);
+    for item in [
+        format!(r#""{long}""#),
+        format!(r#"{{"t":"{long}","v":1}}"#),
+        format!(r#"{{"t":"{long}","tags":["a","b"],"s":"{long}"}}"#),
+    ] {
+        for n in [250, 2_500] {
+            let e = Editor::open(&format!("[{}]", vec![item.as_str(); n].join(",")));
+            // The closing quote of the first long string, and of one further on.
+            let quote = item.find(&long).unwrap() + long.len() + 1;
+            for at in [quote, quote + (n / 2) * (item.len() + 1)] {
+                let open = e.edit(at..at + 1, "");
+                let closed = open.edit(at..at, "\"");
+                closed.error_count(0);
+                for e in [open, closed] {
+                    let work = e.doc.work();
+                    assert!(work.submitted <= 12 * item.len(), "{n} {work:?}");
+                }
+            }
+        }
+    }
+}
 /// Items without errors can move, even if there is an error in their list.
 #[test]
 fn an_error_among_items_that_move() {
