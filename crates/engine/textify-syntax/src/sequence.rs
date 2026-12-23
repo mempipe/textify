@@ -260,6 +260,57 @@ pub(super) fn visit_range<L: Piece>(
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Blocks and pieces [`visit_touching`] has looked at.
+    pub static LOOKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Visit the pieces that overlap a range or touch either end, with where each
+/// starts. Unlike [`visit_range`], this finds empty pieces.
+pub(super) fn visit_touching<L: Piece>(
+    seq: &Seq<L>,
+    start: usize,
+    r: &std::ops::Range<usize>,
+    f: &mut impl FnMut(&L, usize),
+) {
+    fn walk<L: Piece>(
+        t: &Tree<L>,
+        mut start: usize,
+        r: &std::ops::Range<usize>,
+        f: &mut impl FnMut(&L, usize),
+    ) {
+        #[cfg(test)]
+        LOOKED.set(LOOKED.get() + 1);
+        if start > r.end || start + t.width < r.start {
+            return;
+        }
+        match &t.data {
+            Data::Pair(a, b) => {
+                walk(a, start, r, f);
+                walk(b, start + a.width, r, f)
+            }
+            Data::Leaf(items) => {
+                for item in items {
+                    #[cfg(test)]
+                    LOOKED.set(LOOKED.get() + 1);
+                    if start > r.end {
+                        break;
+                    }
+                    let end = start + item.width();
+                    if end >= r.start {
+                        f(item, start)
+                    }
+                    start = end
+                }
+            }
+        }
+    }
+    if let Some(t) = seq {
+        walk(t, start, r, f)
+    }
+}
+
 /// Move children into new sequence leaves without a clone and drop per token.
 pub(super) fn drain_tail<L: Piece>(v: &mut Vec<L>, start: usize) -> Seq<L> {
     fn build<L: Piece>(items: &mut impl Iterator<Item = L>, n: usize) -> Seq<L> {
