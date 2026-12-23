@@ -149,7 +149,7 @@ for (const count of [100, 1000, 10000]) {
     const units = measure(openCounter, workload, 1).samples.flat()
     reach.push([name, ...[...units, ...widest].map(cell => cell.toLocaleString('en'))])
   }
-  const steps = ['Delete it', 'Type there', 'Type at the end', 'Put it back']
+  const steps = ['Delete it', 'Type there', 'Type in the last record', 'Put it back']
   console.log(`\n## ${count.toLocaleString('en')} records, ${source.length.toLocaleString('en')} units`)
   console.log(`\nMilliseconds, median:\n\n${table(['Missing', 'Engine', ...steps], time)}`)
   console.log(`\nUnits Textify parses, and the longest text one error covers:\n\n${table(['Missing', ...steps, ...Object.keys(engines).map(name => `Longest error, ${name}`)], reach)}`)

@@ -38,12 +38,16 @@ A run may go back only if a full parse would read it the same way there.
   into the same groups. If the edit may have changed that text, the item is
   parsed again.
 
+In JSON, an item comes after a bracket or a comma. A group may also come after
+a blank and a missing comma, as each record of a JSON Lines file does. Nothing
+else may, because an error in the text before it could go on into it.
+
 The list of errors stops at 128. While it is full, the engine reads later
 errors from the tree, so an error token must say so with `is_error`. If a
 repair leaves room in the list, that can visit the rest of the tree. At 10,000
 records it took about 0.3 ms, and a full parse took 7 ms.
 
-### D3 — Limit what failed attempts may cost
+### D3 — Limit what looking and failing may cost
 
 Proposed: awaiting operator approval.
 
@@ -51,11 +55,19 @@ A new quote or bracket can change how the text after it is read. The grammar
 then doesn't stop where the engine left items out. The engine puts about as
 much text again back in, and parses once more.
 
-Those attempts together may parse a sixteenth of the document, or 256 units if
-that is more. After that, the whole document is parsed. Without a limit, an
-edit that has to read everything took twice as long as a full parse.
+All attempts together may parse a sixteenth of the document, or 512 units if
+that is more. Inserted text isn't counted, so pasting stays local. An attempt
+that would go past the limit isn't made, and the whole document is parsed.
+Without a limit, an edit that has to read everything took twice as long as a
+full parse.
+
+Looking for items is limited too, to one child for every 64 units. In 100,000
+numbers without commas there are none to find, and looking through all of them
+took 14 times as long as a full parse.
 
 ### D4 — Follow a closing bracket to where it leads
+
+Overturns: 00007 D1
 
 Proposed: awaiting operator approval.
 
@@ -79,21 +91,43 @@ Any other text after the outermost value was one error. It is now read as a
 list without brackets, so it keeps its syntax. That covers a missing outermost
 `{` or `[`, and several values in a row, one on each line.
 
+Two more rules came from comparing with Lezer:
+
+- A bracket between a key and its colon is skipped, because only a colon belongs
+  there.
+- An open string leaves out the commas, brackets and blanks at the end of its
+  line. They were likely there before the string was typed.
+
 Every single wrong character was tried at 17,003 places in seven kinds of
 document, before and after:
 
 | | Before | After |
 | --- | ---: | ---: |
-| Errors in total | 79,692 | 50,719 |
-| Documents with 100 errors or more | 292 | 59 |
+| Errors in total | 79,692 | 46,205 |
+| Documents with 100 errors or more | 292 | 51 |
 | Documents where one error covers more than 50 units | 163 | 0 |
 
 Some mistakes list more errors than before. Each of them used to be one error
 that covered the whole document.
 
-One of the 59 is a `[` typed before a value in a long object. The members after
+One of the 51 is a `[` typed before a value in a long object. The members after
 it are then in a list, and each of them is an error. The text allows that
 reading, so a rule can't avoid it.
+
+The same was done against Lezer, with one more document that is pretty-printed:
+
+| | Textify | Lezer |
+| --- | ---: | ---: |
+| Errors, lists of 2 records | 27,337 | 15,413 |
+| Errors, lists of 60 records | 54,468 | 135,539 |
+| Units marked, lists of 2 records | 13,603 | 112,278 |
+| Units marked, lists of 60 records | 26,148 | 5,109,995 |
+
+So Textify loses the syntax of much less text, but lists more errors in small
+documents. Lezer is clearly better at about 1 mistake in 20. Most of those are an
+opening bracket that doesn't belong, as in `"id":{0,`. Textify takes it as
+meant. A rule to skip it after a value was tried and dropped, because `{,` can
+also start the next record.
 
 ## What still parses the whole document
 
@@ -104,6 +138,18 @@ reading, so a rule can't avoid it.
   units, 1.6 ms against 2.4 ms when the quote is typed, and 0.2 ms against
   0.7 ms when it is removed. For each letter in the string, Textify takes
   0.4 ms and Lezer 1.6 ms.
+- **Values or members with no commas between them**, unless each one is an
+  object or an array. For 40,000 members that takes 4.9 ms in Wasm. It took
+  5.9 ms before this pipeline, and Lezer takes 0.9 ms.
+
+That open quote is also the one case where Lezer marks far less: one or two
+characters, not the rest of the document. Two things speak against copying it:
+
+- It makes a half-typed sentence worse, because each comma in it adds errors.
+  In a record without its closing quote, 1.3 errors become 3.2 on average.
+- Whether a string is open depends on every quote after it. Items that were left
+  out would need checking again whenever a quote is typed further on, so the
+  engine would have to keep how far each item looked ahead, as Lezer does.
 
 ## What costs more than before
 
@@ -111,9 +157,7 @@ reading, so a rule can't avoid it.
   instead of 4 µs. Inserting a record takes about 3 µs natively instead of
   2.5 µs, and typing at the very start of a number 4.5 µs instead of 1 µs.
   Typing inside a token costs the same as before.
-- **Opening.** Minified JSON takes about 5% longer in Wasm. Pretty-printed JSON
-  takes the same, and so do both natively.
 - **Documents of a few records.** An edit there that parses everything can take
   up to 0.01 ms longer. The operator has seen this and hasn't decided on it.
-- **Size.** Modules with JSON grow by 21 to 23 KB, which is 7% for the editor
+- **Size.** Modules with JSON grow by 23 to 24 KB, which is 8% for the editor
   and 26% for JSON alone.

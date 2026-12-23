@@ -9,9 +9,10 @@
   `one_mistake_covers_little` tries each one in four kinds of document.
 - [x] The engine and the JSON grammar. `cargo test -p textify-syntax` covers
   the same contract with two grammars that aren't JSON.
-- [x] A temporary fuzzer compared 7.5 million edits to short broken documents,
-  and 0.8 million around 128 errors, with a fresh parse. It found no
-  difference.
+- [x] A temporary fuzzer compared 9 million edits with a fresh parse: short
+  broken documents, lists without commas, nesting around the limit, and lists
+  around 128 errors. Part of it ran without the engine's shortcuts for small
+  groups and its limits on cost. It found no difference.
 - [x] Recovery before and after, for every single wrong character at 17,003
   places. The spec has the table.
 - [x] Lezer. `moon run benchmarks:recovery -- --lezer`, recorded in
