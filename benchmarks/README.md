@@ -40,7 +40,7 @@ moon run benchmarks:recovery -- --lezer
 
 It deletes one character from the middle of a JSON document, types a letter there, types one at the end, and puts the character back. It does this for a comma, a colon, a quote and an opening bracket, in 100, 1,000 and 10,000 records of `JSON pretty`.
 
-- **The first table is time.** Use the 10,000 records to see whether an edit depends on the size of the document.
+- **The first table is time.** Compare the three sizes to see whether an edit depends on the size of the document.
 - **The second table is how much text Textify parses.** It is the same on every run, so a change to it is a change in the engine. About the whole document means the edit wasn't local.
 - **The longest error** shows how much text loses its syntax. An editor can't highlight inside it.
 
