@@ -236,6 +236,52 @@ fn a_long_list_without_items() {
     assert_eq!(next.work().mode, Mode::Full);
     assert!(ASKED.get() < 100_000 / 8);
 }
+/// The same, where the text between two items has no errors.
+#[test]
+fn an_error_far_from_the_last_item() {
+    #[derive(Clone, Copy)]
+    struct Units;
+    impl Grammar for Units {
+        type Token = Token;
+        type Node = Node;
+        type Entry = ();
+        const DEPTH: usize = usize::MAX;
+        fn root(self) {}
+        fn error_kinds(self) -> (Node, Token) {
+            (Node::Program, Token::Bad)
+        }
+        fn parse(self, _: (), b: &mut Builder<'_, Self>) -> Result<(), usize> {
+            Err(b.position())
+        }
+        fn recover(self, b: &mut Builder<'_, Self>) -> bool {
+            b.start(Node::Program);
+            while b.reuse() || b.peek().is_some() {
+                match b.peek() {
+                    // A quote takes in all that follows.
+                    Some(39) if b.after().is_some() => return false,
+                    Some(39) => b.issue(Token::Bad, b.remaining().len()),
+                    Some(63) => b.issue(Token::Bad, 1),
+                    Some(59) => b.token(Token::Semicolon, 1),
+                    Some(_) => b.token(Token::Word, 1),
+                    None => {}
+                }
+            }
+            b.finish();
+            true
+        }
+        fn item(self, units: &Green<Self>, i: usize) -> bool {
+            ASKED.set(ASKED.get() + 1);
+            i == 0 || units.child(i - 1).unwrap().1.kind() == Kind::Token(Token::Semicolon)
+        }
+    }
+    let text = format!("a;b;{}?;c;", "d".repeat(100_000));
+    let d = Document::new(Units, &u(&text));
+    assert_eq!(d.diagnostics().len(), 1);
+    ASKED.set(0);
+    let next = d.edit(0..0, &u("'")).unwrap();
+    assert_eq!(next.work().mode, Mode::Full);
+    assert!(ASKED.get() < 100_000 / 8, "{}", ASKED.get());
+}
 /// Only the first 128 errors are listed. The tree has the ones after them.
 #[test]
 fn a_full_list_is_filled_from_the_tree() {

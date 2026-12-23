@@ -783,10 +783,10 @@ impl<G: Grammar> Document<G> {
                     let mut more = at + buf.len();
                     while !items.is_empty()
                         && at < more + limit
-                        && (at < more || !lang.item(h.parent, items.start))
+                        && (at < more || !self.item(h.parent, items.start, &mut looks))
                     {
                         let child = h.parent.child(items.start)?.1;
-                        // Too long to take in, but the items in it may still fit.
+                        // The items in a long one may still fit, so less is parsed.
                         if child.width() > 512 {
                             let groups = &mut h.groups.clone();
                             self.holes(child, at, &range, groups, &mut looks, &mut parts);
@@ -799,7 +799,7 @@ impl<G: Grammar> Document<G> {
                         let hole = |items| self.hole(h.parent, h.start, items, &h.groups);
                         let rest = hole(items);
                         // The items before an error can move without it.
-                        if let Some((clean, others)) = self.split(&rest) {
+                        if let Some((clean, others)) = self.split(&rest, &mut looks) {
                             parts.extend([hole(clean), hole(others)])
                         } else {
                             parts.push(rest)
@@ -833,12 +833,12 @@ impl<G: Grammar> Document<G> {
         }
     }
     /// The items before the first one with an error, and the others.
-    fn split(&self, h: &Hole<'_, G>) -> Option<(Range<usize>, Range<usize>)> {
+    fn split(&self, h: &Hole<'_, G>, looks: &mut usize) -> Option<(Range<usize>, Range<usize>)> {
         let error = h.old.start + h.errors.as_ref()?.first()?.range.start;
         let error = h.parent.covering((error - h.start).checked_sub(1)?)?;
-        let item = |i: &usize| self.grammar.item(h.parent, *i);
-        let last = (h.items.start..error).rev().find(item)?;
-        let next = (last + 1..h.items.end).find(item)?;
+        let mut item = |i: &usize| self.item(h.parent, *i, looks);
+        let last = (h.items.start..error).rev().find(&mut item)?;
+        let next = (last + 1..h.items.end).find(&mut item)?;
         Some((h.items.start..last + 1, next..h.items.end))
     }
     /// Copy a part of the old text, with the edit made if it is in there.
@@ -912,6 +912,12 @@ impl<G: Grammar> Document<G> {
             },
         })
     }
+    /// Whether a child is an item. Once there are no looks left, all of them are,
+    /// so that searches stop. What they found is then not used.
+    fn item(&self, g: &Green<G>, i: usize, looks: &mut usize) -> bool {
+        *looks = looks.saturating_sub(1);
+        *looks == 0 || self.grammar.item(g, i)
+    }
     /// Find the items on either side of an edit. The rest of the text is parsed,
     /// so the groups in it are searched too.
     fn holes<'a>(
@@ -930,10 +936,7 @@ impl<G: Grammar> Document<G> {
         }
         groups.push(kind);
         let count = g.child_count();
-        let mut item = |i: &usize| {
-            *looks = looks.saturating_sub(1);
-            *looks == 0 || self.grammar.item(g, *i)
-        };
+        let mut item = |i: &usize| self.item(g, *i, looks);
         let start = |i: usize| at + g.boundary(i).unwrap();
         // At least one unit has to stand between an item and the edit.
         let before = match edit.start.checked_sub(at + 1) {
