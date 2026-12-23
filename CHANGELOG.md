@@ -33,6 +33,6 @@ The `textify` crate is now `textify-syntax`. Depend on the new name, and replace
 
 - The API may change.
 - Each language covers a subset. See [Language limitations](README.md#language-limitations).
-- Some broken JSON makes each edit parse the whole document again until it is repaired. See [Language limitations](README.md#language-limitations).
+- Some edits to broken JSON parse the whole document again. See [Language limitations](README.md#language-limitations).
 - Many scattered edits split the shared text into smaller runs, which makes later reads slower.
 - Rendering, input and undo are left to the host.

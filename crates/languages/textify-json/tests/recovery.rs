@@ -264,8 +264,7 @@ fn neighboring_errors() {
         e.local(e.value(500), "2").error_count(repaired);
     }
 }
-/// These errors can't be recovered alone, because quotes or commas around them
-/// are in doubt. The list they are in still ends where it did.
+/// The list these errors are in still ends where it did.
 #[test]
 fn errors_around_strings() {
     for n in SIZES {
@@ -281,6 +280,80 @@ fn errors_around_strings() {
             assert!(e.doc.error().is_some());
             for id in [n - 1, 0] {
                 e.local(e.value(id), "2").local(1..1, "0,");
+            }
+        }
+    }
+}
+/// Deleting a comma or a colon damages one record, and so does typing there.
+#[test]
+fn deleted_separators() {
+    let record = r#"{"id":50,"s":"a","t":true,"l":[1],"v":1}"#;
+    for n in SIZES {
+        let e = Editor::open(&json(n).replacen(r#"{"id":50,"v":1}"#, record, 1));
+        let start = e.value(50).start + 2 - record.len();
+        for (i, c) in record
+            .char_indices()
+            .filter(|(_, c)| matches!(c, ',' | ':'))
+        {
+            let at = start + i;
+            let broken = e.local(at..at + 1, "");
+            broken.error_count(1);
+            for letter in ["x", "7", "\n"] {
+                broken.local(at..at, letter).local(at..at + 1, "");
+            }
+            broken.local(broken.value(n - 1), "2");
+            broken.local(at..at, &c.to_string()).error_count(0);
+        }
+    }
+}
+/// A closing bracket that nothing matches is one error. The records after it
+/// are read as before.
+#[test]
+fn unmatched_brackets() {
+    let record = r#"{"id":50,"l":["a","b"],"o":{"p":1},"v":1}"#;
+    for n in SIZES {
+        let list = json(n).replacen(r#"{"id":50,"v":1}"#, record, 1);
+        for (text, objects) in [
+            // The record's own object is gone, and the one inside it is left.
+            (list.replacen(r#"{"id":50"#, r#""id":50"#, 1), n),
+            (list.replacen(r#"["a""#, r#""a""#, 1), n),
+            (list.replacen(r#"{"p""#, r#""p""#, 1), n),
+            (list.replacen(r#""b"],"#, r#""b"]],"#, 1), n),
+            (list.replacen(record, &format!("{record}}}"), 1), n),
+            (list.replacen(record, &format!("}},{record}"), 1), n),
+        ] {
+            let e = Editor::open(&text);
+            assert_eq!(e.objects().len(), objects, "{text:.900}");
+            let widths = e.doc.diagnostics().iter().map(|d| d.range.len());
+            assert!(widths.max() < Some(10), "{:?}", e.doc.diagnostics());
+            for id in [0, n - 1] {
+                e.local(e.value(id), "2");
+            }
+            // An error after the bracket is still found.
+            let count = e.doc.diagnostics().len();
+            e.local(e.value(n - 1), "").error_count(count + 1);
+        }
+    }
+}
+/// Text after the outermost value belongs to it only if it goes on like a list.
+#[test]
+fn text_after_the_outermost_value() {
+    for (text, objects, count) in [
+        (r#"[{"a":1}] {"b":2}"#, 1, 1),
+        ("[{}]\n[{}]\n", 1, 1),
+        ("[{}]\n, {}]", 2, 1),
+        ("[{}] ] ", 1, 1),
+        ("[{}]}", 1, 1),
+        ("[{}]}, {}]", 2, 2),
+    ] {
+        let e = Editor::open(text);
+        assert_eq!(e.objects().len(), objects, "{text}");
+        e.error_count(count);
+        // Adding and removing what follows the bracket changes how it is read.
+        for at in 0..=e.text.len() {
+            for piece in PIECES {
+                let next = e.edit(at..at, piece);
+                next.edit(at..at + u(piece).len(), "");
             }
         }
     }
@@ -431,6 +504,8 @@ fn every_small_edit_of_broken_documents() {
         r#"[1,"a\",2],3"#,
         "[{},{:1},{\"k\" 2}]\n",
         "[\"a\n\",1,\"b\",,2]",
+        r#"[{"a":1},"b":2},[3]],4]"#,
+        r#"{"a":"b":[1},"c":2],3}, "d":{}} x"#,
     ] {
         let e = Editor::open(s);
         for i in 0..=e.text.len() {

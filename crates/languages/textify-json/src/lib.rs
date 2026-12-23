@@ -275,7 +275,15 @@ impl Grammar for Json {
             Entry::Document => {
                 b.start();
                 whitespace(b);
-                recover_value(b, depth);
+                let mut r = Recovery {
+                    last: match b.peek() {
+                        Some(123) => Some(125),
+                        Some(91) => Some(93),
+                        _ => None,
+                    },
+                    ..Default::default()
+                };
+                recover_value(b, depth, &mut r);
                 whitespace(b);
                 if !b.remaining().is_empty() {
                     b.issue(Invalid, b.remaining().len())
@@ -285,10 +293,18 @@ impl Grammar for Json {
             Entry::Items {
                 object,
                 allow_empty,
-            } if sealed(b.remaining(), depth) => {
+            } => {
+                // The groups around an item aren't known here. If the item
+                // has a bracket they could be waiting for, it isn't read alone.
+                let mut r = Recovery {
+                    braces: 1,
+                    brackets: 1,
+                    ..Default::default()
+                };
                 b.start();
-                recover_list(b, depth, object, allow_empty, None);
-                b.finish(Fragment)
+                recover_list(b, depth, object, allow_empty, None, &mut r);
+                b.finish(Fragment);
+                return !r.cut;
             }
             _ => return false,
         }
@@ -296,6 +312,12 @@ impl Grammar for Json {
     }
     fn restart(self, p: &Node, index: usize) -> Option<Entry> {
         let child = p.child(index)?.1.kind();
+        // Text after the outermost value changes how its bracket is read.
+        if p.child(p.child_count() - 1)?.1.kind() == Kind::Token(Invalid)
+            && p.kind() == Kind::Node(Root)
+        {
+            return None;
+        }
         match (p.kind(), child) {
             (Kind::Node(Object), Kind::Node(Member)) => Some(Entry::Property),
             (Kind::Node(Member), Kind::Token(String)) if index == 0 => Some(Entry::Key),
@@ -338,57 +360,57 @@ impl Grammar for Json {
     }
 }
 
-// A damaged item may be recovered locally only if quotation and group
-// boundaries are still isolated from their neighbours.
-fn sealed(s: &[u16], depth: usize) -> bool {
-    let mut stack = Vec::new();
-    let mut quoted = false;
-    let mut previous = None;
-    let mut escaped = false;
-    for &c in s {
-        if quoted {
-            if c < 32 {
-                return false;
-            }
-            if escaped {
-                escaped = false
-            } else if c == 92 {
-                escaped = true
-            } else if c == 34 {
-                quoted = false
-            }
+/// What recovery knows about the text around it.
+#[derive(Default)]
+struct Recovery {
+    /// Open groups that wait for a `}`, and for a `]`.
+    braces: usize,
+    brackets: usize,
+    /// The bracket that closes the document's outermost group.
+    last: Option<u16>,
+    /// The input ended inside a string or a group, or went too deep. An item
+    /// read alone would then go on differently in the whole document.
+    cut: bool,
+}
+impl Recovery {
+    fn waiting(&mut self, close: u16) -> &mut usize {
+        if close == 125 {
+            &mut self.braces
         } else {
-            match c {
-                34 => {
-                    if !matches!(previous, None | Some(58 | 44 | 91 | 123)) {
-                        return false;
-                    }
-                    quoted = true;
-                }
-                91 => stack.push(93),
-                123 => stack.push(125),
-                93 | 125 if stack.pop() != Some(c) => return false,
-                _ => (),
-            }
-        }
-        if !matches!(c, 9 | 10 | 13 | 32) {
-            previous = Some(c)
-        }
-        if depth + stack.len() > MAX_DEPTH {
-            return false;
+            &mut self.brackets
         }
     }
-    !quoted && stack.is_empty()
+    /// Closing brackets that end no group. The outermost group's own bracket
+    /// is one of them when a comma comes after it, so that one missing bracket
+    /// doesn't end the document early.
+    fn skip_unmatched(&mut self, b: &mut Input) {
+        let mut after = b.remaining().iter();
+        let comma = after.find(|c| !matches!(c, 9 | 10 | 13 | 32 | 93 | 125)) == Some(&44);
+        while let Some(c @ (93 | 125)) = b.peek() {
+            let waiting = *self.waiting(c);
+            if waiting > 1 || waiting == 1 && !(comma && self.last == Some(c)) {
+                return;
+            }
+            b.issue(Invalid, 1);
+            whitespace(b)
+        }
+    }
 }
-fn bad_atom(b: &mut Input) {
+fn bad_atom(b: &mut Input, r: &mut Recovery) {
     let s = b.remaining();
     if s.is_empty() {
         return;
     }
     let mut n = 1;
     if s[0] == 34 {
-        while n < s.len() && !matches!(s[n], 10 | 13) {
-            let c = s[n];
+        loop {
+            let Some(&c) = s.get(n) else {
+                r.cut = true;
+                break;
+            };
+            if matches!(c, 10 | 13) {
+                break;
+            }
             n += 1;
             if c == 34 {
                 break;
@@ -419,7 +441,7 @@ fn bad_atom(b: &mut Input) {
     }
     b.issue(Invalid, n)
 }
-fn recover_value(b: &mut Input, depth: usize) {
+fn recover_value(b: &mut Input, depth: usize, r: &mut Recovery) {
     match b.peek() {
         Some(123 | 91) if depth < MAX_DEPTH => {
             let object = b.peek() == Some(123);
@@ -430,25 +452,39 @@ fn recover_value(b: &mut Input, depth: usize) {
             };
             b.start();
             b.token(open, 1);
-            recover_list(b, depth + 1, object, true, Some(end));
+            *r.waiting(end) += 1;
+            recover_list(b, depth + 1, object, true, Some(end), r);
+            *r.waiting(end) -= 1;
             if b.peek() == Some(end) {
                 b.token(close, 1)
             } else {
+                r.cut |= b.peek().is_none();
                 b.issue(missing, 0)
             }
             b.finish(k)
         }
-        Some(123 | 91) => b.issue(Invalid, b.remaining().len()),
+        Some(123 | 91) => {
+            r.cut = true;
+            b.issue(Invalid, b.remaining().len())
+        }
         Some(44 | 93 | 125) | None => b.issue(MissingValue, 0),
         _ => {
             if value(b, depth).is_err() {
-                bad_atom(b)
+                bad_atom(b, r)
             }
         }
     }
 }
-fn recover_list(b: &mut Input, depth: usize, object: bool, empty: bool, stop: Option<u16>) {
+fn recover_list(
+    b: &mut Input,
+    depth: usize,
+    object: bool,
+    empty: bool,
+    stop: Option<u16>,
+    r: &mut Recovery,
+) {
     whitespace(b);
+    r.skip_unmatched(b);
     if empty && b.peek() == stop {
         return;
     }
@@ -457,10 +493,10 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, empty: bool, stop: Op
             b.issue(if object { MissingKey } else { MissingValue }, 0)
         } else if object {
             b.start();
-            if b.peek() == Some(58) {
+            if matches!(b.peek(), Some(58 | 91 | 123)) {
                 b.issue(MissingKey, 0)
             } else if string(b).is_err() {
-                bad_atom(b)
+                bad_atom(b, r)
             }
             whitespace(b);
             if b.peek() == Some(58) {
@@ -469,12 +505,13 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, empty: bool, stop: Op
                 b.issue(MissingColon, 0)
             }
             whitespace(b);
-            recover_value(b, depth);
+            recover_value(b, depth, r);
             b.finish(Member)
         } else {
-            recover_value(b, depth)
+            recover_value(b, depth, r)
         }
         whitespace(b);
+        r.skip_unmatched(b);
         match b.peek() {
             None | Some(93 | 125) => return,
             Some(44) => {
