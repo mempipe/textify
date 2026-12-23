@@ -292,6 +292,10 @@ impl Grammar for Json {
             _ => None,
         }
     }
+    // Text after the outermost value is a list without brackets.
+    fn alike(a: JsonNode, b: JsonNode) -> bool {
+        a == b || matches!((a, b), (Array | Error, Array | Error))
+    }
     fn item(self, p: &Node, index: usize) -> bool {
         let kind = |i: usize| p.child(i).unwrap().1.kind();
         let blank = Kind::Token(Whitespace);

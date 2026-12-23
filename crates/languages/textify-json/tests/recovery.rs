@@ -435,6 +435,27 @@ fn edits_around_the_outermost_value() {
         e.local(0..1, "").local(0..0, "{").error_count(0);
     }
 }
+/// The items after a list's end, or without its `[`, are still read as items.
+#[test]
+fn a_list_that_loses_its_bracket() {
+    for n in SIZES {
+        let numbers = format!("[0, 1{}]", ", 2".repeat(n));
+        let records = json(n).replace(',', ", ");
+        for text in [numbers, records] {
+            let e = Editor::open(&text);
+            let comma = text.find(", ").unwrap() + 1;
+            for (old, new) in [(0..1, ""), (comma..comma, "]"), (comma + 1..comma + 1, "]")] {
+                let broken = e.edit(old.clone(), new);
+                let end = old.start + new.len();
+                let repaired = broken.edit(old.start..end, &text[old]);
+                repaired.error_count(0);
+                for e in [broken, repaired] {
+                    assert!(e.doc.work().submitted <= MAX_SUBMITTED);
+                }
+            }
+        }
+    }
+}
 /// No single wrong character makes the text around it lose its syntax.
 #[test]
 fn one_mistake_covers_little() {

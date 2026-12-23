@@ -44,9 +44,10 @@ pub trait Grammar: Copy {
     }
     /// Lossless fallback for a malformed root.
     fn error_kinds(self) -> (Self::Node, Self::Token);
-    /// Safe entry point for a single token in its parent. The token may become
-    /// another kind of value, and only errors that touch it prevent that. So
-    /// recovery must not judge other text by which value follows it.
+    /// Safe entry point for a single token in its parent. Return one only if the
+    /// rest of the tree and its errors stay the same, whatever the token becomes.
+    /// The engine only checks for errors that touch the token. So recovery must
+    /// not judge other text by which value follows it.
     fn restart(self, _parent: &Green<Self>, _index: usize) -> Option<Self::Entry> {
         None
     }
@@ -55,6 +56,10 @@ pub trait Grammar: Copy {
     /// has at least one unit.
     fn item(self, _parent: &Green<Self>, _index: usize) -> bool {
         false
+    }
+    /// Whether two kinds of list read an item without errors the same way.
+    fn alike(a: Self::Node, b: Self::Node) -> bool {
+        a == b
     }
 }
 
@@ -243,7 +248,9 @@ impl<'a, G: Grammar> Builder<'a, G> {
         // Without errors, only the kind of the list matters, and how deep it is.
         let fits = self.groups().eq(h.groups.iter().copied())
             || h.errors.as_ref().is_some_and(Vec::is_empty)
-                && self.groups().next_back() == h.groups.last().copied()
+                && (self.groups().next_back())
+                    .zip(h.groups.last().copied())
+                    .is_some_and(|(now, before)| G::alike(now, before))
                 && self.groups.len() + h.inner <= G::DEPTH;
         if !fits {
             return false;
