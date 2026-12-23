@@ -21,7 +21,10 @@ compares them.
 ## Proposed outcome
 
 - After a missing `{` or `[`, the records after it keep their objects,
-  members and own errors. An edit in one of them stays local.
+  members and own errors. An edit in one of them stays local. The operator
+  accepted an exception: when the leftover bracket ends a group around the
+  records, they can be misplaced, and edits there stay slow until
+  [#18](https://github.com/mempipe/textify/issues/18) is done.
 - A closing bracket that nothing matches is an error of its own.
 - Deleting a comma or a colon, and typing there, parses the same amount of
   text at 100, 1,000 and 10,000 records.

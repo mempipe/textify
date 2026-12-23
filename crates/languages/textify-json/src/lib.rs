@@ -370,6 +370,9 @@ struct Recovery {
     brackets: usize,
     /// The bracket that closes the document's outermost group.
     last: Option<u16>,
+    /// Where the last lookahead past closing brackets ended, and what is there.
+    /// A long run of them is then read once, not once for each bracket.
+    next: (usize, Option<u16>),
     /// The input ended inside a string or a group, or went too deep. An item
     /// read alone would then go on differently in the whole document.
     cut: bool,
@@ -396,11 +399,17 @@ impl Recovery {
         if !(object && c == 93 || waiting == 1 && self.last == Some(c)) {
             return false;
         }
-        let mut after = b.remaining().iter().take(256);
-        let next = after.find(|c| !matches!(c, 9 | 10 | 13 | 32 | 93 | 125));
+        let at = b.position();
+        if self.next.0 <= at {
+            let s = b.remaining();
+            let next = s
+                .iter()
+                .position(|c| !matches!(c, 9 | 10 | 13 | 32 | 93 | 125));
+            self.next = (at + next.unwrap_or(s.len()), next.map(|i| s[i]));
+        }
         // Read alone, an item doesn't show what comes after it.
-        self.cut |= next.is_none();
-        next == Some(&44)
+        self.cut |= self.next.1.is_none();
+        self.next.1 == Some(44)
     }
     fn skip_unmatched(&mut self, b: &mut Input, object: bool) {
         while self.unmatched(b, object) {
@@ -497,6 +506,7 @@ fn recover_list(
     r: &mut Recovery,
 ) {
     whitespace(b);
+    // `[],` has to go on like `[1],`, or typing in it would change more than it.
     if empty && b.peek() == stop && !r.unmatched(b, object) {
         return;
     }

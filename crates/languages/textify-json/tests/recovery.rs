@@ -321,6 +321,7 @@ fn one_wrong_bracket() {
             (r#""p":1},"#, r#""p":1,"#),
             (r#""v":1},{"id":51"#, r#""v":1,{"id":51"#),
             (r#""b"],"#, r#""b"]],"#),
+            (r#""b"],"#, &format!(r#""b"]]{:5000},"#, "")),
             (r#"{"id":51"#, r#"},{"id":51"#),
         ] {
             let list = list.replacen(from, to, 1);
@@ -341,6 +342,24 @@ fn one_wrong_bracket() {
                 e.local(e.value(n - 1), "").error_count(errors.len() + 1);
             }
         }
+    }
+}
+/// Here the leftover bracket ends a group around the list. The records after it
+/// are misplaced and fill the list of errors, so later edits aren't local.
+#[test]
+fn misplaced_records() {
+    let list = json(1_000);
+    let nested = format!(r#"{{"r":{{"data":{list}}}}}"#);
+    for text in [
+        nested.replacen(r#"{"id":50,"#, r#""id":50,"#, 1),
+        nested.replacen(r#"},{"id":51,"#, r#"}},{"id":51,"#, 1),
+        format!(r#"{{"data":{}}}"#, list.replacen('[', "1,2],", 1)),
+        list.replacen('[', "", 1),
+    ] {
+        let e = Editor::open(&text);
+        e.error_count(128);
+        let next = e.edit(e.value(999), "2");
+        assert_eq!(next.doc.work().mode, Mode::Full);
     }
 }
 /// The last record of a list is often unfinished. The list still ends there.

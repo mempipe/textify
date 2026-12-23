@@ -10,4 +10,4 @@
   difference.
 - [x] Valid documents. `moon run benchmarks:run` on `JSON pretty` and
   `JSON minified`, before and after: the same memory, and times within the
-  spread between runs. Each module with JSON grows by 1,225 bytes.
+  spread between runs. Each module with JSON grows by 999 bytes.

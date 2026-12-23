@@ -124,8 +124,12 @@ for (const count of [100, 1000, 10000]) {
     '[ of a list': source.indexOf('[', middle),
     '} of a record': source.indexOf('\n  }', middle) + 3,
   }
+  const cases = Object.entries(removed).map(([name, at]) => ({name, source, at}))
+  // Its `}` ends an object around the list, which misplaces the records after it.
+  const outer = '{"r":{"data":'
+  cases.push({name: '{ of a nested record', source: `${outer}${source}}}`, at: outer.length + removed['{ of a record']})
   const [time, reach] = [[], []]
-  for (const [name, at] of Object.entries(removed)) {
+  for (const {name, source, at} of cases) {
     const workload = {source, at, end: source.lastIndexOf('Topic ') + 5}
     const widest = []
     for (const [engine, open] of Object.entries(engines)) {
