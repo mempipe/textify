@@ -428,15 +428,21 @@ fn bad_atom(b: &mut Input) {
     }
     b.issue(Invalid, n)
 }
-/// Skip a bracket that the unit right after it shows to be extra.
-fn skip_bracket(b: &mut Input, extra: fn(u16, u16) -> bool) {
+/// Skip a bracket that what follows shows to be extra. That is the unit right
+/// after it, and the first one that isn't blank.
+fn skip_bracket(b: &mut Input, extra: fn(u16, u16, u16) -> bool) {
     if let Some((&c @ (91 | 93 | 123 | 125), rest)) = b.remaining().split_first()
         && let Some(next) = rest.first().copied().or(b.after())
-        && extra(c, next)
+        && let Some(unit) = rest.iter().copied().find(|c| !blank(*c)).or(b.after())
+        && extra(c, next, unit)
     {
         b.issue(Invalid, 1);
         whitespace(b)
     }
+}
+/// A closing bracket right before a key or a value.
+fn closes_early(c: u16, next: u16, _: u16) -> bool {
+    matches!(c, 93 | 125) && !blank(next) && !matches!(next, 44 | 58 | 93 | 125)
 }
 fn recover_value(b: &mut Input, depth: usize, r: &mut Lookahead) {
     match b.peek() {
@@ -473,6 +479,7 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r:
     }
     let mut separated = true;
     loop {
+        skip_bracket(b, closes_early);
         if (separated || !object) && b.reuse() {
         } else if matches!(b.peek(), None | Some(44 | 93 | 125)) {
             b.issue(if object { MissingKey } else { MissingValue }, 0)
@@ -486,24 +493,21 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r:
                 bad_atom(b)
             }
             whitespace(b);
-            skip_bracket(b, |_, next| next == 58);
+            skip_bracket(b, |_, _, unit| unit == 58);
             if b.peek() == Some(58) {
                 b.token(Colon, 1)
             } else {
                 b.issue(MissingColon, 0)
             }
             whitespace(b);
-            skip_bracket(b, |c, next| {
-                let ends = matches!(next, 44 | 58 | 93 | 125) || blank(next);
-                matches!(c, 93 | 125) && !ends
-            });
+            skip_bracket(b, closes_early);
             recover_value(b, depth, r);
             b.finish()
         } else {
             recover_value(b, depth, r)
         }
         // After a blank, this could be the start of the next record.
-        skip_bracket(b, |c, next| matches!(c, 91 | 123) && next == 44);
+        skip_bracket(b, |c, _, unit| matches!(c, 91 | 123) && unit == 44);
         let rest = b.remaining();
         whitespace(b);
         r.skip_unmatched(b);

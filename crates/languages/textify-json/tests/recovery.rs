@@ -796,17 +796,31 @@ fn items_that_move_deeper() {
         e.edit(0..38, "");
     }
 }
-/// A bracket that splits a key, a colon, a value and a comma is the mistake.
+/// A bracket that splits a member, or a list after a comma, is the mistake.
 #[test]
-fn brackets_inside_a_member() {
+fn brackets_in_the_way() {
     for n in SIZES {
         let fields: Vec<_> = (0..n).map(|i| format!(r#""k{i}":{{"l":[1,2]}}"#)).collect();
-        let e = Editor::open(&format!(r#"{{"head":12,{}}}"#, fields.join(",")));
-        for (at, brackets) in [(7, "{[}]"), (8, "}]"), (10, "{[")] {
-            for bracket in brackets.chars() {
-                let broken = e.local(at..at, &bracket.to_string());
-                broken.error_count(1);
-                broken.local(at..at + 1, "").error_count(0);
+        let fields = fields.join(",");
+        let numbers = "1,".repeat(n);
+        for (text, places) in [
+            (
+                format!(r#"{{"head":12,{fields}}}"#),
+                &[(7, "{[}]"), (8, "}]"), (10, "{["), (11, "}]")][..],
+            ),
+            (format!(r#"{{"head" : 12 ,{fields}}}"#), &[(7, "{[}]")]),
+            (
+                format!(r#"{{"a":{{"b":[0,{numbers}2],"c":5}},"e":6}}"#),
+                &[(13, "}]")],
+            ),
+        ] {
+            let e = Editor::open(&text);
+            for &(at, brackets) in places {
+                for bracket in brackets.chars() {
+                    let broken = e.local(at..at, &bracket.to_string());
+                    broken.error_count(1);
+                    broken.local(at..at + 1, "").error_count(0);
+                }
             }
         }
     }
