@@ -3,6 +3,7 @@
 pub use crate::Diagnostic;
 use crate::{
     TokenKind,
+    language::within,
     pages::{self, Pack, Page, Runs, Text},
     sequence::{self, Piece, Seq},
 };
@@ -418,6 +419,34 @@ impl<G: Grammar> Document<G> {
     pub fn diagnostics(&self) -> &[Diagnostic<G::Token>] {
         &self.diagnostics
     }
+    /// The part of [`Self::diagnostics`] that overlaps a range, and the missing
+    /// syntax in it or at either end. That list is cut short after 128 errors,
+    /// so a later range can miss some. [`Self::visit_tokens`] finds them all.
+    pub fn diagnostics_in(&self, range: Range<usize>) -> Option<Vec<Diagnostic<G::Token>>> {
+        if range.start > range.end || range.end > self.width() {
+            return None;
+        }
+        let listed = self.diagnostics.iter();
+        Some(
+            listed
+                .filter(|d| within(&d.range, &range))
+                .cloned()
+                .collect(),
+        )
+    }
+    /// The tokens that overlap a range, in source order, and the missing syntax
+    /// in it or at either end. Only the groups that touch the range are read.
+    pub fn visit_tokens(
+        &self,
+        range: Range<usize>,
+        f: &mut dyn FnMut(G::Token, Range<usize>),
+    ) -> Option<()> {
+        if range.start > range.end || range.end > self.width() {
+            return None;
+        }
+        self.green.visit_tokens(0, &range, f);
+        Some(())
+    }
     pub fn work(&self) -> &Work {
         &self.work
     }
@@ -650,6 +679,24 @@ impl<G: Grammar> Green<G> {
         }
         Some(())
     }
+    fn visit_tokens(
+        &self,
+        start: usize,
+        range: &Range<usize>,
+        f: &mut dyn FnMut(G::Token, Range<usize>),
+    ) {
+        match &self.0 {
+            Data::Group(_, s) => sequence::visit_touching(s, start, range, &mut |child, at| {
+                child.visit_tokens(at, range, f)
+            }),
+            Data::Token(kind, ..) => {
+                let at = start..start + self.width();
+                if within(&at, range) {
+                    f(*kind, at)
+                }
+            }
+        }
+    }
     fn stream_range(&self, r: Range<usize>, f: &mut dyn FnMut(&[u16])) {
         match &self.0 {
             Data::Group(_, s) => {
@@ -657,5 +704,54 @@ impl<G: Grammar> Green<G> {
             }
             _ => f(&self.text().unwrap()[r]),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sequence::LOOKED;
+
+    // Rows of one group per ten units, with a token for each unit.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct Rows;
+    impl TokenKind for Rows {
+        const ALL: &'static [Self] = &[Rows];
+        fn id(self) -> u16 {
+            0
+        }
+    }
+    impl Grammar for Rows {
+        type Token = Rows;
+        type Node = ();
+        type Entry = ();
+        fn root(self) {}
+        fn parse(self, _: (), _: usize, b: &mut Builder<'_, Self>) -> Result<(), usize> {
+            b.start();
+            while !b.remaining().is_empty() {
+                b.start();
+                (0..10).for_each(|_| b.token(Rows, 1));
+                b.finish(())
+            }
+            b.finish(());
+            Ok(())
+        }
+        fn error_kinds(self) -> ((), Rows) {
+            ((), Rows)
+        }
+    }
+    #[test]
+    fn a_range_reads_only_the_groups_it_touches() {
+        let d = Document::new(Rows, &[120; 100_000]);
+        let looked = |range: Range<usize>, tokens: usize| {
+            let mut found = 0;
+            LOOKED.set(0);
+            d.visit_tokens(range, &mut |_, _| found += 1).unwrap();
+            assert_eq!(found, tokens);
+            LOOKED.get()
+        };
+        assert!(looked(50_000..50_040, 40) < 250);
+        assert!(looked(100_000..100_000, 0) < 250);
+        assert!(looked(0..100_000, 100_000) > 100_000);
     }
 }

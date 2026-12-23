@@ -17,6 +17,15 @@ tasks:
       # Paths in the arguments are relative to the repository root.
       runFromWorkspaceRoot: true
 
+  # Edits that break JSON. `-- --lezer` compares them with Lezer.
+  recovery:
+    command: 'node benchmarks/recovery.mjs'
+    preset: 'utility'
+    deps:
+      - 'textify-wasm:build'
+    options:
+      runFromWorkspaceRoot: true
+
   report:
     command: 'node benchmarks/report.mjs'
     preset: 'utility'

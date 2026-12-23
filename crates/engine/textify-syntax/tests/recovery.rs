@@ -96,7 +96,39 @@ fn leaves(g: &Green<Program>, out: &mut Vec<(Kind<Token, Node>, usize)>) {
         leaves(g.child(i).unwrap().1, out)
     }
 }
+/// A range query finds what filtering the whole document finds. The ranges
+/// start and end at every `step`.
+fn verify_ranges(d: &Document<Program>, step: usize) {
+    let mut elements = Vec::new();
+    leaves(d.green(), &mut elements);
+    let mut pos = 0;
+    let mut all = Vec::new();
+    for (kind, width) in elements {
+        if let Kind::Token(kind) = kind {
+            all.push((kind, pos..pos + width));
+            pos += width
+        }
+    }
+    for from in (0..=pos).step_by(step) {
+        for to in (from..=pos).step_by(step) {
+            let within = |r: &Range<usize>| match r.len() {
+                0 => (from..=to).contains(&r.start),
+                _ => r.start < to && from < r.end,
+            };
+            let mut found = Vec::new();
+            d.visit_tokens(from..to, &mut |kind, at| found.push((kind, at)));
+            let expected: Vec<_> = all.iter().filter(|t| within(&t.1)).cloned().collect();
+            assert_eq!(found, expected, "{from}..{to}");
+            let mut listed = d.diagnostics().to_vec();
+            listed.retain(|e| within(&e.range));
+            assert_eq!(d.diagnostics_in(from..to), Some(listed), "{from}..{to}");
+        }
+    }
+    assert_eq!(d.diagnostics_in(0..pos + 1), None);
+    assert_eq!(d.visit_tokens(0..pos + 1, &mut |_, _| unreachable!()), None);
+}
 fn verify(d: &Document<Program>, text: &[u16]) {
+    verify_ranges(d, text.len() / 8 + 1);
     let fresh = Document::new(Program, text);
     let (mut found, mut expected) = (Vec::new(), Vec::new());
     leaves(d.green(), &mut found);
@@ -106,6 +138,12 @@ fn verify(d: &Document<Program>, text: &[u16]) {
     assert_eq!(d.diagnostics(), fresh.diagnostics());
 }
 
+#[test]
+fn a_range_finds_the_missing_syntax_at_its_ends() {
+    for text in ["", "a;b;?;c;d;e;;f;g;h", ";a;b;c;;d;e;f;!", "a;bCd;E;fG"] {
+        verify_ranges(&Document::new(Program, &u(text)), 1);
+    }
+}
 #[test]
 fn a_neighbor_keeps_its_error() {
     // The error is after the edited statement, then before it.

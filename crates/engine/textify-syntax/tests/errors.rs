@@ -260,7 +260,59 @@ fn same_tree(a: &Green<Fields>, b: &Green<Fields>) {
         same_tree(&x, &y)
     }
 }
+/// A range query finds what filtering the whole document finds. The ranges
+/// start and end at every `step`.
+fn verify_ranges(d: &Document<Fields>, step: usize) {
+    let mut all = vec![];
+    let mut pos = 0;
+    for i in 0..d.line_count() {
+        for (kind, width) in tokens(d, i) {
+            all.push(error(kind, pos..pos + width));
+            pos += width
+        }
+    }
+    all.extend(d.diagnostics().into_iter().filter(|e| {
+        // The error at the end of the input has no token in a line.
+        e.kind == MissingQuote
+    }));
+    for from in (0..=pos).step_by(step) {
+        for to in (from..=pos).step_by(step) {
+            let mut expected = all.clone();
+            expected.retain(|t| match t.range.len() {
+                0 => (from..=to).contains(&t.range.start),
+                _ => t.range.start < to && from < t.range.end,
+            });
+            let mut found = vec![];
+            let visited = d.visit_tokens(from..to, &mut |kind, at| found.push(error(kind, at)));
+            assert_eq!((visited, &found), (Some(()), &expected), "{from}..{to}");
+            expected.retain(|t| t.kind.is_error());
+            assert_eq!(d.diagnostics_in(from..to), Some(expected), "{from}..{to}");
+        }
+    }
+}
+#[test]
+fn a_range_finds_the_missing_syntax_at_its_ends() {
+    let d = Document::new(Fields, &u("a=\nbc\n\"\nx"));
+    verify_ranges(&d, 1);
+    verify_ranges(&Document::new(Fields, &[]), 1);
+    assert_eq!(
+        d.diagnostics_in(2..2),
+        Some(vec![error(MissingValue, 2..2)])
+    );
+    // The end-of-input error counts as missing syntax at the end.
+    assert_eq!(
+        d.diagnostics_in(9..9),
+        Some(vec![error(MissingQuote, 9..9)])
+    );
+    assert_eq!(d.diagnostics_in(3..4), Some(vec![]));
+    let reversed = std::ops::Range { start: 2, end: 1 };
+    for outside in [reversed, 0..10] {
+        assert_eq!(d.diagnostics_in(outside.clone()), None);
+        assert_eq!(d.visit_tokens(outside, &mut |_, _| unreachable!()), None);
+    }
+}
 fn verify(d: &Document<Fields>, text: &[u16]) {
+    verify_ranges(d, text.len() / 8 + 1);
     let fresh = Document::new(Fields, text);
     assert_eq!(d.line_count(), fresh.line_count());
     for i in 0..d.line_count() {

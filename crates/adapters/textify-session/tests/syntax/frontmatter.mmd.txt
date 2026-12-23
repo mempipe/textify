@@ -1,0 +1,10 @@
+0..3 mermaid.Dashes < mermaid.Delimiter < mermaid.Document
+3..4 mermaid.Eol < mermaid.Delimiter < mermaid.Document
+4..9 yaml.Key < yaml.Entry < mermaid.Document
+9..10 yaml.Colon < yaml.Entry < mermaid.Document
+10..11 yaml.Space < yaml.Entry < mermaid.Document
+11..23 yaml.Scalar < yaml.Entry < mermaid.Document
+23..24 yaml.Eol < yaml.Entry < mermaid.Document
+24..24 mermaid.MissingDelimiter
+errors
+24..24 mermaid.MissingDelimiter

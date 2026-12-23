@@ -29,6 +29,25 @@ Options go after `--`:
 
 Benchmarks never run as part of `moon check` or CI. Those only lint the code and check that the documents haven't changed.
 
+## Edits that break JSON
+
+The documents above are valid, so they hide Textify's slowest edits. This measures those:
+
+```bash
+moon run benchmarks:recovery
+moon run benchmarks:recovery -- --lezer
+```
+
+It deletes one character from the middle of a JSON document, types a letter there, types one at the end, and puts the character back. It does this for a comma, a colon, a quote and three brackets, in 100, 1,000 and 10,000 records of `JSON pretty`. The records are in one top-level array. In the last row they are inside two objects, `{"r":{"data":[…]}}`, where a missing bracket [still slows every later edit](../docs/pipelines/00007-json-recovery/spec.md).
+
+- **The first table is time.** Compare the three sizes to see whether an edit depends on the size of the document.
+- **The second table is how much text Textify parses.** It is the same on every run, so a change to it is a change in the engine. About the whole document means the edit wasn't local.
+- **The longest error** shows how much text loses its syntax. An editor can't highlight inside it.
+
+`--lezer` runs the same edits through [Lezer](https://lezer.codemirror.net), the parser CodeMirror uses. It downloads fixed versions into `target/`, so Lezer isn't a dependency of the benchmarks. Lezer's times leave out making the new text, and Textify's include it. After each deletion, Textify's tokens are compared with a fresh parse. Lezer's tree is only checked for its length.
+
+[The recorded results](results/2026-12-23-recovery.md) are from 23 December 2026, before and after a fix.
+
 ## Compare with an older engine
 
 Two older engines are available for comparison. Their source isn't in this repository. You need `Textify-Pages.zip`, the source archive of the 0.5.0 prototype, or a directory extracted from it. Ask a maintainer for it.
@@ -102,5 +121,6 @@ The last three come from a new Node process with one document open in the JavaSc
 - `build.mjs` builds it against an engine, in a package it generates under `target/`.
 - `run.mjs` measures, `memory.mjs` measures a new process, and `report.mjs` writes the tables.
 - `fixtures.mjs` generates the documents.
+- `recovery.mjs` measures edits that break JSON. It only uses the JavaScript package.
 
 To record a new baseline, commit first so that the report names a clean commit. Run the benchmarks, then summarize them in `results/`, named by date. Leave raw samples and built modules out of Git.

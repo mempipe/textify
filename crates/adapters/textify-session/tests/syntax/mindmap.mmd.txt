@@ -1,0 +1,63 @@
+0..7 mermaid.Label < mermaid.Header < mermaid.Document
+7..8 mermaid.Eol < mermaid.Header < mermaid.Document
+8..10 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Document
+10..14 mermaid.Id < mermaid.Item < mermaid.Branch < mermaid.Document
+14..16 mermaid.Open < mermaid.Item < mermaid.Branch < mermaid.Document
+16..25 mermaid.Label < mermaid.Item < mermaid.Branch < mermaid.Document
+25..27 mermaid.Close < mermaid.Item < mermaid.Branch < mermaid.Document
+27..28 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Document
+28..32 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+32..33 mermaid.Id < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+33..34 mermaid.Open < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+34..38 mermaid.Label < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+38..38 mermaid.MissingClose
+38..39 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+39..45 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+45..46 mermaid.Id < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+46..47 mermaid.Open < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+47..54 mermaid.Label < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+54..55 mermaid.Close < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+55..56 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+56..62 mermaid.Indent < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+62..69 mermaid.Keyword < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+69..79 mermaid.Value < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+79..80 mermaid.Close < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+80..81 mermaid.Eol < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+81..87 mermaid.Indent < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+87..90 mermaid.Keyword < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+90..96 mermaid.Value < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+96..97 mermaid.Eol < mermaid.Directive < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+97..101 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+101..102 mermaid.Id < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+102..103 mermaid.Open < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+103..103 mermaid.MissingLabel
+103..104 mermaid.Close < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+104..105 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+105..109 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+109..110 mermaid.Id < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+110..111 mermaid.Open < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+111..113 mermaid.Label < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+113..113 mermaid.MissingClose
+113..114 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+114..118 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+118..119 mermaid.Unknown < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+119..120 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+120..123 mermaid.Fence < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+123..124 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+124..131 mermaid.Literal < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+131..132 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+132..135 mermaid.Fence < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+135..136 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+136..140 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+140..141 mermaid.Id < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+141..142 mermaid.Open < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+142..147 mermaid.Label < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+147..148 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+148..155 mermaid.Literal < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+155..156 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Branch < mermaid.Document
+156..156 mermaid.MissingClose
+errors
+38..38 mermaid.MissingClose
+103..103 mermaid.MissingLabel
+113..113 mermaid.MissingClose
+156..156 mermaid.MissingClose

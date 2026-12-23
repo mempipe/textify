@@ -24,6 +24,17 @@ pub struct Diagnostic<K> {
     pub range: Range<usize>,
 }
 
+/// Whether a token or an error at `item` belongs to a query for `range`. Text
+/// has to overlap it. Missing syntax has no text, so it also belongs when it is
+/// at either end.
+pub(crate) fn within(item: &Range<usize>, range: &Range<usize>) -> bool {
+    if item.is_empty() {
+        range.start <= item.start && item.start <= range.end
+    } else {
+        item.start < range.end && range.start < item.end
+    }
+}
+
 /// More zero-width tokens than this in a row means the grammar has stopped
 /// advancing. JSON at its deepest nesting needs about 130.
 const MAX_STALLED: usize = 1024;

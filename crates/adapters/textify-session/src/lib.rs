@@ -3,6 +3,8 @@ use textify_editor::{Buffer, Change, ChangeSet, Error, Origin, Projection, Snaps
 use textify_markdown::Markdown;
 use textify_mermaid::Mermaid;
 use textify_syntax::Document;
+mod syntax;
+pub use syntax::{Element, Node, Token};
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 #[derive(Clone)]
@@ -59,6 +61,19 @@ impl Session {
     }
     pub fn apply(&mut self, changes: &[Change<'_>], origin: Origin) -> Result<ChangeSet, Error> {
         visit!(self, s, patch(s, changes, origin))
+    }
+    /// Apply changes that were worked out from an earlier read. They are refused
+    /// if the text has changed since that version.
+    pub fn apply_to(
+        &mut self,
+        version: u64,
+        changes: &[Change<'_>],
+        origin: Origin,
+    ) -> Result<ChangeSet, Error> {
+        if version != self.version() {
+            return Err(Error::Stale);
+        }
+        self.apply(changes, origin)
     }
     /// Expensive, intended for diagnostics and differential tests.
     pub fn syntax_source(&self) -> Vec<u16> {

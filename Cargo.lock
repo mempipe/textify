@@ -378,6 +378,7 @@ dependencies = [
  "textify-markdown",
  "textify-mermaid",
  "textify-syntax",
+ "textify-yaml",
 ]
 
 [[package]]

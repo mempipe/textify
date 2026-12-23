@@ -146,10 +146,43 @@ In a browser, compile the module with `WebAssembly.compileStreaming(fetch(url))`
 
 Each function takes a compiled module:
 
-- **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`. Its `diagnostics()` lists each error as `{from, to, kind}`. A missing part has `from` equal to `to`. Plain text reports no errors, so its list is `null`.
+- **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`. It can also [say what the text is](#read-the-syntax).
 - **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
 - **`openOutline`** does the same for a Mermaid mindmap or Gantt chart. It uses `lines.wasm` or `syntax.wasm`.
 - **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`.
+
+### Read the syntax
+
+An editor from `openEditor` answers from the tree it already has:
+
+- **`tokens(from, to)`** lists the tokens that overlap a range, in order. Ask for the visible lines to highlight them.
+- **`diagnostics(from, to)`** lists the errors in a range.
+- **`pathAt(position)`** is the token at a position, then everything around it, such as its task or topic. At the end of the text it is empty.
+
+Without a range, the first two cover the whole text. In plain text all three are `null`.
+
+```js
+const chart = openEditor(module,
+  'gantt\n  Plan :a1, 2026-12-01,', 'mermaid')
+
+console.log(chart.pathAt(8).map(e => e.kind))
+// [ 'Name', 'Task', 'Document' ]
+console.log(chart.diagnostics(6, 29))
+// [ { from: 29, to: 29, kind: 'MissingEnd' } ]
+```
+
+- **Missing syntax has `from` equal to `to`**, and is found at either end of a range too. An error with text, such as `Unexpected`, covers that text.
+- **A token has a `language`** as well as a `kind`. In a Markdown note, a fenced diagram's tokens are `mermaid` and frontmatter's are `yaml`. An `Item` is a topic in Mermaid and a list entry in YAML. The names are in [`kinds.mjs`](packages/textify-wasm/src/kinds.mjs).
+- **A diagram in a Markdown fence has no branches.** Its path goes from the line to the note, so a topic's parents aren't in it.
+- **To change what you read, pass the version you read it from:** `doc.apply(changes, {base: version})`. If the text has changed since, that throws.
+
+In Rust, `textify-session` has the same queries, and `apply_to` takes the version.
+
+[`examples/codemirror`](examples/codemirror) highlights a Mermaid chart in CodeMirror this way. To open it, run:
+
+```bash
+moon run codemirror:start
+```
 
 ## Edit together
 
@@ -161,7 +194,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 
 ## Language limitations
 
-- **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most errors don't slow down edits elsewhere. An edit can still parse the whole document again, for example when there are 128 problems or more, inside a string that isn't closed yet, at the end of text whose brackets aren't closed yet, or after the outermost value. An extra closing bracket can end that value early.
+- **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most errors don't slow down edits elsewhere. An edit can still parse the whole document again, for example when there are 128 problems or more, inside a string that isn't closed yet, at the end of text whose brackets aren't closed yet, after the outermost value, or when it adds or removes a bracket. An extra closing bracket is usually an error of its own. It can also end a group further out. What follows is then misplaced, and in a long list that alone can add up to 128 problems.
 - **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed. A Mermaid fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Frontmatter that is never closed takes the rest of the file.
@@ -239,6 +272,10 @@ Rust crates, grouped by responsibility in `crates/`:
 In `packages/`:
 
 - **`textify-wasm`**: the private JavaScript package `@mempipe/textify`.
+
+In `examples/`:
+
+- **`codemirror`**: a CodeMirror editor that Textify highlights. Nothing depends on it.
 
 [`benchmarks/`](benchmarks/README.md) builds, runs and reports the benchmarks.
 

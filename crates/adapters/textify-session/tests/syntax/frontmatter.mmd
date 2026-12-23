@@ -1,0 +1,2 @@
+---
+title: Never closed

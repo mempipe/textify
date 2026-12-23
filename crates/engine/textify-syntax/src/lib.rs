@@ -21,7 +21,10 @@
 //! - A language that embeds another passes the guest's missing tokens on with
 //!   `missing`, because `emit` drops a token with no width. Its kinds for the
 //!   guest's tokens must forward `is_error`.
-use std::sync::{Arc, Mutex};
+use std::{
+    ops::Range,
+    sync::{Arc, Mutex},
+};
 mod pages;
 use pages::Pack;
 pub use pages::Text;
@@ -147,29 +150,59 @@ impl<L: Language> Document<L> {
     }
     /// All token errors in source order, followed by any end-of-input error.
     pub fn diagnostics(&self) -> Vec<Diagnostic<L::Token>> {
+        self.diagnostics_in(0..self.width()).unwrap()
+    }
+    /// The errors that overlap a range, and the missing syntax in it or at
+    /// either end.
+    pub fn diagnostics_in(&self, range: Range<usize>) -> Option<Vec<Diagnostic<L::Token>>> {
         let mut out = Vec::new();
-        let mut pos = 0;
-        let mut state = LexState::<L>::default();
-        sequence::visit(&self.root, &mut |row: &Arc<Line<L>>| {
-            state = row.after.0;
+        self.walk(range, L::Token::is_error, &mut |kind, range| {
+            out.push(Diagnostic { kind, range })
+        })?;
+        Some(out)
+    }
+    /// The tokens that overlap a range, in source order, and the missing syntax
+    /// in it or at either end. An end-of-input error comes last. Only the lines
+    /// that touch the range are read.
+    pub fn visit_tokens(
+        &self,
+        range: Range<usize>,
+        f: &mut dyn FnMut(L::Token, Range<usize>),
+    ) -> Option<()> {
+        self.walk(range, |_| true, f)
+    }
+    /// Most tokens aren't errors, so a list of errors drops them first.
+    fn walk(
+        &self,
+        range: Range<usize>,
+        wanted: impl Fn(L::Token) -> bool,
+        f: &mut dyn FnMut(L::Token, Range<usize>),
+    ) -> Option<()> {
+        if range.start > range.end || range.end > self.width() {
+            return None;
+        }
+        sequence::visit_touching(&self.root, 0, &range, &mut |row: &Arc<Line<L>>, start| {
+            let mut pos = start;
             for t in row.tokens.iter() {
-                if t.kind.is_error() {
-                    out.push(Diagnostic {
-                        kind: t.kind,
-                        range: pos..pos + t.width,
-                    })
+                if wanted(t.kind) {
+                    let at = pos..pos + t.width;
+                    if within(&at, &range) {
+                        f(t.kind, at)
+                    }
                 }
                 pos += t.width
             }
         });
-        if let Some(kind) = self.language.lexer().end(state) {
-            assert!(kind.is_error(), "only an error can take no width");
-            out.push(Diagnostic {
-                kind,
-                range: pos..pos,
-            });
+        let end = self.width();
+        if range.end == end {
+            let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
+            let state = last.map_or_else(Default::default, |(_, row)| row.after.0);
+            if let Some(kind) = self.language.lexer().end(state) {
+                assert!(kind.is_error(), "only an error can take no width");
+                f(kind, end..end)
+            }
         }
-        out
+        Some(())
     }
     pub fn green(&self) -> &Green<L> {
         &self.green

@@ -10,7 +10,7 @@ The first version in this repository. It was imported from a prototype, and noth
 - Incremental syntax for JSON, Markdown, Mermaid mindmaps and Mermaid Gantt charts. A Gantt task that is being typed keeps the fields it has and reports the ones it lacks.
 - Incremental syntax for a YAML subset, in `textify-yaml`. Markdown and Mermaid read frontmatter with it, including a Mermaid diagram inside a Markdown fence. The editor session and the WebAssembly modules don't offer YAML as a language of its own yet.
 - Text pages shared between the buffer and the syntax. Reads are several times faster than with 0.4's shared storage. An open document uses 4 to 16% less memory, except Markdown in WebAssembly, which uses about the same now that it reads frontmatter. Most edits take a little longer. The [baseline](benchmarks/results/2026-12-17.md) has the numbers from before frontmatter, including the cases where 0.4's separate rope is still faster.
-- WebAssembly modules with JavaScript wrappers.
+- WebAssembly modules with JavaScript wrappers. An editor session gives the tokens and errors in a range, and the syntax at a position, without a second parser.
 - Plain-text collaboration through Yrs, in the optional `textify-yrs` crate.
 
 ### Positions are UTF-16
@@ -33,6 +33,6 @@ The `textify` crate is now `textify-syntax`. Depend on the new name, and replace
 
 - The API may change.
 - Each language covers a subset. See [Language limitations](README.md#language-limitations).
-- Some broken JSON makes each edit parse the whole document again until it is repaired. See [Language limitations](README.md#language-limitations).
+- Some edits to broken JSON parse the whole document again. See [Language limitations](README.md#language-limitations).
 - Many scattered edits split the shared text into smaller runs, which makes later reads slower.
 - Rendering, input and undo are left to the host.

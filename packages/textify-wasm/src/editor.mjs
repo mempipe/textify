@@ -1,14 +1,8 @@
 // Immutable Rust snapshots, one mutable browser session per instance.
 // Offsets refer to UTF-16 code units, like String.slice and CodeMirror.
+import {kindOf} from './kinds.mjs'
 const languages=['plain','mermaid','markdown','json']
 const origins=['local','remote','undo','redo','program']
-const json=['LBrace','RBrace','LBracket','RBracket','Comma','Colon','String','Number','True','False','Null','Whitespace','Invalid','MissingKey','MissingValue','MissingColon','MissingComma','MissingBrace','MissingBracket']
-// Mermaid's token IDs. Markdown names an error in a fence or frontmatter as
-// Mermaid does.
-const mermaid=['Label','Id','Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol','Dashes',
-  'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword','Value','Section','Separator',
-  'MissingName','MissingColon','MissingId','MissingStart','MissingEnd','MissingTarget','MissingValue','Unexpected','MissingClose','MissingLabel','MissingDelimiter']
-const issues={mermaid,markdown:mermaid,json}
 function index(p,max){
   if(!Number.isSafeInteger(p)||p<0||p>max)throw RangeError('Position out of range')
   return p
@@ -70,9 +64,20 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     }
     return String.fromCharCode(...v)
   }
-  function slice(from=0,to=length){
+  function range(from=0,to=length){
     index(from,length);index(to,length)
     if(to<from)throw RangeError('Reversed range')
+    return [from,to]
+  }
+  function syntax(what,from,to=from){
+    const p=w.syntax(what,from,to)
+    if(!p)return null
+    const n=new Uint32Array(w.memory.buffer,p,1)[0]
+    const v=new Uint32Array(w.memory.buffer,p+4,3*n)
+    return Array.from({length:n},(_,i)=>({from:v[3*i],to:v[3*i+1],...kindOf(v[3*i+2])}))
+  }
+  function slice(a,b){
+    const [from,to]=range(a,b)
     let s=''
     for(let i=from;i<to;i+=8192){
       const end=Math.min(to,i+8192)
@@ -89,13 +94,12 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     lineCol(p){const line=query(3,index(p,length));return {line,column:p-query(2,line)}},
     offset:(line,column)=>query(4,index(line,length),index(column,length)),
     toByte:p=>query(5,index(p,length)),toUtf16:p=>query(6,index(p,query(1))),
-    // Null when the language reports no errors, unlike an empty list.
-    diagnostics(){
-      const names=issues[language]
-      if(!names)return null
-      const p=w.errors(),n=new Uint32Array(w.memory.buffer,p,1)[0]
-      const v=new Uint32Array(w.memory.buffer,p+4,3*n)
-      return Array.from({length:n},(_,i)=>({from:v[3*i],to:v[3*i+1],kind:names[v[3*i+2]]}))
-    }
+    // The token at a position and what encloses it, up to the document.
+    pathAt:p=>syntax(0,index(p,length)),
+    // These cover the whole text unless given a range. Missing syntax is
+    // empty, and counts at either end. Null when the language has no syntax,
+    // unlike an empty list.
+    tokens:(from,to)=>syntax(1,...range(from,to)),
+    diagnostics:(from,to)=>syntax(2,...range(from,to))?.map(({from,to,kind})=>({from,to,kind}))??null
   }
 }

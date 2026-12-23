@@ -1,0 +1,3 @@
+0..1 json.Invalid < json.Root
+errors
+0..1 json.Invalid

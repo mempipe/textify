@@ -493,6 +493,21 @@ mod tests {
         }
     }
     #[test]
+    fn a_range_reads_only_the_blocks_it_touches() {
+        let d = parse(&("Root\n".to_owned() + &"  x\n".repeat(10000)));
+        let looked = |range: std::ops::Range<usize>, tokens: usize| {
+            let mut found = 0;
+            LOOKED.set(0);
+            d.visit_tokens(range, &mut |_, _| found += 1).unwrap();
+            assert_eq!(found, tokens);
+            LOOKED.get()
+        };
+        let pos = d.line(5000).unwrap().0;
+        assert!(looked(pos..pos + 160, 40) < 200);
+        assert!(looked(d.width()..d.width(), 0) < 200);
+        assert!(looked(0..d.width(), 10001) > 10000);
+    }
+    #[test]
     fn balanced_sharing() {
         let d = parse(&("Root\n".to_owned() + &"  x\n".repeat(10000)));
         let blocks = |d: &Document<Row>| {

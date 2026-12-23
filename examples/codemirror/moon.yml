@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+dependsOn:
+  - 'textify-wasm'
+
+fileGroups:
+  sources:
+    - '*'
+    - '/packages/textify-wasm/package.json'
+    - '/packages/textify-wasm/src/**/*'
+    - '/package.json'
+    - '/pnpm-lock.yaml'
+    - '/pnpm-workspace.yaml'
+    - '/.prototools'
+
+tasks:
+  start:
+    command: 'pnpm run start'
+    preset: 'server'
+    deps:
+      - 'textify-wasm:build'
+
+  # Checks that a bundler finds the package and its WebAssembly module.
+  build:
+    command: 'pnpm run build'
+    deps:
+      - 'textify-wasm:build'
+    inputs:
+      - '@group(sources)'
+    outputs:
+      - 'dist'
+
+  test:
+    command: 'pnpm run test'
+    deps:
+      - 'textify-wasm:build'
+    inputs:
+      - '@group(sources)'
