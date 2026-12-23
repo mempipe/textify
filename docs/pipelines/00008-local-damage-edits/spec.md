@@ -50,7 +50,7 @@ A new quote or bracket can change how the text after it is read. The grammar
 then doesn't stop where the engine left items out. The engine puts about as
 much text again back in, and parses once more. Two things keep that text short:
 
-- If an item is too long to put in, the items in it are left out instead. In
+- If an item is longer than 512 units, the items in it are left out instead. In
   `{"a":1,"data":[ … ]}` without its `{`, the member can't go back, but its
   records can.
 - If a run has an error, it is split there. The items before the error can then
@@ -139,6 +139,10 @@ helped 61 of the 17,003 places, so it isn't worth its code.
 - **A bracket that moves records into another kind of group.** In JSON Lines, a
   `[` typed in a record takes in the records after it until its `]` is typed.
   Without its `{`, an object's members are read as items of a list.
+- **A bracket that moves a list with several errors to another place**, such as the
+  first `{` of `{"a":1,"data":[ … ]}`. Each attempt splits the list at one error.
+  At 10,000 records, 5 errors take 0.3 ms, and 10 errors 12 ms. `main` takes 5 ms,
+  and Lezer 0.1 ms.
 - **A quote with no other quote or line break after it.** The string is then the
   rest of the document. Lezer reads all of it too, but is faster: at 290,000
   units, 1.6 ms against 2.4 ms when the quote is typed, and 0.2 ms against
@@ -176,10 +180,11 @@ records:
 
 Removing the bracket clears every error. The operator accepted this gap.
 
-A `}` in such a list has the same effect, as in `"b":[0},1,2]`, also without a
-blank. It is only skipped if a group follows the comma. At 40,000 numbers it takes
-4.3 ms and lists 128 errors. `main` takes 3.8 ms and lists as many. Lezer takes
-0.2 ms and lists 1. This one awaits approval.
+A `}` before a comma has the same effect if the list is two objects deep, as in
+`{"a":{"b":[0},1,2]}}`. It is only skipped if a group follows the comma, or if it
+would end the outermost object. At 40,000 numbers it takes 4.3 ms and lists 128
+errors. `main` takes 3.8 ms and lists as many. Lezer takes 0.2 ms and lists 1.
+This one awaits approval.
 
 **Why there is no rule for it.** Two were tried:
 
@@ -263,8 +268,8 @@ that parses the whole document takes no longer.
   which is quick to make. Now it is parsed as a list, so it takes as long as a
   valid one. Without that, D4 couldn't keep its syntax. This matters in JSON Lines,
   and in an object with hundreds of members or more that loses its brackets. An
-  object around a few long lists isn't affected. These are medians in Node, with
-  Textify in Wasm and Lezer in JavaScript:
+  object around a few long lists isn't affected, unless they hold several errors.
+  These are medians in Node, with Textify in Wasm and Lezer in JavaScript:
 
   | 10,000 records | Before | Now | Lezer |
   | --- | ---: | ---: | ---: |
