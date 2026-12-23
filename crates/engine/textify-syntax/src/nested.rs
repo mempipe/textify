@@ -135,7 +135,12 @@ impl<G: Grammar> Green<G> {
     }
     fn append(&self, out: &mut Vec<u16>) {
         match &self.0 {
-            Data::Group(_, s) => sequence::visit(s, &mut |child| child.append(out)),
+            Data::Group(_, s) => {
+                sequence::visit(s, &mut |child| {
+                    child.append(out);
+                    true
+                });
+            }
             _ => out.extend_from_slice(self.text().unwrap()),
         }
     }
@@ -250,8 +255,11 @@ impl<'a, G: Grammar> Builder<'a, G> {
                 self.diagnostics.extend(moved);
                 self.diagnostics.truncate(MAX_DIAGNOSTICS)
             }
-            None => list_errors(&h.run, start, &mut self.diagnostics),
+            None => {
+                list_errors(&h.run, start, &mut self.diagnostics);
+            }
         }
+        self.depth = self.depth.max(self.groups.len() + h.inner);
         let run = (self.groups.len(), self.items.len(), h.run.clone());
         self.runs.push(run);
         self.filled += h.old.len();
@@ -467,20 +475,24 @@ fn list_errors<G: Grammar>(
     s: &Seq<Green<G>>,
     mut start: usize,
     out: &mut Vec<Diagnostic<G::Token>>,
-) {
-    sequence::visit(s, &mut |g: &Green<G>| {
-        if out.len() < MAX_DIAGNOSTICS {
-            match &g.0 {
-                Data::Token(k, ..) if k.is_error() => out.push(Diagnostic {
-                    kind: *k,
-                    range: start..start + g.width(),
-                }),
-                Data::Token(..) => (),
+) -> bool {
+    out.len() < MAX_DIAGNOSTICS
+        && sequence::visit(s, &mut |g: &Green<G>| {
+            let end = start + g.width();
+            let more = match &g.0 {
                 Data::Group(_, s) => list_errors(s, start, out),
-            }
-            start += g.width()
-        }
-    })
+                Data::Token(k, ..) if k.is_error() => {
+                    out.push(Diagnostic {
+                        kind: *k,
+                        range: start..end,
+                    });
+                    out.len() < MAX_DIAGNOSTICS
+                }
+                Data::Token(..) => true,
+            };
+            start = end;
+            more
+        })
 }
 impl<G: Grammar> Document<G> {
     pub fn new(grammar: G, src: &[u16]) -> Self {
@@ -596,26 +608,32 @@ impl<G: Grammar> Document<G> {
         {
             return None;
         }
+        // Missing syntax right before or after the run isn't part of it, so the
+        // tree tells which there is part of it.
+        let missing = |at: usize, errors: &mut Vec<_>| {
+            sequence::visit_touching(run, 0, &(at..at), &mut |g, start| {
+                g.visit_tokens(start, &(at..at), &mut |kind, range| {
+                    if kind.is_error() && range == (at..at) {
+                        errors.push(Diagnostic { kind, range })
+                    }
+                })
+            })
+        };
         let first = self
             .diagnostics
-            .partition_point(|d| d.range.start < r.start);
+            .partition_point(|d| d.range.start < r.start || d.range == (r.start..r.start));
+        let mut errors = Vec::new();
+        missing(0, &mut errors);
         let listed = self.diagnostics[first..].iter();
-        let mut errors: Vec<_> = listed
-            .take_while(|d| d.range.start < r.end)
-            .map(|d| Diagnostic {
-                kind: d.kind,
-                range: d.range.start - r.start..d.range.end - r.start,
-            })
-            .collect();
-        // Missing syntax right after the run isn't part of it.
-        let end = r.len()..r.len();
-        sequence::visit_touching(run, 0, &end, &mut |g, at| {
-            g.visit_tokens(at, &end, &mut |kind, range| {
-                if kind.is_error() && range.start == r.len() {
-                    errors.push(Diagnostic { kind, range })
-                }
-            })
-        });
+        errors.extend(
+            listed
+                .take_while(|d| d.range.start < r.end)
+                .map(|d| Diagnostic {
+                    kind: d.kind,
+                    range: d.range.start - r.start..d.range.end - r.start,
+                }),
+        );
+        missing(r.len(), &mut errors);
         Some(errors)
     }
     pub fn edit(&self, range: Range<usize>, insert: &[u16]) -> Option<Self> {
@@ -677,12 +695,26 @@ impl<G: Grammar> Document<G> {
         if let Some(next) = self.restart(&path, &range, insert, &mut work) {
             return Some(next);
         }
+        // Looking for holes, and attempts that fail, must cost little next to the
+        // full parse that may follow.
+        let mut looks = (size / 64).max(256);
         let mut holes = Vec::new();
-        self.holes(&self.green, 0, &range, &mut Vec::new(), &mut holes);
+        self.holes(
+            &self.green,
+            0,
+            &range,
+            &mut Vec::new(),
+            &mut looks,
+            &mut holes,
+        );
+        if looks == 0 {
+            holes.clear()
+        }
         let mut buf = Vec::new();
         loop {
-            // Failures must cost little next to the full parse that may follow.
-            if work.submitted > (size / 16).max(256) {
+            let filled: usize = holes.iter().map(|h| h.old.len()).sum();
+            let around = size - filled - insert.len();
+            if work.submitted + around > (size / 16).max(512) {
                 holes.clear()
             }
             buf.clear();
@@ -719,7 +751,7 @@ impl<G: Grammar> Document<G> {
                         runs,
                         grammar: lang,
                         green: parsed.tree,
-                        depth: self.depth.max(parsed.depth),
+                        depth: parsed.depth,
                         diagnostics: parsed.diagnostics,
                         work,
                     });
@@ -827,6 +859,7 @@ impl<G: Grammar> Document<G> {
         at: usize,
         edit: &Range<usize>,
         groups: &mut Vec<G::Node>,
+        looks: &mut usize,
         out: &mut Vec<Hole<'a, G>>,
     ) {
         let Kind::Node(kind) = g.kind() else { return };
@@ -836,7 +869,10 @@ impl<G: Grammar> Document<G> {
         }
         groups.push(kind);
         let count = g.child_count();
-        let item = |i: &usize| self.grammar.item(g, *i);
+        let mut item = |i: &usize| {
+            *looks = looks.saturating_sub(1);
+            *looks == 0 || self.grammar.item(g, *i)
+        };
         let start = |i: usize| at + g.boundary(i).unwrap();
         // At least one unit has to stand between an item and the edit.
         let before = match edit.start.checked_sub(at + 1) {
@@ -847,43 +883,45 @@ impl<G: Grammar> Document<G> {
             Some(p) => g.covering(p).map_or(count, |i| i + 1),
             None => 0,
         };
-        let mut last = (0..before).rev().find(item);
+        let mut last = (0..before).rev().find(&mut item);
         if let Some(i) = last
             && (i + 1..count)
-                .find(item)
+                .find(&mut item)
                 .is_none_or(|i| start(i) >= edit.start)
             && self
                 .errors_in(&g.run(i..i + 1), start(i)..start(i + 1))
                 .is_none_or(|e| !e.is_empty())
         {
             // Its errors may depend on how the next item starts.
-            last = (0..i).rev().find(item)
+            last = (0..i).rev().find(&mut item)
         }
-        let first = last.and_then(|last| (0..=last).find(item));
+        let first = last.and_then(|last| (0..=last).find(&mut item));
         let left = first.zip(last);
-        let first = (after..count).find(item);
-        let right = first.and_then(|i| Some((i, (i..count).rev().find(item)?)));
-        let mut next = 0;
-        for (first, last) in [left, right].into_iter().flatten() {
-            for i in next..first {
-                self.holes(g.child(i).unwrap().1, start(i), edit, groups, out)
-            }
-            next = last + 1;
-            let old = start(first)..start(next);
-            let run = g.run(first..next);
+        let first = (after..count).find(&mut item);
+        let right = first.and_then(|i| Some((i, (i..count).rev().find(&mut item)?)));
+        let mut runs = [left, right].into_iter().flatten().peekable();
+        let mut i = 0;
+        while i < count && *looks > 0 {
+            *looks -= 1;
+            let Some((first, last)) = runs.next_if(|r| r.0 == i) else {
+                let child = g.child(i).unwrap().1;
+                self.holes(child, start(i), edit, groups, looks, out);
+                i += 1;
+                continue;
+            };
+            i = last + 1;
+            let old = start(first)..start(i);
+            let run = g.run(first..i);
             out.push(Hole {
                 at: 0,
                 parent: g,
-                items: first..next,
+                items: first..i,
                 errors: self.errors_in(&run, old.clone()),
                 run,
                 old,
                 groups: groups.clone(),
                 inner: self.depth - groups.len(),
             })
-        }
-        for i in next..count {
-            self.holes(g.child(i).unwrap().1, start(i), edit, groups, out)
         }
         groups.pop();
     }

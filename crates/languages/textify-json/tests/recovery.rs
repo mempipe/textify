@@ -256,7 +256,6 @@ fn pasted_error() {
 fn neighboring_errors() {
     for (broken, count, repaired) in [
         (r#",,{"id":500,"v":},x y"#, 6, 5),
-        // The missing comma's window holds the missing value's.
         (r#"{"id":500,"v":} 5"#, 2, 1),
     ] {
         let text = json(1_000).replacen(r#"{"id":500,"v":1}"#, broken, 1);
@@ -520,7 +519,7 @@ fn text_after_the_outermost_value() {
         }
     }
 }
-/// A missing comma or colon beside a large list. Its window holds the whole list.
+/// A missing comma or colon beside a large list.
 #[test]
 fn errors_beside_a_list() {
     for n in SIZES {
@@ -572,16 +571,26 @@ fn typing_a_string() {
         e.within(MAX_AT_BRACKET, at..at, r#"""#).error_count(0);
     }
 }
-/// No single object is over half the document, but together the attempts are.
+/// Attempts that fail cost little next to the full parse after them.
 #[test]
 fn failures_add_up() {
     for n in SIZES {
-        let list = json(n);
-        let text = format!(r#"{{"a":{{"b":{{"c":{list}}}}}}}"#);
-        let close = 1 + text.rfind(']').unwrap();
-        let e = Editor::open(&format!(r#"[{text},"{}"]"#, "x".repeat(text.len() + 100)));
-        let next = e.edit(close..close + 1, "");
-        assert!(next.doc.work().submitted <= 2 * e.text.len());
+        let long = "x".repeat(20 * n);
+        for (text, at) in [
+            // A quote that nothing closes, before a list and beside a long string.
+            (format!("[1,{}2]", "3,".repeat(10 * n)), 1),
+            (format!(r#"["{long}",1,2,3,4,5,6,7,8,9]"#), 0),
+        ] {
+            let e = Editor::open(&text);
+            let next = if at == 0 {
+                e.edit(0..1, "")
+            } else {
+                e.edit(at..at, "\"")
+            };
+            assert_eq!(next.doc.work().mode, Mode::Full);
+            let size = next.text.len();
+            assert!(next.doc.work().submitted <= size + (size / 16).max(512));
+        }
     }
 }
 /// An error at every level of a nested item.
@@ -742,4 +751,22 @@ fn random_streams_around_the_limit() {
         local > 500 && crossed > 30,
         "{local} local, {crossed} crossed"
     );
+}
+/// Items that move deeper keep to the limit on depth, also when they move again.
+#[test]
+fn items_that_move_deeper() {
+    for depth in [90, 100, 110] {
+        let deep = format!("{}1{}", "[".repeat(depth), "]".repeat(depth));
+        let list = format!("[{}]", [&*deep; 5].join(","));
+        let mut e = Editor::open(&list);
+        for step in [15, 15, 1, 7, 1] {
+            e = e.edit(0..0, &"[".repeat(step));
+            let end = e.text.len();
+            e = e.edit(end..end, &"]".repeat(step));
+            // The next edit relies on how deep this one left them.
+            let end = e.text.len() - step;
+            e = e.edit(end..end, "]").edit(end..end + 1, "");
+        }
+        e.edit(0..38, "");
+    }
 }

@@ -1,8 +1,9 @@
 //! Errors in a grammar of statements. Each one is a word and a `;`, in its own
 //! group. A capital starts a new word. No separator stands between two
 //! statements, so a missing word at the start of one sits exactly where the one
-//! before it ends, and a missing `;` sits where the next one starts.
-use std::ops::Range;
+//! before it ends, and a missing `;` sits where the next one starts. A bad word
+//! leaves an error on either side of its `;`.
+use std::{cell::Cell, ops::Range};
 use textify_syntax::{
     TokenKind,
     nested::{Builder, Document, Grammar, Green, Kind, Mode},
@@ -49,12 +50,17 @@ impl Grammar for Program {
     /// A statement after a `;`. Without one, the statement before it may have
     /// ended only because this one starts with a capital.
     fn item(self, program: &Green<Self>, i: usize) -> bool {
+        ASKED.set(ASKED.get() + 1);
         i == 0 || {
             let before = program.child(i - 1).unwrap().1;
-            let last = before.child(before.child_count() - 1).unwrap().1;
-            last.kind() == Kind::Token(Token::Semicolon)
+            let mut tokens = (0..before.child_count()).map(|i| before.child(i).unwrap().1);
+            tokens.any(|t| t.kind() == Kind::Token(Token::Semicolon))
         }
     }
+}
+thread_local! {
+    /// How many children the engine has looked at.
+    static ASKED: Cell<usize> = const { Cell::new(0) };
 }
 fn statements(b: &mut Builder<'_, Program>, strict: bool) -> Result<(), usize> {
     b.start(Node::Program);
@@ -77,7 +83,12 @@ fn statements(b: &mut Builder<'_, Program>, strict: bool) -> Result<(), usize> {
             _ => b.token(Token::Word, width),
         }
         match b.peek() {
-            Some(59) => b.token(Token::Semicolon, 1),
+            Some(59) => {
+                b.token(Token::Semicolon, 1);
+                if !word {
+                    b.issue(Token::Missing, 0)
+                }
+            }
             // The statement goes on in text that was left out.
             None if b.after().is_some() => return Err(b.position()),
             _ if strict => return Err(b.position()),
@@ -204,6 +215,15 @@ fn a_statement_goes_on_in_the_next() {
         assert_eq!(next.work().mode, Mode::Siblings);
         assert!(next.work().submitted < 16);
     }
+}
+/// Without a `;` nothing is an item. Finding that out must cost little.
+#[test]
+fn a_long_list_without_items() {
+    let d = Document::new(Program, &u(&"Ab".repeat(50_000)));
+    ASKED.set(0);
+    let next = d.edit(50_001..50_002, &u("c")).unwrap();
+    assert_eq!(next.work().mode, Mode::Full);
+    assert!(ASKED.get() < 100_000 / 16);
 }
 /// Only the first 128 errors are listed. The tree has the ones after them.
 #[test]
