@@ -100,9 +100,9 @@ function measure(open, {source, at, end}, rounds) {
 
 const engines = {Textify: openTextify, ...(options.lezer && {Lezer: await openLezer()})}
 // The first rounds let the code warm up.
-const [warm, rounds] = [5, 25]
+const [warm, rounds] = [5, 26]
 function milliseconds(samples) {
-  const time = samples.slice(warm).sort((a, b) => a - b)[(rounds - warm) / 2]
+  const time = samples.slice(warm).sort((a, b) => a - b)[(rounds - warm - 1) / 2]
   return time.toFixed(time < 0.1 ? 4 : 2)
 }
 const table = (head, rows) => [head, head.map((_, i) => i ? '---:' : '---'), ...rows].map(row => `| ${row.join(' | ')} |`).join('\n')
@@ -122,6 +122,7 @@ for (const count of [100, 1000, 10000]) {
     'closing quote': source.indexOf('"', middle),
     '{ of a record': source.lastIndexOf('{', middle),
     '[ of a list': source.indexOf('[', middle),
+    '} of a record': source.indexOf('\n  }', middle) + 3,
   }
   const [time, reach] = [[], []]
   for (const [name, at] of Object.entries(removed)) {

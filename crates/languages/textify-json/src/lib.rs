@@ -285,6 +285,7 @@ impl Grammar for Json {
                 };
                 recover_value(b, depth, &mut r);
                 whitespace(b);
+                r.skip_unmatched(b, false);
                 if !b.remaining().is_empty() {
                     b.issue(Invalid, b.remaining().len())
                 }
@@ -313,8 +314,9 @@ impl Grammar for Json {
     fn restart(self, p: &Node, index: usize) -> Option<Entry> {
         let child = p.child(index)?.1.kind();
         // Text after the outermost value changes how its bracket is read.
-        if p.child(p.child_count() - 1)?.1.kind() == Kind::Token(Invalid)
-            && p.kind() == Kind::Node(Root)
+        if p.kind() == Kind::Node(Root)
+            && (index + 1..p.child_count())
+                .any(|i| p.child(i).unwrap().1.kind() == Kind::Token(Invalid))
         {
             return None;
         }
@@ -380,17 +382,28 @@ impl Recovery {
             &mut self.brackets
         }
     }
-    /// Closing brackets that end no group. The outermost group's own bracket
-    /// is one of them when a comma comes after it, so that one missing bracket
-    /// doesn't end the document early.
-    fn skip_unmatched(&mut self, b: &mut Input) {
-        let mut after = b.remaining().iter();
-        let comma = after.find(|c| !matches!(c, 9 | 10 | 13 | 32 | 93 | 125)) == Some(&44);
-        while let Some(c @ (93 | 125)) = b.peek() {
-            let waiting = *self.waiting(c);
-            if waiting > 1 || waiting == 1 && !(comma && self.last == Some(c)) {
-                return;
-            }
+    /// Whether the next closing bracket ends no open group. One that a comma
+    /// follows may end a group and still be extra: a `]` in an object, or the
+    /// outermost group's own bracket. Its opening bracket is missing further in.
+    fn unmatched(&mut self, b: &Input, object: bool) -> bool {
+        let Some(c @ (93 | 125)) = b.peek() else {
+            return false;
+        };
+        let waiting = *self.waiting(c);
+        if waiting == 0 {
+            return true;
+        }
+        if !(object && c == 93 || waiting == 1 && self.last == Some(c)) {
+            return false;
+        }
+        let mut after = b.remaining().iter().take(256);
+        let next = after.find(|c| !matches!(c, 9 | 10 | 13 | 32 | 93 | 125));
+        // Read alone, an item doesn't show what comes after it.
+        self.cut |= next.is_none();
+        next == Some(&44)
+    }
+    fn skip_unmatched(&mut self, b: &mut Input, object: bool) {
+        while self.unmatched(b, object) {
             b.issue(Invalid, 1);
             whitespace(b)
         }
@@ -484,16 +497,18 @@ fn recover_list(
     r: &mut Recovery,
 ) {
     whitespace(b);
-    r.skip_unmatched(b);
-    if empty && b.peek() == stop {
+    if empty && b.peek() == stop && !r.unmatched(b, object) {
         return;
     }
+    let mut separated = true;
     loop {
         if matches!(b.peek(), None | Some(44 | 93 | 125)) {
             b.issue(if object { MissingKey } else { MissingValue }, 0)
         } else if object {
             b.start();
-            if matches!(b.peek(), Some(58 | 91 | 123)) {
+            // After a comma, a group more likely follows an object that isn't
+            // closed. Its bracket is then a bad key, and its members go on.
+            if b.peek() == Some(58) || !separated && matches!(b.peek(), Some(91 | 123)) {
                 b.issue(MissingKey, 0)
             } else if string(b).is_err() {
                 bad_atom(b, r)
@@ -511,7 +526,8 @@ fn recover_list(
             recover_value(b, depth, r)
         }
         whitespace(b);
-        r.skip_unmatched(b);
+        r.skip_unmatched(b, object);
+        separated = b.peek() == Some(44);
         match b.peek() {
             None | Some(93 | 125) => return,
             Some(44) => {

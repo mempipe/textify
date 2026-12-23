@@ -287,7 +287,7 @@ fn errors_around_strings() {
 /// Deleting a comma or a colon damages one record, and so does typing there.
 #[test]
 fn deleted_separators() {
-    let record = r#"{"id":50,"s":"a","t":true,"l":[1],"v":1}"#;
+    let record = r#"{"id":50,"s":"a","t":true,"l":[1],"o":{"p":1},"v":1}"#;
     for n in SIZES {
         let e = Editor::open(&json(n).replacen(r#"{"id":50,"v":1}"#, record, 1));
         let start = e.value(50).start + 2 - record.len();
@@ -306,32 +306,52 @@ fn deleted_separators() {
         }
     }
 }
-/// A closing bracket that nothing matches is one error. The records after it
-/// are read as before.
+/// One missing or extra bracket damages its own record. The others are read as
+/// before, whatever the list is in.
 #[test]
-fn unmatched_brackets() {
+fn one_wrong_bracket() {
     let record = r#"{"id":50,"l":["a","b"],"o":{"p":1},"v":1}"#;
     for n in SIZES {
         let list = json(n).replacen(r#"{"id":50,"v":1}"#, record, 1);
-        for (text, objects) in [
-            // The record's own object is gone, and the one inside it is left.
-            (list.replacen(r#"{"id":50"#, r#""id":50"#, 1), n),
-            (list.replacen(r#"["a""#, r#""a""#, 1), n),
-            (list.replacen(r#"{"p""#, r#""p""#, 1), n),
-            (list.replacen(r#""b"],"#, r#""b"]],"#, 1), n),
-            (list.replacen(record, &format!("{record}}}"), 1), n),
-            (list.replacen(record, &format!("}},{record}"), 1), n),
+        for (from, to) in [
+            (r#"{"id":50"#, r#""id":50"#),
+            (r#"["a""#, r#""a""#),
+            (r#"{"p""#, r#""p""#),
+            (r#""b"],"#, r#""b","#),
+            (r#""p":1},"#, r#""p":1,"#),
+            (r#""v":1},{"id":51"#, r#""v":1,{"id":51"#),
+            (r#""b"],"#, r#""b"]],"#),
+            (r#"{"id":51"#, r#"},{"id":51"#),
         ] {
-            let e = Editor::open(&text);
-            assert_eq!(e.objects().len(), objects, "{text:.900}");
-            let widths = e.doc.diagnostics().iter().map(|d| d.range.len());
-            assert!(widths.max() < Some(10), "{:?}", e.doc.diagnostics());
-            for id in [0, n - 1] {
-                e.local(e.value(id), "2");
+            let list = list.replacen(from, to, 1);
+            for text in [
+                list.clone(),
+                format!("[{list}]"),
+                format!(r#"{{"data":{list}}}"#),
+                format!(r#"{{"data":{list},"next":1}}"#),
+            ] {
+                let e = Editor::open(&text);
+                let errors = e.doc.diagnostics();
+                assert!(errors.len() < 16, "{} in {text:.60}", errors.len());
+                assert!(errors.iter().all(|d| d.range.len() < 10), "{errors:?}");
+                for id in [0, n - 1] {
+                    e.local(e.value(id), "2");
+                }
+                // An error after the bracket is still found.
+                e.local(e.value(n - 1), "").error_count(errors.len() + 1);
             }
-            // An error after the bracket is still found.
-            let count = e.doc.diagnostics().len();
-            e.local(e.value(n - 1), "").error_count(count + 1);
+        }
+    }
+}
+/// The last record of a list is often unfinished. The list still ends there.
+#[test]
+fn unfinished_last_record() {
+    for n in SIZES {
+        let list = json(n).replacen("}]", "]", 1);
+        for text in [list.clone(), format!(r#"{{"data":{list}}}"#)] {
+            let e = Editor::open(&text);
+            e.error_count(1);
+            e.local(e.value(0), "2").error_count(1);
         }
     }
 }
@@ -344,7 +364,9 @@ fn text_after_the_outermost_value() {
         ("[{}]\n, {}]", 2, 1),
         ("[{}] ] ", 1, 1),
         ("[{}]}", 1, 1),
+        ("[{}]}\n}", 1, 2),
         ("[{}]}, {}]", 2, 2),
+        ("[],", 0, 4),
     ] {
         let e = Editor::open(text);
         assert_eq!(e.objects().len(), objects, "{text}");
