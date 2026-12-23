@@ -2,7 +2,8 @@
 //! group. A capital starts a new word. No separator stands between two
 //! statements, so a missing word at the start of one sits exactly where the one
 //! before it ends, and a missing `;` sits where the next one starts. A bad word
-//! leaves an error on either side of its `;`.
+//! leaves an error on either side of its `;`. A quote makes a word bad, and it
+//! goes on to the next quote.
 use std::{cell::Cell, ops::Range};
 use textify_syntax::{
     TokenKind,
@@ -73,7 +74,11 @@ fn statements(b: &mut Builder<'_, Program>, strict: bool) -> Result<(), usize> {
             break;
         }
         b.start(Node::Statement);
-        let ends = |&i: &usize| s[i] == 59 || i > 0 && matches!(s[i], 65..=90);
+        let mut quoted = false;
+        let ends = |&i: &usize| {
+            quoted ^= s[i] == 39;
+            !quoted && (s[i] == 59 || i > 0 && matches!(s[i], 65..=90))
+        };
         let width = (0..s.len()).find(ends).unwrap_or(s.len());
         let word = s[..width].iter().all(|c| matches!(c, 65..=90 | 97..=122));
         match (width, word) {
@@ -184,7 +189,7 @@ fn every_small_edit() {
         let opened = Document::new(Program, &text);
         for i in from..=to {
             for j in i..=to.min(i + 4) {
-                for insert in ["", "x", "X", ";", "?", ";;", "y;?"] {
+                for insert in ["", "x", "X", ";", "?", ";;", "y;?", "'"] {
                     let insert = u(insert);
                     let mut next = text.clone();
                     next.splice(i..j, insert.iter().copied());
@@ -224,6 +229,12 @@ fn a_long_list_without_items() {
     let next = d.edit(50_001..50_002, &u("c")).unwrap();
     assert_eq!(next.work().mode, Mode::Full);
     assert!(ASKED.get() < 100_000 / 16);
+    // The quote goes on in what was left out, and the next item is far away.
+    let d = Document::new(Program, &u(&format!("a;b;{};c;", "Ab".repeat(50_000))));
+    ASKED.set(0);
+    let next = d.edit(0..0, &u("'")).unwrap();
+    assert_eq!(next.work().mode, Mode::Full);
+    assert!(ASKED.get() < 100_000 / 8);
 }
 /// Only the first 128 errors are listed. The tree has the ones after them.
 #[test]
@@ -242,43 +253,6 @@ fn a_full_list_is_filled_from_the_tree() {
             assert_eq!(d.work().mode, Mode::Siblings);
         }
     }
-}
-/// The start and the end of an item with no width are the same place.
-#[test]
-fn an_item_without_text() {
-    #[derive(Clone, Copy)]
-    struct Empty;
-    impl Grammar for Empty {
-        type Token = Token;
-        type Node = Node;
-        type Entry = ();
-        const DEPTH: usize = usize::MAX;
-        fn root(self) {}
-        fn error_kinds(self) -> (Node, Token) {
-            (Node::Program, Token::Bad)
-        }
-        fn parse(self, _: (), b: &mut Builder<'_, Self>) -> Result<(), usize> {
-            Err(b.position())
-        }
-        fn recover(self, b: &mut Builder<'_, Self>) -> bool {
-            b.start(Node::Program);
-            b.token(Token::Word, 1);
-            b.token(Token::Semicolon, 1);
-            if !b.reuse() {
-                b.issue(Token::Missing, 0)
-            }
-            b.token(Token::Word, b.remaining().len());
-            b.finish();
-            true
-        }
-        fn item(self, program: &Green<Self>, i: usize) -> bool {
-            program.child(i).unwrap().1.kind() == Kind::Token(Token::Missing)
-        }
-    }
-    let d = Document::new(Empty, &u(&format!("a;{}", "b".repeat(100))));
-    let next = d.edit(0..1, &u("c")).unwrap();
-    assert_eq!(next.diagnostics(), d.diagnostics());
-    assert_eq!(d.diagnostics().len(), 1);
 }
 #[test]
 #[should_panic(expected = "zero-width tokens in a row")]

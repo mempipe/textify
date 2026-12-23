@@ -49,7 +49,8 @@ pub trait Grammar: Copy {
         None
     }
     /// Whether a child is an item of a list and directly follows a separator or
-    /// the list's opening bracket. Runs of items start and end at one.
+    /// the list's opening bracket. Runs of items start and end at one, so an item
+    /// has at least one unit.
     fn item(self, _parent: &Green<Self>, _index: usize) -> bool {
         false
     }
@@ -633,9 +634,7 @@ impl<G: Grammar> Document<G> {
                     range: d.range.start - r.start..d.range.end - r.start,
                 }),
         );
-        if !r.is_empty() {
-            missing(r.len(), &mut errors)
-        }
+        missing(r.len(), &mut errors);
         Some(errors)
     }
     pub fn edit(&self, range: Range<usize>, insert: &[u16]) -> Option<Self> {
