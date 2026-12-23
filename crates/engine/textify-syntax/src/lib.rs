@@ -156,10 +156,8 @@ impl<L: Language> Document<L> {
     /// either end.
     pub fn diagnostics_in(&self, range: Range<usize>) -> Option<Vec<Diagnostic<L::Token>>> {
         let mut out = Vec::new();
-        self.visit_tokens(range, &mut |kind, range| {
-            if kind.is_error() {
-                out.push(Diagnostic { kind, range })
-            }
+        self.walk(range, L::Token::is_error, &mut |kind, range| {
+            out.push(Diagnostic { kind, range })
         })?;
         Some(out)
     }
@@ -171,17 +169,28 @@ impl<L: Language> Document<L> {
         range: Range<usize>,
         f: &mut dyn FnMut(L::Token, Range<usize>),
     ) -> Option<()> {
+        self.walk(range, |_| true, f)
+    }
+    /// Most tokens aren't errors, so a list of errors drops them first.
+    fn walk(
+        &self,
+        range: Range<usize>,
+        wanted: impl Fn(L::Token) -> bool,
+        f: &mut dyn FnMut(L::Token, Range<usize>),
+    ) -> Option<()> {
         if range.start > range.end || range.end > self.width() {
             return None;
         }
         sequence::visit_touching(&self.root, 0, &range, &mut |row: &Arc<Line<L>>, start| {
             let mut pos = start;
             for t in row.tokens.iter() {
-                let at = pos..pos + t.width;
-                pos = at.end;
-                if within(&at, &range) {
-                    f(t.kind, at)
+                if wanted(t.kind) {
+                    let at = pos..pos + t.width;
+                    if within(&at, &range) {
+                        f(t.kind, at)
+                    }
                 }
+                pos += t.width
             }
         });
         let end = self.width();

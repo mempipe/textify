@@ -290,20 +290,16 @@ pub(super) fn visit_touching<L: Piece>(
                 walk(a, start, r, f);
                 walk(b, start + a.width, r, f)
             }
-            Data::Leaf(items) => {
-                for item in items {
-                    #[cfg(test)]
-                    LOOKED.set(LOOKED.get() + 1);
-                    if start > r.end {
-                        break;
-                    }
-                    let end = start + item.width();
-                    if end >= r.start {
-                        f(item, start)
-                    }
-                    start = end
+            // A block is small, and leaving it early makes a full walk twice as slow.
+            Data::Leaf(items) => items.iter().for_each(|item| {
+                #[cfg(test)]
+                LOOKED.set(LOOKED.get() + 1);
+                let end = start + item.width();
+                if start <= r.end && end >= r.start {
+                    f(item, start)
                 }
-            }
+                start = end
+            }),
         }
     }
     if let Some(t) = seq {
