@@ -5,7 +5,7 @@ function load(name){return new WebAssembly.Module(readFileSync(new URL(import.me
 const host=load('lines'),json=load('json')
 assert(!WebAssembly.Module.exports(host).some(e=>e.name.startsWith('json_')))
 assert(!WebAssembly.Module.exports(json).some(e=>e.name==='apply'))
-const src=['# 🪴','```json','{"a":12,"b":true}','```','```mermaid','mindmap','  R','```',''].join('\r\n')
+const src=['# 🪴','```json',`{"a":12,"b":"${'x'.repeat(64)}"}`,'```','```mermaid','mindmap','  R','```',''].join('\r\n')
 const extensions=new Map([['json',s=>openJson(json,s)],['mermaid',s=>openOutline(host,s)]])
 const d=openFencedMarkdown(host,src,extensions)
 assert.equal(d.regions()[0].stats,undefined)

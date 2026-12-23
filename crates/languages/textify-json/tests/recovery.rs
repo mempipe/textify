@@ -6,7 +6,7 @@ use textify_syntax::nested::{Kind, Mode};
 
 const SIZES: [usize; 3] = [100, 1_000, 10_000];
 /// Budgets for one edit. They don't grow with the document. An edit at a quote
-/// or a bracket may need a few tries.
+/// or a bracket may need more than one try.
 const MAX_SUBMITTED: usize = 128;
 const MAX_AT_BRACKET: usize = 256;
 const MAX_REPLACED: usize = 3;
@@ -348,25 +348,24 @@ fn one_wrong_bracket() {
         }
     }
 }
-/// Here the leftover bracket ends a group around the list. The records after it
-/// are misplaced and fill the list of errors. Later edits are local all the same.
+/// One wrong bracket costs a few errors, whatever groups the list is in. The
+/// records after it keep their syntax.
 #[test]
-fn misplaced_records() {
+fn wrong_brackets_in_nested_lists() {
     for n in SIZES {
-        let list = json(n);
-        let nested = format!(r#"{{"r":{{"data":{list}}}}}"#);
+        let nested = format!(r#"{{"r":{{"data":{}}}}}"#, json(n));
         for text in [
             nested.replacen(r#"{"id":5,"#, r#""id":5,"#, 1),
             nested.replacen(r#"},{"id":6,"#, r#"}},{"id":6,"#, 1),
-            format!(r#"{{"data":{}}}"#, list.replacen('[', "1,2],", 1)),
+            nested.replacen(r#""v":1},{"id":6,"#, r#""v":]1},{"id":6,"#, 1),
+            nested.replacen("[", "", 1),
+            nested.replacen("[", "1,2],", 1),
         ] {
             let e = Editor::open(&text);
             let errors = e.doc.diagnostics().len();
-            assert!(errors > 90);
+            assert!(errors < 20);
             for id in [0, n / 2, n - 1] {
                 e.local(e.value(id), "2").error_count(errors);
-                let broken = e.local(e.value(id), "");
-                broken.local(broken.value(id), "1").error_count(errors);
             }
         }
     }
@@ -377,21 +376,20 @@ fn editing_brackets() {
     let record = r#"{"id":50,"l":["a","b"],"o":{"p":1},"v":1}"#;
     for n in SIZES {
         let list = json(n).replacen(r#"{"id":50,"v":1}"#, record, 1);
-        for (text, nested) in [
-            (list.clone(), false),
-            (format!(r#"{{"r":{{"data":{list}}}}}"#), true),
+        for text in [
+            list.clone(),
+            format!(r#"{{"r":{{"data":{list}}}}}"#),
+            format!(r#"[{list},{{"d":{list}}}]"#),
         ] {
             let e = Editor::open(&text);
             let start = text.find(record).unwrap();
             for (i, c) in record.char_indices() {
-                // Without its `{`, an object's `}` ends a group around the
-                // nested list, and misplaces the records after it.
-                if !matches!(c, '{' | '}' | '[' | ']') || nested && c == '{' {
+                if !matches!(c, '{' | '}' | '[' | ']') {
                     continue;
                 }
                 let at = start + i;
                 let broken = e.within(MAX_AT_BRACKET, at..at + 1, "");
-                assert!(broken.doc.error().is_some());
+                assert!((1..16).contains(&broken.doc.diagnostics().len()));
                 broken.local(at..at, "x").local(at..at + 1, "");
                 broken.local(broken.value(n - 1), "2");
                 let fixed = broken.within(MAX_AT_BRACKET, at..at, &c.to_string());
@@ -399,16 +397,67 @@ fn editing_brackets() {
             }
             // Typing one before a value, and taking it back.
             let at = e.value(50).start;
-            // A `]` here ends the list, and so does a `}` if the list is nested.
-            for bracket in ["[", "{", "}"] {
-                if nested && bracket == "}" {
-                    continue;
-                }
+            for bracket in ["[", "]", "{", "}"] {
                 e.within(MAX_AT_BRACKET, at..at, bracket)
                     .local(at + 1..at + 1, "7")
                     .local(at + 1..at + 2, "")
                     .within(MAX_AT_BRACKET, at..at + 1, "")
                     .error_count(0);
+            }
+        }
+    }
+}
+/// The outermost brackets, and the text on either side of them.
+#[test]
+fn edits_around_the_outermost_value() {
+    for n in SIZES {
+        let list = json(n);
+        for text in [
+            list.clone(),
+            format!("{list}\n"),
+            format!(r#"{{"r":{{"data":{list}}}}}"#),
+            format!("{{\n  \"data\": {list},\n  \"next\": 1\n}}\n"),
+        ] {
+            let e = Editor::open(&text);
+            let end = text.trim_end().len();
+            let last = &text[end - 1..end];
+            e.local(end - 1..end, "")
+                .local(end - 1..end - 1, last)
+                .error_count(0);
+            e.local(0..0, " ").local(0..1, "").error_count(0);
+            let mut after = e.clone();
+            for (i, c) in r#",{"a":[1]} x"#.chars().enumerate() {
+                after = after.local(end + i..end + i, &c.to_string());
+            }
+            after.local(after.value(n - 1), "2");
+            after.local(end..end + 12, "").error_count(0);
+        }
+        let e = Editor::open(&format!(r#"{{"data":{list},"next":1}}"#));
+        e.local(0..1, "").local(0..0, "{").error_count(0);
+    }
+}
+/// No single wrong character makes the text around it lose its syntax.
+#[test]
+fn one_mistake_covers_little() {
+    let record = r#"{"id":5,"l":["a",{"k":[1,2]}],"o":{"p":{"q":1}},"v":true}"#;
+    let list = [record; 8].join(",");
+    for text in [
+        format!("[{list}]"),
+        format!(r#"{{"r":{{"data":[{list}],"n":2}},"next":1}}"#),
+        format!(r#"{{"a":{record},"b":{record},"c":{record}}}"#),
+        format!("[[{list}],[{list}]]"),
+    ] {
+        let text = u(&text);
+        for i in 0..text.len() {
+            let mut wrong = vec![[&text[..i], &text[i + 1..]].concat()];
+            for c in u("{}[]\",:x") {
+                wrong.push([&text[..i], &[c], &text[i..]].concat());
+            }
+            for text in wrong {
+                let d = Document::new(Json, &text);
+                let widest = d.diagnostics().iter().map(|d| d.range.len()).max();
+                let text = std::string::String::from_utf16(&text).unwrap();
+                assert!(widest.unwrap_or(0) < 12, "{widest:?} in {text}");
             }
         }
     }
@@ -443,7 +492,8 @@ fn unfinished_last_record() {
         }
     }
 }
-/// Text after the outermost value belongs to it only if it goes on like a list.
+/// The outermost group goes on if a comma and another item follow its bracket.
+/// Other text after it is read as a list of its own.
 #[test]
 fn text_after_the_outermost_value() {
     for (text, objects, count) in [
@@ -454,7 +504,9 @@ fn text_after_the_outermost_value() {
         ("[{}]}", 1, 1),
         ("[{}]}\n}", 1, 2),
         ("[{}]}, {}]", 2, 2),
-        ("[],", 0, 4),
+        ("[],", 0, 2),
+        ("[{}] x, [{}]", 1, 2),
+        (r#"{"a":1}{"a":2}{"a":3}"#, 0, 2),
     ] {
         let e = Editor::open(text);
         assert_eq!(e.objects().len(), objects, "{text}");
@@ -493,9 +545,9 @@ fn errors_beside_a_list() {
 fn errors_at_the_top_level() {
     for n in SIZES {
         let list = json(n);
-        for text in [format!("{list} x"), list[..list.len() - 1].into()] {
+        for (text, errors) in [(format!("{list} x"), 2), (list[..list.len() - 1].into(), 1)] {
             let e = Editor::open(&text);
-            e.error_count(1);
+            e.error_count(errors);
             for id in [0, n - 2] {
                 let next = e.edit(e.value(id), "2");
                 assert!(next.doc.work().submitted <= MAX_SUBMITTED);

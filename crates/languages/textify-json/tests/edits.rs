@@ -191,7 +191,8 @@ fn identity_ranges_and_recovery() {
 
 #[test]
 fn partial_documents() {
-    let s = r#"{"start":1,"mid":123,"end":{"x":true}}"#;
+    let pad = "x".repeat(64);
+    let s = &format!(r#"{{"start":"{pad}","mid":123,"end":{{"x":true}}}}"#);
     let d = doc(s);
     let p = s.find("123").unwrap();
     let tail = d.red().token_at(s.find("true").unwrap()).unwrap();

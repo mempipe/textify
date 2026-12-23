@@ -5,7 +5,7 @@
 use std::ops::Range;
 use textify_syntax::{
     TokenKind,
-    nested::{Builder, Document, Grammar, Green, Kind, Mode, Recovered, Window},
+    nested::{Builder, Document, Grammar, Green, Kind, Mode},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,45 +34,39 @@ struct Program;
 impl Grammar for Program {
     type Token = Token;
     type Node = Node;
-    /// Whether the text ends where the document does.
-    type Entry = bool;
-    fn root(self) -> bool {
-        true
-    }
+    type Entry = ();
+    const DEPTH: usize = usize::MAX;
+    fn root(self) {}
     fn error_kinds(self) -> (Node, Token) {
         (Node::Program, Token::Bad)
     }
-    fn parse(self, last: bool, _: &[Node], b: &mut Builder<'_, Self>) -> Result<(), usize> {
-        statements(b, last, true)
+    fn parse(self, _: (), b: &mut Builder<'_, Self>) -> Result<(), usize> {
+        statements(b, true)
     }
-    fn recover(self, last: bool, _: &[Node], b: &mut Builder<'_, Self>) -> Recovered {
-        match statements(b, last, false) {
-            Ok(()) => Recovered::Yes,
-            Err(_) => Recovered::Unfinished,
-        }
+    fn recover(self, b: &mut Builder<'_, Self>) -> bool {
+        statements(b, false).is_ok()
     }
-    /// The statements the edit touches, from the unit before it. That one's
-    /// statement may end only because of the unit the edit changes.
-    fn window(self, program: &Green<Self>, edit: Range<usize>) -> Option<Window<bool>> {
-        if program.kind() != Kind::Node(Node::Program) {
-            return None;
+    /// A statement after a `;`. Without one, the statement before it may have
+    /// ended only because this one starts with a capital.
+    fn item(self, program: &Green<Self>, i: usize) -> bool {
+        i == 0 || {
+            let before = program.child(i - 1).unwrap().1;
+            let last = before.child(before.child_count() - 1).unwrap().1;
+            last.kind() == Kind::Token(Token::Semicolon)
         }
-        let first = program.covering(edit.start.saturating_sub(1))?;
-        let end = match edit.is_empty() {
-            true => first + 1,
-            false => program.covering(edit.end - 1)? + 1,
-        };
-        Some(Window {
-            children: first..end,
-            entry: end == program.child_count(),
-        })
     }
 }
-fn statements(b: &mut Builder<'_, Program>, last: bool, strict: bool) -> Result<(), usize> {
-    b.start();
-    while !b.remaining().is_empty() {
-        b.start();
+fn statements(b: &mut Builder<'_, Program>, strict: bool) -> Result<(), usize> {
+    b.start(Node::Program);
+    loop {
+        if b.reuse() {
+            continue;
+        }
         let s = b.remaining();
+        if s.is_empty() {
+            break;
+        }
+        b.start(Node::Statement);
         let ends = |&i: &usize| s[i] == 59 || i > 0 && matches!(s[i], 65..=90);
         let width = (0..s.len()).find(ends).unwrap_or(s.len());
         let word = s[..width].iter().all(|c| matches!(c, 65..=90 | 97..=122));
@@ -84,13 +78,14 @@ fn statements(b: &mut Builder<'_, Program>, last: bool, strict: bool) -> Result<
         }
         match b.peek() {
             Some(59) => b.token(Token::Semicolon, 1),
-            None if !last => return Err(b.position()),
+            // The statement goes on in text that was left out.
+            None if b.after().is_some() => return Err(b.position()),
             _ if strict => return Err(b.position()),
             _ => b.issue(Token::Missing, 0),
         }
-        b.finish(Node::Statement);
+        b.finish();
     }
-    b.finish(Node::Program);
+    b.finish();
     Ok(())
 }
 
@@ -170,10 +165,14 @@ fn every_small_edit() {
         "a;;;b;c;d;e;?;?;",
         "a;bCd;E;fG",
     ] {
-        let text = u(text);
+        // Short text is parsed whole, so there has to be some around it.
+        let around = "k;".repeat(20);
+        let from = around.len();
+        let to = from + text.len();
+        let text = u(&format!("{around}{text};{around}"));
         let opened = Document::new(Program, &text);
-        for i in 0..=text.len() {
-            for j in i..=text.len().min(i + 4) {
+        for i in from..=to {
+            for j in i..=to.min(i + 4) {
                 for insert in ["", "x", "X", ";", "?", ";;", "y;?"] {
                     let insert = u(insert);
                     let mut next = text.clone();
@@ -181,7 +180,7 @@ fn every_small_edit() {
                     let edited = opened.edit(i..j, &insert).unwrap();
                     verify(&edited, &next);
                     // A second edit relies on the errors the first one kept.
-                    for k in 0..next.len() {
+                    for k in from - 2..to {
                         let again = edited.edit(k..k + 1, &[122]).unwrap();
                         let mut last = next.clone();
                         last[k] = 122;
@@ -194,9 +193,8 @@ fn every_small_edit() {
     }
     assert!(local > 1000, "only {local} edits were local");
 }
-/// The window grows until it finds where the statement ends.
 #[test]
-fn an_unfinished_window_grows() {
+fn a_statement_goes_on_in_the_next() {
     for n in [100, 10_000] {
         let text = u(&format!("a;{}", "b;".repeat(n)));
         let d = Document::new(Program, &text);
@@ -204,7 +202,6 @@ fn an_unfinished_window_grows() {
         let next = d.edit(1..2, &[]).unwrap();
         verify(&next, &[&text[..1], &text[2..]].concat());
         assert_eq!(next.work().mode, Mode::Siblings);
-        assert!(next.work().attempts > 1);
         assert!(next.work().submitted < 16);
     }
 }
@@ -235,19 +232,20 @@ fn a_grammar_that_never_advances_is_stopped() {
         type Token = Token;
         type Node = Node;
         type Entry = ();
+        const DEPTH: usize = usize::MAX;
         fn root(self) {}
         fn error_kinds(self) -> (Node, Token) {
             (Node::Program, Token::Bad)
         }
-        fn parse(self, _: (), _: &[Node], b: &mut Builder<'_, Self>) -> Result<(), usize> {
+        fn parse(self, _: (), b: &mut Builder<'_, Self>) -> Result<(), usize> {
             Err(b.position())
         }
         // Waits for a word that never comes.
-        fn recover(self, _: (), _: &[Node], b: &mut Builder<'_, Self>) -> Recovered {
+        fn recover(self, b: &mut Builder<'_, Self>) -> bool {
             while b.peek() != Some(97) {
                 b.issue(Token::Missing, 0)
             }
-            Recovered::Yes
+            true
         }
     }
     Document::new(Stuck, &u(";"));
