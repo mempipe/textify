@@ -5,10 +5,11 @@ use textify_json::{Document, Json, JsonNode, JsonToken, Node};
 use textify_syntax::nested::{Kind, Mode};
 
 const SIZES: [usize; 3] = [100, 1_000, 10_000];
-/// Budgets for one edit away from, or repairing, a contained error. They don't
-/// grow with the document.
+/// Budgets for one edit. They don't grow with the document. An edit at a quote
+/// or a bracket may need a few tries.
 const MAX_SUBMITTED: usize = 128;
-const MAX_REPLACED: usize = 2;
+const MAX_AT_BRACKET: usize = 256;
+const MAX_REPLACED: usize = 3;
 
 fn u(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
@@ -82,10 +83,13 @@ impl Editor {
     }
     /// The same, for an edit that must stay local.
     fn local(&self, range: Range<usize>, insert: &str) -> Self {
+        self.within(MAX_SUBMITTED, range, insert)
+    }
+    fn within(&self, budget: usize, range: Range<usize>, insert: &str) -> Self {
         let next = self.edit(range, insert);
         let work = next.doc.work();
         assert_ne!(work.mode, Mode::Full);
-        assert!(work.submitted <= MAX_SUBMITTED, "{work:?}");
+        assert!(work.submitted <= budget, "{work:?}");
         // Objects keep their order, so the shared ones are a prefix and a suffix.
         let (old, new) = (self.objects(), next.objects());
         let shared = |(a, b): &(&Node, &Node)| a.shares(b);
@@ -345,21 +349,86 @@ fn one_wrong_bracket() {
     }
 }
 /// Here the leftover bracket ends a group around the list. The records after it
-/// are misplaced and fill the list of errors, so later edits aren't local.
+/// are misplaced and fill the list of errors. Later edits are local all the same.
 #[test]
 fn misplaced_records() {
-    let list = json(1_000);
-    let nested = format!(r#"{{"r":{{"data":{list}}}}}"#);
-    for text in [
-        nested.replacen(r#"{"id":50,"#, r#""id":50,"#, 1),
-        nested.replacen(r#"},{"id":51,"#, r#"}},{"id":51,"#, 1),
-        format!(r#"{{"data":{}}}"#, list.replacen('[', "1,2],", 1)),
-        list.replacen('[', "", 1),
-    ] {
-        let e = Editor::open(&text);
-        e.error_count(128);
-        let next = e.edit(e.value(999), "2");
-        assert_eq!(next.doc.work().mode, Mode::Full);
+    for n in SIZES {
+        let list = json(n);
+        let nested = format!(r#"{{"r":{{"data":{list}}}}}"#);
+        for text in [
+            nested.replacen(r#"{"id":5,"#, r#""id":5,"#, 1),
+            nested.replacen(r#"},{"id":6,"#, r#"}},{"id":6,"#, 1),
+            format!(r#"{{"data":{}}}"#, list.replacen('[', "1,2],", 1)),
+        ] {
+            let e = Editor::open(&text);
+            let errors = e.doc.diagnostics().len();
+            assert!(errors > 90);
+            for id in [0, n / 2, n - 1] {
+                e.local(e.value(id), "2").error_count(errors);
+                let broken = e.local(e.value(id), "");
+                broken.local(broken.value(id), "1").error_count(errors);
+            }
+        }
+    }
+}
+/// Every bracket of a record: take it out, type in its place, and put it back.
+#[test]
+fn editing_brackets() {
+    let record = r#"{"id":50,"l":["a","b"],"o":{"p":1},"v":1}"#;
+    for n in SIZES {
+        let list = json(n).replacen(r#"{"id":50,"v":1}"#, record, 1);
+        for (text, nested) in [
+            (list.clone(), false),
+            (format!(r#"{{"r":{{"data":{list}}}}}"#), true),
+        ] {
+            let e = Editor::open(&text);
+            let start = text.find(record).unwrap();
+            for (i, c) in record.char_indices() {
+                // Without its `{`, an object's `}` ends a group around the
+                // nested list, and misplaces the records after it.
+                if !matches!(c, '{' | '}' | '[' | ']') || nested && c == '{' {
+                    continue;
+                }
+                let at = start + i;
+                let broken = e.within(MAX_AT_BRACKET, at..at + 1, "");
+                assert!(broken.doc.error().is_some());
+                broken.local(at..at, "x").local(at..at + 1, "");
+                broken.local(broken.value(n - 1), "2");
+                let fixed = broken.within(MAX_AT_BRACKET, at..at, &c.to_string());
+                fixed.error_count(0);
+            }
+            // Typing one before a value, and taking it back.
+            let at = e.value(50).start;
+            // A `]` here ends the list, and so does a `}` if the list is nested.
+            for bracket in ["[", "{", "}"] {
+                if nested && bracket == "}" {
+                    continue;
+                }
+                e.within(MAX_AT_BRACKET, at..at, bracket)
+                    .local(at + 1..at + 1, "7")
+                    .local(at + 1..at + 2, "")
+                    .within(MAX_AT_BRACKET, at..at + 1, "")
+                    .error_count(0);
+            }
+        }
+    }
+}
+/// Most text is unfinished while someone types at its end.
+#[test]
+fn typing_at_the_end() {
+    for n in SIZES {
+        let list = json(n);
+        for open in ["", r#"{"r":{"data":"#] {
+            let mut e = Editor::open(&format!("{open}{}", &list[..list.len() - 1]));
+            for c in r#",{"id":-1,"s":"a, b","l":[1,{"p":[]}],"v":1},"#.chars() {
+                let end = e.text.len();
+                e = e.local(end..end, &c.to_string());
+            }
+            for _ in 0..20 {
+                let end = e.text.len();
+                e = e.local(end - 1..end, "");
+            }
+        }
     }
 }
 /// The last record of a list is often unfinished. The list still ends there.
@@ -436,8 +505,8 @@ fn errors_at_the_top_level() {
     // The new digit joins the one after it.
     Editor::open("01").edit(0..1, "5").error_count(0);
 }
-/// A string is open until its last quote is typed. Each letter may parse the
-/// document once, however many lists it is in.
+/// A string is open until its last quote is typed. Here it goes on to the next
+/// quote, because no line break comes first.
 #[test]
 fn typing_a_string() {
     for n in SIZES {
@@ -445,11 +514,10 @@ fn typing_a_string() {
         let mut at = e.value(n / 2).start;
         e = e.edit(at..at + 1, "");
         for c in [r#"""#, "h", "e", "y"] {
-            e = e.edit(at..at, c);
+            e = e.within(MAX_AT_BRACKET, at..at, c);
             at += 1;
-            assert!(e.doc.work().submitted <= e.text.len() + MAX_SUBMITTED);
         }
-        e.local(at..at, r#"""#).error_count(0);
+        e.within(MAX_AT_BRACKET, at..at, r#"""#).error_count(0);
     }
 }
 /// No single object is over half the document, but together the attempts are.
@@ -489,18 +557,18 @@ fn more_errors_than_are_listed() {
             |broken: &BTreeSet<usize>| broken.iter().copied().take(128).collect::<Vec<_>>();
         e.missing(&listed(&broken));
         for id in [399, 0, 60, 126, 127, errors - 1, 1] {
-            e = e.edit(e.value(id), "2");
+            e = e.local(e.value(id), "2");
             broken.remove(&id);
             e.missing(&listed(&broken));
         }
         // Then cross the limit the other way.
         for id in [0, 60, 1].into_iter().chain((380..400).rev()) {
-            e = e.edit(e.value(id), "");
+            e = e.local(e.value(id), "");
             broken.insert(id);
             e.missing(&listed(&broken));
         }
         for id in [0, 395, 2] {
-            e = e.edit(e.value(id), "4");
+            e = e.local(e.value(id), "4");
             broken.remove(&id);
             e.missing(&listed(&broken));
         }
@@ -590,5 +658,36 @@ fn random_streams_of_broken_documents() {
     assert!(
         local > 100,
         "only {local} edits of broken documents were local"
+    );
+}
+/// Errors come and go around the limit of the list, close together or far apart.
+#[test]
+fn random_streams_around_the_limit() {
+    let mut seed = 7u32;
+    let mut rand = |n: usize| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as usize % n
+    };
+    let (mut local, mut crossed) = (0, 0);
+    for _ in 0..150 {
+        let item = ["", r#"{"v":}"#, "x 1", "1 2", r#"{"a" 1,"b":[1,,2]}"#][rand(5)];
+        let mut items = vec![item; 30 + rand(120)];
+        let middle = rand(items.len());
+        items[middle] = [r#""id":9}"#, "1,2]", "}}", r#""o"#, "1"][rand(5)];
+        let open = ["[", r#"{"r":{"d":["#][rand(2)];
+        let close = ["", "]", "]}}"][rand(3)];
+        let mut e = Editor::open(&format!("{open}{}{close}", items.join(",")));
+        for _ in 0..20 {
+            let a = rand(e.text.len() + 1);
+            let b = (a + rand(4)).min(e.text.len());
+            let full = e.doc.diagnostics().len() == 128;
+            e = e.edit(a..b, PIECES[rand(PIECES.len())]);
+            crossed += usize::from(full != (e.doc.diagnostics().len() == 128));
+            local += usize::from(full && e.doc.work().mode != Mode::Full);
+        }
+    }
+    assert!(
+        local > 500 && crossed > 30,
+        "{local} local, {crossed} crossed"
     );
 }

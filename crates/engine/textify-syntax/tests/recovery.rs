@@ -5,7 +5,7 @@
 use std::ops::Range;
 use textify_syntax::{
     TokenKind,
-    nested::{Builder, Document, Grammar, Green, Kind, Mode, Window},
+    nested::{Builder, Document, Grammar, Green, Kind, Mode, Recovered, Window},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,9 @@ impl TokenKind for Token {
     const ALL: &'static [Self] = &[Self::Word, Self::Semicolon, Self::Missing, Self::Bad];
     fn id(self) -> u16 {
         self as u16
+    }
+    fn is_error(self) -> bool {
+        matches!(self, Self::Missing | Self::Bad)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,18 +42,22 @@ impl Grammar for Program {
     fn error_kinds(self) -> (Node, Token) {
         (Node::Program, Token::Bad)
     }
-    fn parse(self, last: bool, _: usize, b: &mut Builder<'_, Self>) -> Result<(), usize> {
+    fn parse(self, last: bool, _: &[Node], b: &mut Builder<'_, Self>) -> Result<(), usize> {
         statements(b, last, true)
     }
-    fn recover(self, last: bool, _: usize, b: &mut Builder<'_, Self>) -> bool {
-        statements(b, last, false).is_ok()
+    fn recover(self, last: bool, _: &[Node], b: &mut Builder<'_, Self>) -> Recovered {
+        match statements(b, last, false) {
+            Ok(()) => Recovered::Yes,
+            Err(_) => Recovered::Unfinished,
+        }
     }
-    /// The statements the edit touches. An insertion between two is in the first.
+    /// The statements the edit touches, from the unit before it. That one's
+    /// statement may end only because of the unit the edit changes.
     fn window(self, program: &Green<Self>, edit: Range<usize>) -> Option<Window<bool>> {
         if program.kind() != Kind::Node(Node::Program) {
             return None;
         }
-        let first = program.covering(edit.start.saturating_sub(usize::from(edit.is_empty())))?;
+        let first = program.covering(edit.start.saturating_sub(1))?;
         let end = match edit.is_empty() {
             true => first + 1,
             false => program.covering(edit.end - 1)? + 1,
@@ -187,6 +194,38 @@ fn every_small_edit() {
     }
     assert!(local > 1000, "only {local} edits were local");
 }
+/// The window grows until it finds where the statement ends.
+#[test]
+fn an_unfinished_window_grows() {
+    for n in [100, 10_000] {
+        let text = u(&format!("a;{}", "b;".repeat(n)));
+        let d = Document::new(Program, &text);
+        // Without its `;`, the first word goes on in the next statement.
+        let next = d.edit(1..2, &[]).unwrap();
+        verify(&next, &[&text[..1], &text[2..]].concat());
+        assert_eq!(next.work().mode, Mode::Siblings);
+        assert!(next.work().attempts > 1);
+        assert!(next.work().submitted < 16);
+    }
+}
+/// Only the first 128 errors are listed. The tree has the ones after them.
+#[test]
+fn a_full_list_is_filled_from_the_tree() {
+    for n in [127, 128, 129, 300] {
+        let mut text = u(&"?;a;;".repeat(n));
+        let mut d = Document::new(Program, &text);
+        // Repair errors at the start and further on, then break them again.
+        for (at, unit) in [(0, 98), (300, 98), (5, 98), (0, 63), (5, 63), (300, 63)] {
+            let Some(old) = text.get_mut(at) else {
+                continue;
+            };
+            *old = unit;
+            d = d.edit(at..at + 1, &[unit]).unwrap();
+            verify(&d, &text);
+            assert_eq!(d.work().mode, Mode::Siblings);
+        }
+    }
+}
 #[test]
 #[should_panic(expected = "zero-width tokens in a row")]
 fn a_grammar_that_never_advances_is_stopped() {
@@ -200,15 +239,15 @@ fn a_grammar_that_never_advances_is_stopped() {
         fn error_kinds(self) -> (Node, Token) {
             (Node::Program, Token::Bad)
         }
-        fn parse(self, _: (), _: usize, b: &mut Builder<'_, Self>) -> Result<(), usize> {
+        fn parse(self, _: (), _: &[Node], b: &mut Builder<'_, Self>) -> Result<(), usize> {
             Err(b.position())
         }
         // Waits for a word that never comes.
-        fn recover(self, _: (), _: usize, b: &mut Builder<'_, Self>) -> bool {
+        fn recover(self, _: (), _: &[Node], b: &mut Builder<'_, Self>) -> Recovered {
             while b.peek() != Some(97) {
                 b.issue(Token::Missing, 0)
             }
-            true
+            Recovered::Yes
         }
     }
     Document::new(Stuck, &u(";"));

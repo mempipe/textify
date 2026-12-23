@@ -45,8 +45,8 @@ impl Grammar for Groups {
     fn error_kinds(self) -> (bool, Lex) {
         (false, Lex::Invalid)
     }
-    fn parse(self, _: (), depth: usize, b: &mut Builder<Groups>) -> Result<(), usize> {
-        group(b, depth)
+    fn parse(self, _: (), groups: &[bool], b: &mut Builder<Groups>) -> Result<(), usize> {
+        group(b, groups.len())
     }
     fn restart(self, p: &Green<Self>, i: usize) -> Option<()> {
         (p.child(i)?.1.kind() == Kind::Node(true)).then_some(())

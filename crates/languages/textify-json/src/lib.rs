@@ -1,7 +1,7 @@
 //! Lossless recursive JSON grammar. All offsets and token widths use UTF-16.
 use textify_syntax::{
     TokenKind,
-    nested::{self, Builder, Grammar, Green, Kind, Window},
+    nested::{self, Builder, Grammar, Green, Kind, Recovered, Window},
 };
 #[derive(Debug, Clone, Copy)]
 pub struct Json;
@@ -58,6 +58,9 @@ impl TokenKind for JsonToken {
     ];
     fn id(self) -> u16 {
         self as u16
+    }
+    fn is_error(self) -> bool {
+        self as u16 >= Invalid as u16
     }
     fn is_literal(self, _: &[u16]) -> bool {
         !matches!(self, String | Number | Whitespace | Invalid)
@@ -234,6 +237,10 @@ fn value(b: &mut Input, depth: usize) -> Parsed {
         _ => Err(b.position()),
     }
 }
+fn depth(groups: &[JsonNode]) -> usize {
+    let nested = groups.iter().filter(|g| matches!(g, Object | Array));
+    nested.count()
+}
 impl Grammar for Json {
     type Token = JsonToken;
     type Node = JsonNode;
@@ -244,10 +251,8 @@ impl Grammar for Json {
     fn error_kinds(self) -> (JsonNode, JsonToken) {
         (Error, Invalid)
     }
-    fn child_depth(self, n: JsonNode, depth: usize) -> usize {
-        depth + usize::from(matches!(n, Object | Array))
-    }
-    fn parse(self, e: Entry, depth: usize, b: &mut Input) -> Parsed {
+    fn parse(self, e: Entry, groups: &[JsonNode], b: &mut Input) -> Parsed {
+        let depth = depth(groups);
         match e {
             Entry::Document => {
                 b.start();
@@ -270,18 +275,27 @@ impl Grammar for Json {
         }
         Ok(())
     }
-    fn recover(self, e: Entry, depth: usize, b: &mut Input) -> bool {
+    fn recover(self, e: Entry, groups: &[JsonNode], b: &mut Input) -> Recovered {
+        let depth = depth(groups);
+        let count = |n| groups.iter().filter(|&&g| g == n).count();
+        let mut r = Recovery {
+            braces: count(Object),
+            brackets: count(Array),
+            last: groups.iter().find_map(|g| match g {
+                Object => Some(125),
+                Array => Some(93),
+                _ => None,
+            }),
+            ..Default::default()
+        };
+        b.start();
         match e {
             Entry::Document => {
-                b.start();
                 whitespace(b);
-                let mut r = Recovery {
-                    last: match b.peek() {
-                        Some(123) => Some(125),
-                        Some(91) => Some(93),
-                        _ => None,
-                    },
-                    ..Default::default()
+                r.last = match b.peek() {
+                    Some(123) => Some(125),
+                    Some(91) => Some(93),
+                    _ => None,
                 };
                 recover_value(b, depth, &mut r);
                 whitespace(b);
@@ -295,21 +309,16 @@ impl Grammar for Json {
                 object,
                 allow_empty,
             } => {
-                // The groups around an item aren't known here. If the item
-                // has a bracket they could be waiting for, it isn't read alone.
-                let mut r = Recovery {
-                    braces: 1,
-                    brackets: 1,
-                    ..Default::default()
-                };
-                b.start();
                 recover_list(b, depth, object, allow_empty, None, &mut r);
-                b.finish(Fragment);
-                return !r.cut;
+                b.finish(Fragment)
             }
-            _ => return false,
+            _ => return Recovered::No,
         }
-        true
+        if r.cut && b.after().is_some() {
+            Recovered::Unfinished
+        } else {
+            Recovered::Yes
+        }
     }
     fn restart(self, p: &Node, index: usize) -> Option<Entry> {
         let child = p.child(index)?.1.kind();
@@ -339,7 +348,8 @@ impl Grammar for Json {
         // Only reuse the siblings outside two untouched separator tokens.
         // Separators in quoted text and nested lists are never direct children.
         let mut left = p.covering(edit.start.checked_sub(1)?)?;
-        let mut right = p.covering(edit.end)?;
+        // A group that isn't closed ends with missing syntax instead.
+        let mut right = p.covering(edit.end).unwrap_or(p.child_count() - 1);
         while !matches!(
             p.child(left)?.1.kind(),
             Kind::Token(LBrace | LBracket | Comma)
@@ -348,7 +358,7 @@ impl Grammar for Json {
         }
         while !matches!(
             p.child(right)?.1.kind(),
-            Kind::Token(RBrace | RBracket | Comma)
+            Kind::Token(RBrace | RBracket | MissingBrace | MissingBracket | Comma)
         ) {
             right += 1;
         }
@@ -356,7 +366,8 @@ impl Grammar for Json {
             children: left + 1..right,
             entry: Entry::Items {
                 object,
-                allow_empty: left == 0 && right + 1 == p.child_count(),
+                allow_empty: left == 0
+                    && matches!(p.child(right)?.1.kind(), Kind::Token(RBrace | RBracket)),
             },
         })
     }
@@ -373,8 +384,8 @@ struct Recovery {
     /// Where the last lookahead past closing brackets ended, and what is there.
     /// A long run of them is then read once, not once for each bracket.
     next: (usize, Option<u16>),
-    /// The input ended inside a string or a group, or went too deep. An item
-    /// read alone would then go on differently in the whole document.
+    /// The input ended inside a string or a group, or went too deep. Unless
+    /// the document ends too, more text would be read differently.
     cut: bool,
 }
 impl Recovery {
@@ -405,10 +416,11 @@ impl Recovery {
             let next = s
                 .iter()
                 .position(|c| !matches!(c, 9 | 10 | 13 | 32 | 93 | 125));
-            self.next = (at + next.unwrap_or(s.len()), next.map(|i| s[i]));
+            let unit = next.map(|i| s[i]).or(b.after());
+            self.next = (at + next.unwrap_or(s.len()), unit);
         }
-        // Read alone, an item doesn't show what comes after it.
-        self.cut |= self.next.1.is_none();
+        // What follows the bracket after this text isn't known here.
+        self.cut |= matches!(self.next.1, Some(93 | 125));
         self.next.1 == Some(44)
     }
     fn skip_unmatched(&mut self, b: &mut Input, object: bool) {

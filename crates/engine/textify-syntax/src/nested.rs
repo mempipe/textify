@@ -23,7 +23,11 @@ pub type ElementKind<G> = Kind<<G as Grammar>::Token, <G as Grammar>::Node>;
 /// This holds in a document with errors elsewhere too. They are kept until a
 /// fragment takes them in. So text must be read from left to right. How a
 /// window is read may depend on its own text, the groups it is in and the one
-/// unit that follows, and on nothing else.
+/// unit that follows, and on nothing else. `groups` has the kinds of the groups
+/// around the fragment, outermost first, and [`Builder::after`] has the unit.
+///
+/// Every token that [`Builder::issue`] makes must satisfy
+/// [`TokenKind::is_error`].
 pub trait Grammar: Copy {
     type Token: TokenKind;
     type Node: Copy + Eq + Debug;
@@ -33,13 +37,20 @@ pub trait Grammar: Copy {
     fn parse(
         self,
         entry: Self::Entry,
-        depth: usize,
+        groups: &[Self::Node],
         b: &mut Builder<'_, Self>,
     ) -> Result<(), usize>;
     /// Optional recovery after strict parsing fails. A fragment may recover
     /// only when its boundaries remain safe. Emit at least one issue on success.
-    fn recover(self, _entry: Self::Entry, _depth: usize, _b: &mut Builder<'_, Self>) -> bool {
-        false
+    /// Text that ends inside a string or a group is safe only at the end of the
+    /// document. Anywhere else it is [`Recovered::Unfinished`].
+    fn recover(
+        self,
+        _entry: Self::Entry,
+        _groups: &[Self::Node],
+        _b: &mut Builder<'_, Self>,
+    ) -> Recovered {
+        Recovered::No
     }
     /// Lossless fallback for a malformed root.
     fn error_kinds(self) -> (Self::Node, Self::Token);
@@ -48,13 +59,22 @@ pub trait Grammar: Copy {
         None
     }
     /// Optional sibling splice. The fragment must wrap the new children in
-    /// one temporary group. The selected children include all affected trivia.
+    /// one temporary group. The selected children include all affected trivia,
+    /// and the child before the edit if it was read by the unit after it. For
+    /// an edit that reaches further, select more of them.
     fn window(self, _parent: &Green<Self>, _edit: Range<usize>) -> Option<Window<Self::Entry>> {
         None
     }
-    fn child_depth(self, _parent: Self::Node, depth: usize) -> usize {
-        depth + 1
-    }
+}
+
+/// What came of recovering a fragment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recovered {
+    Yes,
+    /// The text ended inside something that may go on. A window is tried again
+    /// with more of the siblings after it.
+    Unfinished,
+    No,
 }
 
 pub struct Window<E> {
@@ -184,8 +204,13 @@ pub struct Builder<'a, G: Grammar> {
     marks: Vec<usize>,
     diagnostics: Vec<Diagnostic<G::Token>>,
     stalled: usize,
+    after: Option<u16>,
 }
 impl<'a, G: Grammar> Builder<'a, G> {
+    /// The unit that follows this text in the document, or none at its end.
+    pub fn after(&self) -> Option<u16> {
+        self.after
+    }
     pub fn position(&self) -> usize {
         self.pos
     }
@@ -237,10 +262,10 @@ struct Parsed<G: Grammar> {
 fn parse<G: Grammar>(
     g: G,
     e: G::Entry,
-    depth: usize,
-    s: &[u16],
+    groups: &[G::Node],
+    (s, after): (&[u16], Option<u16>),
     work: &mut Work,
-) -> Result<Parsed<G>, usize> {
+) -> Result<Parsed<G>, (usize, Recovered)> {
     let mut b = Builder {
         src: s,
         pack: Pack::new(s),
@@ -249,8 +274,9 @@ fn parse<G: Grammar>(
         marks: Vec::new(),
         diagnostics: Vec::new(),
         stalled: 0,
+        after,
     };
-    let strict = g.parse(e, depth, &mut b);
+    let strict = g.parse(e, groups, &mut b);
     if strict.is_err() || b.pos != s.len() || b.items.len() != 1 || !b.marks.is_empty() {
         let error = strict.err().unwrap_or(b.pos);
         b.pos = 0;
@@ -259,13 +285,13 @@ fn parse<G: Grammar>(
         b.marks.clear();
         b.diagnostics.clear();
         b.stalled = 0;
-        if !g.recover(e, depth, &mut b)
-            || b.pos != s.len()
-            || b.items.len() != 1
-            || !b.marks.is_empty()
-            || b.diagnostics.is_empty()
+        let recovered = g.recover(e, groups, &mut b);
+        if recovered != Recovered::Yes {
+            return Err((error, recovered));
+        }
+        if b.pos != s.len() || b.items.len() != 1 || !b.marks.is_empty() || b.diagnostics.is_empty()
         {
-            return Err(error);
+            return Err((error, Recovered::No));
         }
         work.recovered = true;
     }
@@ -348,18 +374,33 @@ impl<'a, G: Grammar> Red<'a, G> {
 struct Frame<'a, G: Grammar> {
     g: &'a Green<G>,
     start: usize,
-    depth: usize,
     index: usize,
 }
 
-/// Errors with no width. Only these leaves are empty.
-fn missing<G: Grammar>(g: &Green<G>) -> usize {
+fn errors<G: Grammar>(g: &Green<G>) -> usize {
     match g.kind() {
-        Kind::Token(_) => usize::from(g.width() == 0),
+        Kind::Token(k) => usize::from(k.is_error()),
         Kind::Node(_) => (0..g.child_count())
-            .map(|i| missing(g.child(i).unwrap().1))
+            .map(|i| errors(g.child(i).unwrap().1))
             .sum(),
     }
+}
+/// How much missing syntax ends the first `count` children, and whether they
+/// have no text at all.
+fn trailing<G: Grammar>(g: &Green<G>, count: usize) -> (usize, bool) {
+    let mut found = 0;
+    for i in (0..count).rev() {
+        let c = g.child(i).unwrap().1;
+        let (n, empty) = match c.kind() {
+            Kind::Token(_) => (usize::from(c.width() == 0), c.width() == 0),
+            Kind::Node(_) => trailing(c, c.child_count()),
+        };
+        found += n;
+        if !empty {
+            return (found, false);
+        }
+    }
+    (found, true)
 }
 impl<G: Grammar> Document<G> {
     pub fn new(grammar: G, src: &[u16]) -> Self {
@@ -375,7 +416,7 @@ impl<G: Grammar> Document<G> {
         Self::full(grammar, src, work)
     }
     fn full(grammar: G, src: &[u16], mut work: Work) -> Self {
-        match parse(grammar, grammar.root(), 0, src, &mut work) {
+        match parse(grammar, grammar.root(), &[], (src, None), &mut work) {
             Ok(parsed) => Self {
                 runs: parsed.runs,
                 grammar,
@@ -383,7 +424,7 @@ impl<G: Grammar> Document<G> {
                 work,
                 diagnostics: parsed.diagnostics,
             },
-            Err(p) => {
+            Err((p, _)) => {
                 let (n, k) = grammar.error_kinds();
                 let mut pack = Pack::new(src);
                 let green = if src.is_empty() {
@@ -465,6 +506,18 @@ impl<G: Grammar> Document<G> {
         }
         self.edit(n.range(), s)
     }
+    /// Whether an error overlaps a range or touches it.
+    fn error_near(&self, r: Range<usize>, cut_short: bool) -> bool {
+        let near = |e: &Range<usize>| e.end >= r.start && e.start <= r.end;
+        if !cut_short {
+            return self.diagnostics.iter().any(|d| near(&d.range));
+        }
+        let mut found = false;
+        let wider = r.start.saturating_sub(1)..(r.end + 1).min(self.width());
+        self.green
+            .visit_tokens(0, &wider, &mut |k, at| found |= k.is_error() && near(&at));
+        found
+    }
     pub fn edit(&self, range: Range<usize>, insert: &[u16]) -> Option<Self> {
         if range.start > range.end || range.end > self.width() {
             return None;
@@ -497,66 +550,63 @@ impl<G: Grammar> Document<G> {
         let mut path = vec![Frame {
             g: &self.green,
             start: 0,
-            depth: 0,
             index: 0,
         }];
         let lang = self.grammar;
-        // A full list may be cut short. Only a full parse finds the rest.
-        let full_only = self.diagnostics.len() == MAX_DIAGNOSTICS;
-        if !full_only {
-            // Descend only while the edit fits wholly in one child.
-            loop {
-                let f = path.last().unwrap();
-                let Kind::Node(n) = f.g.kind() else { break };
-                let local = range.start - f.start;
-                let probe = if range.is_empty() {
-                    local.saturating_sub(1)
-                } else {
-                    local
-                };
-                let Some(i) = f.g.covering(probe) else { break };
-                let (offset, c) = f.g.child(i)?;
-                let start = f.start + offset;
-                if range.end > start + c.width() {
-                    break;
-                }
-                path.push(Frame {
-                    g: c,
-                    start,
-                    depth: lang.child_depth(n, f.depth),
-                    index: i,
-                })
+        // A full list may be cut short. The tree has the rest.
+        let cut_short = self.diagnostics.len() == MAX_DIAGNOSTICS;
+        // Descend only while the edit fits wholly in one child.
+        loop {
+            let f = path.last().unwrap();
+            let local = range.start - f.start;
+            let probe = if range.is_empty() {
+                local.saturating_sub(1)
+            } else {
+                local
+            };
+            let Some(i) = f.g.covering(probe) else { break };
+            let (offset, c) = f.g.child(i)?;
+            let start = f.start + offset;
+            if range.end > start + c.width() {
+                break;
             }
+            path.push(Frame {
+                g: c,
+                start,
+                index: i,
+            })
         }
+        let groups: Vec<_> = path
+            .iter()
+            .filter_map(|f| match f.g.kind() {
+                Kind::Node(n) => Some(n),
+                Kind::Token(_) => None,
+            })
+            .collect();
         let mut buf = Vec::new();
         for j in (0..path.len()).rev() {
             let f = &path[j];
             let local = range.start - f.start..range.end - f.start;
             // A sibling window is tried before reparsing an entire group.
-            let window = if !full_only {
-                lang.window(f.g, local.clone())
-            } else {
-                None
-            };
-            let slot = if j == 0 {
+            let mut window = lang.window(f.g, local.clone());
+            let mut slot = if j == 0 {
                 Some(lang.root())
             } else if j == 1 && f.g.width() == self.width() {
                 None
             } else {
                 lang.restart(path[j - 1].g, f.index)
             };
-            for (entry, children) in [
-                window.map(|w| (w.entry, Some(w.children))),
-                slot.map(|e| (e, None)),
-            ]
-            .into_iter()
-            .flatten()
-            {
+            loop {
+                let (entry, children) = if let Some(w) = window.take() {
+                    (w.entry, Some(w.children))
+                } else if let Some(entry) = slot.take() {
+                    (entry, None)
+                } else {
+                    break;
+                };
                 let root = j == 0 && children.is_none();
                 let mut text = 0..f.g.width();
-                let mut depth = f.depth;
                 if let Some(r) = &children {
-                    let Kind::Node(n) = f.g.kind() else { continue };
                     if r.start > r.end || r.end > f.g.child_count() {
                         continue;
                     }
@@ -564,35 +614,35 @@ impl<G: Grammar> Document<G> {
                     if text.start > local.start || text.end < local.end {
                         continue;
                     }
-                    depth = lang.child_depth(n, depth);
-                }
-                // After a failure, start over once the failures so far or the
-                // next fragment exceed half the document.
-                let len = text.len() - range.len() + insert.len();
-                if !root && work.attempts > 0 && work.submitted.max(len) > size / 2 {
-                    continue;
                 }
                 let start = f.start + text.start;
                 let old_end = f.start + text.end;
-                let old = self.diagnostics.partition_point(|d| d.range.start < start)
-                    ..self.diagnostics.partition_point(|d| d.range.end <= old_end);
-                let before = |p: usize| self.diagnostics.partition_point(|d| d.range.end < p);
-                let until = |p: usize| self.diagnostics.partition_point(|d| d.range.start <= p);
-                if !root && before(start) < until(old_end) {
-                    // A child can run into an error next to it. An error with
-                    // no width at a window's edge can be a neighbour's. In
-                    // both cases a wider fragment has to settle it.
-                    let Some(r) = &children else { continue };
-                    let listed = self.diagnostics[old.clone()].iter().map(|d| &d.range);
-                    let listed = listed.filter(|r| r.is_empty());
-                    let shared = listed.clone().any(|r| r.start == start || r.end == old_end);
-                    let own = r.clone().map(|i| missing(f.g.child(i).unwrap().1));
-                    if shared && own.sum::<usize>() != listed.count() {
-                        continue;
+                // Failed attempts must cost little next to the full parse that
+                // may follow. So only the first may be long, and only if it
+                // stops before the document's end: a group left open there can
+                // turn out to be closed at its last unit.
+                let len = text.len() - range.len() + insert.len();
+                let free = work.attempts == 0 && old_end < self.width();
+                let limit = (size / 16).max(256);
+                if !root && !free && work.submitted + len > limit {
+                    continue;
+                }
+                let mut first = self.diagnostics.partition_point(|d| d.range.start < start);
+                match &children {
+                    // Missing syntax before a window can be where it starts.
+                    Some(r) if !self.diagnostics.is_empty() => {
+                        let (missing, empty) = trailing(f.g, r.start);
+                        if empty && j > 0 {
+                            continue;
+                        }
+                        first += missing
                     }
+                    // A child can run into an error next to it.
+                    None if !root && self.error_near(start..old_end, cut_short) => continue,
+                    _ => (),
                 }
                 buf.clear();
-                f.g.append_range(text, &mut buf)?;
+                f.g.append_range(text.clone(), &mut buf)?;
                 let cut = range.start - start..range.end - start;
                 buf.splice(cut, insert.iter().copied());
                 work.attempts += 1;
@@ -600,10 +650,34 @@ impl<G: Grammar> Document<G> {
                 if root {
                     return Some(Self::full(lang, &buf, work));
                 }
-                let Ok(parsed) = parse(lang, entry, depth, &buf, &mut work) else {
-                    continue;
+                let mut after = None;
+                if old_end < self.width() {
+                    self.visit_text(old_end..old_end + 1, &mut |s| after = Some(s[0]))?;
+                }
+                let around = &groups[..j + usize::from(children.is_some())];
+                let parsed = match parse(lang, entry, around, (&buf, after), &mut work) {
+                    Ok(parsed) => parsed,
+                    Err((_, recovered)) => {
+                        if let Some(r) = &children
+                            && recovered == Recovered::Unfinished
+                        {
+                            // Take in as much again of what follows.
+                            let end = (text.end + buf.len().max(1)).min(f.g.width());
+                            let more = lang.window(f.g, local.start..end);
+                            window = more.filter(|w| w.children.end > r.end);
+                        }
+                        continue;
+                    }
                 };
                 let fragment = parsed.tree;
+                let own: usize = match &children {
+                    Some(r) if !self.diagnostics.is_empty() => {
+                        r.clone().map(|i| errors(f.g.child(i).unwrap().1)).sum()
+                    }
+                    _ => 0,
+                };
+                let listed = self.diagnostics.len();
+                let old = first.min(listed)..(first + own).min(listed);
                 // Keep the errors on either side, and move the later ones.
                 let moved = |d: &Diagnostic<G::Token>, from: usize, to: usize| Diagnostic {
                     kind: d.kind,
@@ -628,6 +702,12 @@ impl<G: Grammar> Document<G> {
                     g = path[k - 1].g.replace_child(path[k].index, g)
                 }
                 assert_eq!(g.width(), size);
+                if cut_short && diagnostics.len() < MAX_DIAGNOSTICS {
+                    // What is listed comes first. Go on from the last one.
+                    let from = diagnostics.last().map_or(0, |d| d.range.start);
+                    let mut skip = diagnostics.iter().filter(|d| d.range.start == from).count();
+                    g.list_errors(0, from, &mut skip, &mut diagnostics)
+                }
                 work.old = start..old_end;
                 work.new = start..start + buf.len();
                 work.ancestors = j;
@@ -697,6 +777,42 @@ impl<G: Grammar> Green<G> {
             }
         }
     }
+    /// List the errors from a position on, until the list is full.
+    fn list_errors(
+        &self,
+        start: usize,
+        from: usize,
+        skip: &mut usize,
+        out: &mut Vec<Diagnostic<G::Token>>,
+    ) {
+        match &self.0 {
+            Data::Token(k, ..) if k.is_error() && start >= from => {
+                if *skip > 0 {
+                    *skip -= 1
+                } else {
+                    let range = start..start + self.width();
+                    out.push(Diagnostic { kind: *k, range })
+                }
+            }
+            Data::Token(..) => (),
+            Data::Group(..) => {
+                let at = from
+                    .saturating_sub(start)
+                    .min(self.width().saturating_sub(1));
+                let mut i = self.covering(at).unwrap_or(0);
+                // Empty children, and missing syntax at the end of one, can be
+                // at the same place.
+                while i > 0 && start + self.child(i).unwrap().0 >= from {
+                    i -= 1
+                }
+                while i < self.child_count() && out.len() < MAX_DIAGNOSTICS {
+                    let (at, c) = self.child(i).unwrap();
+                    c.list_errors(start + at, from, skip, out);
+                    i += 1
+                }
+            }
+        }
+    }
     fn stream_range(&self, r: Range<usize>, f: &mut dyn FnMut(&[u16])) {
         match &self.0 {
             Data::Group(_, s) => {
@@ -726,7 +842,7 @@ mod tests {
         type Node = ();
         type Entry = ();
         fn root(self) {}
-        fn parse(self, _: (), _: usize, b: &mut Builder<'_, Self>) -> Result<(), usize> {
+        fn parse(self, _: (), _: &[()], b: &mut Builder<'_, Self>) -> Result<(), usize> {
             b.start();
             while !b.remaining().is_empty() {
                 b.start();
