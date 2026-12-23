@@ -152,7 +152,7 @@ characters, not the rest of the document. Two things speak against copying it:
   out would need checking again whenever a quote is typed further on, so the
   engine would have to keep how far each item looked ahead, as Lezer does.
 
-## What Lezer does about a stray bracket, and when to revisit it
+## The stray bracket that still ends a list
 
 In `"b":[0,] 1, 2]` the extra `]` ends the list, and the values after it are
 read as members of the object. Without the blank, the bracket is skipped. With
@@ -180,32 +180,81 @@ Removing the bracket clears every error. The operator accepted this gap.
 
 A rule like the first one helped 484 of 111,096 single mistakes.
 
-**What Lezer does instead.** It has no rule for this bracket. At an error it
-tries several repairs, such as skipping the token or ending the list. It reads
-on with each for a short stretch, and keeps the one with the lowest penalty.
-Textify looks ahead and chooses once.
+## Trying several repairs, as Lezer does
 
-Lezer can choose wrong too. In `[0], 1, 2, … ]`, where the `]` is before the
-comma, it takes 68 ms and lists 40,002 errors. Textify takes 4.5 ms and stops at
-128.
+This isn't planned. It is written down for whoever looks at recovery next.
 
-**What copying it would take:**
+**How the two differ.** Textify looks ahead, picks one repair by a fixed rule and
+goes on. It never compares two repairs. Lezer has no rules for brackets. At an
+error it tries several repairs: end a group, add what is missing, or skip the
+token. It reads on with each, drops the ones with the highest penalties, and is
+left with one after about five steps (`runRecovery` in `@lezer/lr` 1.4.14).
 
-- `Builder` must be able to go back to an earlier point: its tree, its errors
-  and the runs of items it has put back.
-- Every item must record how far the choice looked ahead. An edit in that text
-  must read the item again, or the result won't equal a fresh parse. Only text up
-  to the next item counts today (D2). This is the hard part.
-- The tries need a limit, because a document can have an error at every item.
+| | One guess by rule | Several tries |
+| --- | --- | --- |
+| A mistake nobody thought of | can misplace all that follows | is often repaired well |
+| Adding a case | a new rule, which can clash with others | nothing |
+| Cost at an error | one look ahead | every try reads the text again |
+| What a choice depends on | a few units, often only the next one | all the text that the tries read |
 
-It could start small, by comparing only "skip it" and "end the list" at a
-closing bracket. That might also replace some of the rules in D4. None of this
-has been built or measured.
+Lezer can choose wrong too, because it only compares a short stretch. In
+`[0], 1, 2, … ]`, where the `]` is before the comma, it takes 68 ms and lists
+40,002 errors at 40,000 values. Textify takes 4.5 ms and stops at 128.
 
-**When to revisit it:** if people hit this mistake in real documents, or if
-another rule for a stray bracket seems needed. Compare against the 17,003
-mistakes in D4, and add documents with a blank after each comma. The seven used
-there have none.
+**Where it could help.** These are single wrong characters in lists of 60
+records, in the seven kinds of document from D4. Each place near the start, the
+middle and the end had its character deleted, and each of `{}[]",:x` inserted.
+An extra closing bracket is one that was inserted, or whose opening bracket was
+deleted. Both parsers count up to 128 errors for each mistake. "To gain" is how
+many errors would go away if Textify matched Lezer wherever Lezer lists fewer.
+
+| The mistake leaves | Textify | Lezer | To gain |
+| --- | ---: | ---: | ---: |
+| An extra closing bracket | 5,178 | 21,509 | 1,135 |
+| An extra closing bracket, blanks after commas | 6,532 | 22,419 | 2,374 |
+| An extra opening bracket | 12,910 | 6,130 | 8,673 |
+| An extra opening bracket, blanks after commas | 14,332 | 7,150 | 9,853 |
+
+So the rules for closing brackets already do well. An opening bracket that isn't
+meant, as in `"id":{0,`, is where Lezer's way is worth most.
+
+**A small first step** would compare two readings at one bracket, over a fixed
+distance, and keep the one with fewer errors:
+
+- **At an opening bracket:** skip it, or open a group. Start here, because it has
+  the most to gain. It might replace the rules in D4 for an opening bracket before
+  a colon or a comma.
+- **At a closing bracket:** skip it, or end the group. This would cover
+  `[0,] 1, 2]`, also with strings. It might replace the lookahead in D4, but
+  gains little else.
+
+It is only worth building if it replaces rules. Next to them, it would be a
+second way to do the same thing.
+
+**What it needs:**
+
+- **Going back.** `Builder` must return to an earlier point: its text, its tree,
+  its errors and the runs of items it has put back. Or a try only counts errors
+  and builds nothing.
+- **Remembering how far each choice looked.** An edit in that text must read the
+  item again, or the result won't equal a fresh parse. Today only the text up to
+  the next item counts (D2). This is the hard part. The first rule above failed
+  this way. Lezer records it on its nodes, and that works: in 41,000 random edits
+  to broken lists, its result always equalled its own fresh parse.
+- **A limit on the tries.** There can be an error at every item, and tries inside
+  tries multiply.
+
+**When to revisit it:** if people hit these mistakes in real documents, or if
+another rule for a stray bracket seems needed.
+
+**How to judge it:** against the table above and the one in D4, on lists of 2 and
+60 records, with and without blanks after commas. It should list fewer errors
+with no more code. An edit must still equal a fresh parse, valid documents must
+open as fast, and the edits in the
+[recovery benchmark](../../../benchmarks/results/2026-12-23-recovery.md) must stay
+as local.
+
+None of this has been built, so its cost in time and size is unknown.
 
 ## What costs more than before
 
@@ -219,8 +268,8 @@ to it.
   Typing inside a token costs the same as before.
 - **Documents of a few records.** An edit there that parses everything can take
   up to 0.01 ms longer.
-- **Some edits that parse a long document.** Typing the `]` above in 40,000
-  numbers takes 4.4 ms instead of 3.9 ms. The attempts that fail first parse 5%
-  more text, which explains part of it.
+- **Some edits that parse a long document.** Typing the `]` in `[0,] 1, 2, … ]`
+  takes 4.4 ms instead of 3.9 ms at 40,000 numbers. The attempts that fail first
+  parse 5% more text, which explains part of it.
 - **Size.** Modules with JSON grow by 25 to 26 KB, which is 8% for the editor
   and 28% for JSON alone.
