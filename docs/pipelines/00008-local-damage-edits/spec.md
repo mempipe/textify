@@ -48,7 +48,9 @@ records it took about 0.3 ms, and a full parse took 7 ms.
 
 A new quote or bracket can change how the text after it is read. The grammar
 then doesn't stop where the engine left items out. The engine puts about as
-much text again back in, and parses once more.
+much text again back in, and parses once more. If an item is too long for that,
+the items in it are left out instead. In `{"a":1,"data":[ … ]}` without its `{`,
+the member can't go back, but its records can.
 
 All attempts together may parse a sixteenth of the document, or 512 units if
 that is more. An attempt that would go past the limit isn't made, and the whole
@@ -132,6 +134,7 @@ helped 61 of the 17,003 places, so it isn't worth its code.
 
 - **A bracket that moves records into another kind of group.** In JSON Lines, a
   `[` typed in a record takes in the records after it until its `]` is typed.
+  Without its `{`, an object's members are read as items of a list.
 - **A quote with no other quote or line break after it.** The string is then the
   rest of the document. Lezer reads all of it too, but is faster: at 290,000
   units, 1.6 ms against 2.4 ms when the quote is typed, and 0.2 ms against
@@ -194,7 +197,7 @@ the token, reads on with each for about five steps, and keeps the one with the
 lowest penalty (`runRecovery` in `@lezer/lr` 1.4.14). That repairs mistakes nobody
 thought of, but the choice depends on all the text the tries read.
 
-It can choose wrong too. In `{"a":{"b":[0], 1, 2, … ],"c":5},"e":6}`, with 40,000
+It can choose wrong too. In `{"a":{"b":[0], 1, 2, … ],"c":5},"e":6}`, with 40,002
 numbers and an extra `]` before the first comma, Lezer takes 68 ms and its tree has
 40,002 errors. Textify takes 4.5 ms and stops at 128.
 
@@ -222,8 +225,7 @@ replaces rules in D4. Next to them, it would be a second way to do the same thin
 - Each item must keep how far its choice looked. An edit in that text must read the
   item again, or the result won't equal a fresh parse. Today only the text up to
   the next item counts (D2). This is the hard part. Lezer keeps it on its nodes,
-  but doesn't promise that result. It held in 41,000 random edits to broken lists,
-  and a review found an edit where it doesn't.
+  but doesn't promise that result. #62 has an edit where it differs.
 - The tries need a limit, because every item can have an error.
 
 **When to revisit it:** if people hit these mistakes in real documents, or if
@@ -249,17 +251,22 @@ before, and that an edit that parses the whole document takes no longer.
 
 - **Text after the outermost value.** It used to be one error without syntax,
   which is quick to make. Now it is parsed as a list, so it takes as long as a
-  valid one. Without that, D4 couldn't keep its syntax. At 10,000 records in Wasm:
+  valid one. Without that, D4 couldn't keep its syntax. This matters in JSON Lines,
+  and in an object with thousands of members that loses its brackets. An object
+  around a long list isn't affected. These are medians in Wasm:
 
-  | | Before | Now |
-  | --- | ---: | ---: |
-  | Open JSON Lines | 2.2 ms | 11 ms |
-  | JSON Lines, type a `[` in a record | 0.4 ms | 13 ms |
-  | JSON Lines, remove that `[` | 0.1 ms | 10 ms |
-  | Type a `"` before an object | 5 ms | 11 ms |
-  | Type a `}` right after the `{` of a long object | 5 ms | 13 ms |
+  | 10,000 records | Before | Now | Lezer |
+  | --- | ---: | ---: | ---: |
+  | JSON Lines, open | 2.2 ms | 11 ms | |
+  | JSON Lines, type a `[` after `"id":` in the middle | 0.4 ms | 13 ms | 68 ms |
+  | JSON Lines, remove it | 0.1 ms | 9 ms | 65 ms |
+  | Object, delete the first `{` | 5 ms | 13 ms | 88 ms |
+  | Object, type a `}` after the first `{` | 5 ms | 13 ms | 87 ms |
+  | Object, type a `"` before the first `{` | 5 ms | 14 ms | 187 ms |
+  | Object, undo one of these three | 5 ms | 9 ms | 66 ms |
 
-  Lezer takes 65 to 175 ms for the edits that type something.
+  JSON Lines has the record described above on each line. The object is
+  `{"k0":{ … },"k1":{ … }, … }` with the same records and no blanks.
 - **Short edits.** Deleting a comma or a colon takes about 12 µs in Wasm
   instead of 4 µs. Inserting a record takes about 3 µs natively instead of
   2.5 µs, and typing at the very start of a number 4.5 µs instead of 1 µs.
@@ -269,5 +276,5 @@ before, and that an edit that parses the whole document takes no longer.
 - **Some edits that parse a long document.** Typing the `]` in `"b":[0,] 1, 2, … ]`
   takes 4.4 ms instead of 3.9 ms at 40,000 numbers. The attempts that fail first
   parse 5% more text, which explains part of it.
-- **Size.** Modules with JSON grow by 25 to 26 KB, which is 8% for the editor
-  and 28% for JSON alone.
+- **Size.** Modules with JSON grow by 26 to 27 KB, which is 9% for the editor
+  and 29% for JSON alone.
