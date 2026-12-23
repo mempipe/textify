@@ -96,9 +96,9 @@ list without brackets, so it keeps its syntax. That covers a missing outermost
 
 Three more rules came from comparing with Lezer:
 
-- A bracket is skipped if the unit right after it shows that it splits a member:
-  between a key and its colon, a closing one between a colon and its value, or an
-  opening one between a value and its comma.
+- A bracket is skipped if what follows shows that it is in the way: any bracket
+  before a colon, a closing one right before a key or a value, or an opening one
+  between a value and its comma.
 - An open string leaves out the commas, brackets and blanks at the end of its
   line. They were likely there before the string was typed.
 - An object ends where a `{` or `[` starts a line without a comma before it. That
@@ -110,14 +110,14 @@ document, before and after:
 
 | | Before | After |
 | --- | ---: | ---: |
-| Errors in total | 79,692 | 40,613 |
-| Documents with 100 errors or more | 292 | 40 |
+| Errors in total | 79,692 | 38,864 |
+| Documents with 100 errors or more | 292 | 39 |
 | Documents where one error covers more than 50 units | 163 | 0 |
 
 Some mistakes list more errors than before. Each of them used to be one error
 that covered the whole document.
 
-One of the 40 is a `[` typed before a value in a long object. The members after
+One of the 39 is a `[` typed before a value in a long object. The members after
 it are then in a list, and each of them is an error. The text allows that
 reading, so a rule can't avoid it.
 
@@ -125,16 +125,15 @@ The same was done against Lezer, with one more document that is pretty-printed:
 
 | | Textify | Lezer |
 | --- | ---: | ---: |
-| Errors, lists of 2 records | 24,973 | 15,413 |
-| Errors, lists of 60 records | 48,411 | 135,539 |
-| Units marked, lists of 2 records | 13,227 | 112,278 |
-| Units marked, lists of 60 records | 24,871 | 5,109,995 |
+| Errors, lists of 2 records | 24,117 | 15,413 |
+| Errors, lists of 60 records | 46,533 | 135,539 |
+| Units marked, lists of 2 records | 13,081 | 112,278 |
+| Units marked, lists of 60 records | 24,546 | 5,109,995 |
 
 So Textify loses the syntax of much less text, but lists more errors in small
 documents. Lezer is clearly better at about 1 mistake in 30. Most of those are a
-bracket that could be meant, as in `"id":{0,`, or a closing one after a comma. A
-rule for the first one was tried. It helped 61 of the 17,003 places, so it isn't
-worth its code.
+bracket that could be meant, as in `"id":{0,`. A rule for that one was tried. It
+helped 61 of the 17,003 places, so it isn't worth its code.
 
 ## What still parses the whole document
 
