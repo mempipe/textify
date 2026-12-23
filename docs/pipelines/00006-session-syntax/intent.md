@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Read syntax from an editor session
@@ -37,7 +37,8 @@ This is true when:
 - A query for a range doesn't walk the whole document. A test shows it by
   counting work.
 - An edit based on syntax read from an older version is refused.
-- An example highlights a range and underlines its errors from one session.
+- An example, a small CodeMirror editor for Mermaid, highlights the visible
+  text and underlines its errors from one session. It uses no Lezer grammar.
 - Module sizes, WebAssembly memory and the cost of each query are measured
   before and after.
 
@@ -56,7 +57,8 @@ own data in comments or frontmatter keys.
   returns.
 - Plain-text editing still works without syntax, and the separate small
   modules still build. Parser statistics add nothing to production modules.
-- No bindings for a particular editor.
+- Publish no bindings for a particular editor. CodeMirror is a dependency of
+  the example only.
 
 ## Open questions
 
