@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Read syntax from an editor session

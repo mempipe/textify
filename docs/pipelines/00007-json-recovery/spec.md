@@ -84,8 +84,6 @@ which is far more common. A better guess would have to look past the end of
 the item, and then an item couldn't be read alone. The operator accepted this
 case as an exception in the intent.
 
-Proposed: awaiting operator approval.
-
 ### D3 — Read a group as a value when no comma comes before it
 
 In an object, `"l"x[1]` has a bad value where the colon was. The list after it
@@ -96,8 +94,6 @@ After a comma, the bracket is still a bad key. `{"id":1,{"id":2}` is more
 likely an object that isn't closed, and this way the next record's members and
 its closing bracket end it.
 
-Proposed: awaiting operator approval.
-
 ### D4 — Leave edits that add or remove a bracket to #18
 
 Deleting the `{` of a record leaves a `}` that a group around it could wait
@@ -106,5 +102,3 @@ putting a `{` back. Later edits are local, except in documents like those D1 lis
 Telling an item which groups are open around it would need a change to the
 engine that all nested languages share. That belongs with
 [#18](https://github.com/mempipe/textify/issues/18).
-
-Proposed: awaiting operator approval.
