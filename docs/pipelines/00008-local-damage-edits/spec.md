@@ -150,8 +150,9 @@ helped 61 of the 17,003 places, so it isn't worth its code.
   0.7 ms when it is removed. For each letter in the string, Textify takes
   0.4 ms and Lezer 1.6 ms.
 - **Values or members with no commas between them**, unless each one is an
-  object or an array. For 40,000 members that takes 4.9 ms in Wasm. It took
-  5.9 ms before this pipeline, and Lezer takes 0.9 ms.
+  object or an array with a blank or a line break before it. For 40,000 members
+  that takes 4.9 ms in Wasm. It took 5.9 ms before this pipeline, and Lezer takes
+  0.9 ms.
 - **A `]` typed between a comma and a blank**, as in `"b":[0,] 1, 2]`, if the list
   is a member's value. The next section is about it.
 - **Plain text without quotes** is also slow to parse, as it was before

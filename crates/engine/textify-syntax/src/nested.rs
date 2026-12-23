@@ -791,6 +791,8 @@ impl<G: Grammar> Document<G> {
                             let groups = &mut h.groups.clone();
                             let known = parts.len();
                             self.holes(child, at, &range, groups, &mut looks, &mut parts);
+                            // This count has to be exact. If the loop then stops
+                            // between two items, the limit is passed.
                             more += parts[known..].iter().map(|h| h.old.len()).sum::<usize>()
                         }
                         at += child.width();
