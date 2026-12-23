@@ -46,7 +46,7 @@ It deletes one character from the middle of a JSON document, types a letter ther
 
 `--lezer` runs the same edits through [Lezer](https://lezer.codemirror.net), the parser CodeMirror uses. It downloads fixed versions into `target/`, so Lezer isn't a dependency of the benchmarks. Lezer's times leave out making the new text, and Textify's include it. After each deletion, Textify's tokens are compared with a fresh parse. Lezer's tree is only checked for its length.
 
-[The first results](results/2026-12-23-recovery.md) are from 23 December 2026.
+[The recorded results](results/2026-12-23-recovery.md) are from 23 December 2026, before and after a fix.
 
 ## Compare with an older engine
 
