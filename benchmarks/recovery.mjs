@@ -56,7 +56,8 @@ function openTextify(source) {
   return {
     prepare() {},
     edit: change => doc.apply([change]),
-    widest: () => Math.max(0, ...doc.diagnostics().map(({from, to}) => to - from)),
+    // The list of errors stops at 128. The tokens have them all.
+    widest: () => doc.tokens().reduce((widest, {kind, from, to}) => kind === 'Invalid' ? Math.max(widest, to - from) : widest, 0),
     check(expected) {
       assert.equal(doc.slice(), expected)
       assert.deepEqual(doc.tokens(), openEditor(editor, expected, 'json').tokens())

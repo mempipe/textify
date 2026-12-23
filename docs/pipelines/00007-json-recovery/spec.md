@@ -78,9 +78,11 @@ match, because the groups around it might.
 One case from #57 stays slow. In `"s"x"]x"`, a letter was typed where the
 colon was, and the string after it starts with `]`. Recovery takes `x"` for
 the end of a string that lost its opening quote, so the real quotes no longer
-pair up. This needs a string that starts with `]`, `}`, `,` or `:`. The same
-guess keeps the damage small when someone types a `"` inside a string, which
-is far more common.
+pair up. This needs a string that starts with a character such as `]`. The
+same guess keeps the damage small when someone types a `"` inside a string,
+which is far more common. A better guess would have to look past the end of
+the item, and then an item couldn't be read alone. The operator accepted this
+case as an exception in the intent.
 
 Proposed: awaiting operator approval.
 

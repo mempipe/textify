@@ -27,7 +27,9 @@ compares them.
   [#18](https://github.com/mempipe/textify/issues/18) is done.
 - A closing bracket that nothing matches is an error of its own.
 - Deleting a comma or a colon, and typing there, parses the same amount of
-  text at 100, 1,000 and 10,000 records.
+  text at 100, 1,000 and 10,000 records. The operator accepted an exception:
+  typing there can parse the whole document when the string after it starts
+  with a character such as `]`.
 - Every result equals a fresh parse, over edits that break and repair.
 - Valid documents open and edit as fast as before.
 
