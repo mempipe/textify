@@ -44,7 +44,9 @@ pub trait Grammar: Copy {
     }
     /// Lossless fallback for a malformed root.
     fn error_kinds(self) -> (Self::Node, Self::Token);
-    /// Safe entry point for a single token in its parent.
+    /// Safe entry point for a single token in its parent. The token may become
+    /// another kind of value, and only errors that touch it prevent that. So
+    /// recovery must not judge other text by which value follows it.
     fn restart(self, _parent: &Green<Self>, _index: usize) -> Option<Self::Entry> {
         None
     }

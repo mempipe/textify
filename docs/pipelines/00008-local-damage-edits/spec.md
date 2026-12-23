@@ -2,8 +2,6 @@
 
 ### D1 — Parse from the start, and leave out the items an edit doesn't touch
 
-Proposed: awaiting operator approval.
-
 The engine used to pick a few items around an edit and parse them alone. The
 grammar then had to guess what was around them, and declined when it couldn't.
 Adding or removing a bracket, or typing in unfinished text, always hit that.
@@ -26,8 +24,6 @@ An edit inside one token still parses only that token.
 
 ### D2 — What an item may depend on
 
-Proposed: awaiting operator approval.
-
 A run may go back only if a full parse would read it the same way there.
 
 - **An item without errors** depends on its own text, the kind of list it is
@@ -49,8 +45,6 @@ records it took about 0.3 ms, and a full parse took 7 ms.
 
 ### D3 — Limit what looking and failing may cost
 
-Proposed: awaiting operator approval.
-
 A new quote or bracket can change how the text after it is read. The grammar
 then doesn't stop where the engine left items out. The engine puts about as
 much text again back in, and parses once more.
@@ -71,8 +65,6 @@ looking through all of them took 14 times as long as a full parse.
 ### D4 — Follow a closing bracket to where it leads
 
 Overturns: 00007 D1
-
-Proposed: awaiting operator approval.
 
 This changes a rule of [00007](../00007-json-recovery/spec.md), D1. That rule
 skipped a closing bracket in two cases, when a comma followed it. It couldn't
@@ -148,6 +140,8 @@ helped 61 of the 17,003 places, so it isn't worth its code.
 - **Values or members with no commas between them**, unless each one is an
   object or an array. For 40,000 members that takes 4.9 ms in Wasm. It took
   5.9 ms before this pipeline, and Lezer takes 0.9 ms.
+- **A `]` typed between a comma and a blank**, as in `"b":[0,] 1, 2]`. The next
+  section is about it.
 
 That open quote is also the one case where Lezer marks far less: one or two
 characters, not the rest of the document. Two things speak against copying it:
@@ -158,13 +152,75 @@ characters, not the rest of the document. Two things speak against copying it:
   out would need checking again whenever a quote is typed further on, so the
   engine would have to keep how far each item looked ahead, as Lezer does.
 
+## What Lezer does about a stray bracket, and when to revisit it
+
+In `"b":[0,] 1, 2]` the extra `]` ends the list, and the values after it are
+read as members of the object. Without the blank, the bracket is skipped. With
+it, this is what typing the `]` costs in Wasm, at 40,000 values or 10,000
+records:
+
+| The list holds | `main` | Now | Lezer |
+| --- | ---: | ---: | ---: |
+| Numbers | 3.9 ms, 128 errors | 4.4 ms, 128 errors | 0.1 ms, 1 error |
+| Strings | 3.8 ms, 128 errors | 3.9 ms, 128 errors | 0.2 ms, 1 error |
+| Records | 5.1 ms, 128 errors | 4.8 ms, 24 errors | 0.2 ms, 1 error |
+
+Removing the bracket clears every error. The operator accepted this gap.
+
+**Why there is no rule for it.** Two were tried:
+
+- Skip the `]` if a number follows the blank. This breaks the rule that an edit
+  equals a fresh parse. After `1` is replaced with `true`, the edit lists 1 error
+  and a fresh parse 9, because only the number's own token is parsed again.
+- The same for any number, `true`, `false` or `null`, with a check that stops
+  those edits from parsing one token alone. It is correct, and typing the `]`
+  then takes 0.03 ms. But it doesn't help strings, because a string could be the
+  next key. And where the list really ends there, as in
+  `{"b":[0,] 1,"k0":3, … }`, 5 errors become 128. Lezer lists 2.
+
+A rule like the first one helped 484 of 111,096 single mistakes.
+
+**What Lezer does instead.** It has no rule for this bracket. At an error it
+tries several repairs, such as skipping the token or ending the list. It reads
+on with each for a short stretch, and keeps the one with the lowest penalty.
+Textify looks ahead and chooses once.
+
+Lezer can choose wrong too. In `[0], 1, 2, … ]`, where the `]` is before the
+comma, it takes 68 ms and lists 40,002 errors. Textify takes 4.5 ms and stops at
+128.
+
+**What copying it would take:**
+
+- `Builder` must be able to go back to an earlier point: its tree, its errors
+  and the runs of items it has put back.
+- Every item must record how far the choice looked ahead. An edit in that text
+  must read the item again, or the result won't equal a fresh parse. Only text up
+  to the next item counts today (D2). This is the hard part.
+- The tries need a limit, because a document can have an error at every item.
+
+It could start small, by comparing only "skip it" and "end the list" at a
+closing bracket. That might also replace some of the rules in D4. None of this
+has been built or measured.
+
+**When to revisit it:** if people hit this mistake in real documents, or if
+another rule for a stray bracket seems needed. Compare against the 17,003
+mistakes in D4, and add documents with a blank after each comma. The seven used
+there have none.
+
 ## What costs more than before
+
+The operator accepted these. The intent says that an edit that parses the whole
+document must not take longer than before, so the second and third are exceptions
+to it.
 
 - **Short edits.** Deleting a comma or a colon takes about 12 µs in Wasm
   instead of 4 µs. Inserting a record takes about 3 µs natively instead of
   2.5 µs, and typing at the very start of a number 4.5 µs instead of 1 µs.
   Typing inside a token costs the same as before.
 - **Documents of a few records.** An edit there that parses everything can take
-  up to 0.01 ms longer. The operator has seen this and hasn't decided on it.
+  up to 0.01 ms longer.
+- **Some edits that parse a long document.** Typing the `]` above in 40,000
+  numbers takes 4.4 ms instead of 3.9 ms. The attempts that fail first parse 5%
+  more text, which explains part of it.
 - **Size.** Modules with JSON grow by 25 to 26 KB, which is 8% for the editor
   and 28% for JSON alone.
