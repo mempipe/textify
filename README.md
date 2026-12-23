@@ -194,7 +194,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 
 ## Language limitations
 
-- **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most edits stay local, even at the error itself. An edit still parses the whole document again when it opens or closes the outermost list or object, comes after the outermost value, moves the rest of a list into another group, or is in a string that no later quote or line break ends. An extra closing bracket is usually an error of its own. It can also end a group further out. What follows is then misplaced, and in a long list that alone can add up to 128 problems.
+- **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Edits stay local, even at the error itself, with two exceptions that parse the whole document again: a bracket that moves the rest of a list into another kind of group, and a quote that no later quote or line break ends. A closing bracket that doesn't fit is an error of its own. Text after the outermost value is an error too, but it keeps its syntax.
 - **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed. A Mermaid fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Frontmatter that is never closed takes the rest of the file.

@@ -1,92 +1,119 @@
 # Keep edits local at the damage itself
 
-### D1 — Tell a grammar what is around a fragment
+### D1 — Parse from the start, and leave out the items an edit doesn't touch
 
 Proposed: awaiting operator approval.
 
-A fragment used to know only how deep it was. When a record had a `}` with
-nothing to close, it couldn't tell whether a group around it was waiting for
-that bracket. When a record ended inside a string, it couldn't tell whether the
-document ended there too. Either way, the whole document was parsed.
+The engine used to pick a few items around an edit and parse them alone. The
+grammar then had to guess what was around them, and declined when it couldn't.
+Adding or removing a bracket, or typing in unfinished text, always hit that.
 
-`parse` and `recover` now get the kinds of the groups around the fragment
-instead of a depth. `Builder::after` gives the one unit that follows the
-fragment, and `None` at the end of the document.
+An edit now parses the document from its first character, but on a short text.
+The engine leaves out runs of list items on either side of the edit, at every
+level. The grammar calls `Builder::reuse` wherever an item may start, and the
+engine puts the run back there. So the grammar never has to guess. It has
+already read its way in.
 
-A fragment may depend on its own text, on those groups and on that unit, and on
-nothing else. One unit is enough for JSON, because every rule that looks past a
-bracket asks only for the next character that isn't a space or a bracket. When
-that character is itself a closing bracket, the fragment asks for more text, as
-in D2.
+For most edits that is 50 to 300 units, whatever the size of the document.
 
-At the end of the document, text whose brackets aren't closed is complete. That
-is what makes typing there local.
+This replaces windows of siblings, and the entry points and checks they needed.
+Another version was built first in this pipeline. It told a window which groups
+it was in and which unit followed, and tried again with a larger window. It
+couldn't handle the outermost brackets or the text around the outermost value,
+and each of those would have needed a window of its own.
 
-### D2 — Try again with more of what follows
+An edit inside one token still parses only that token.
 
-Proposed: awaiting operator approval.
-
-A string without its closing quote ends at the next quote, which is often in
-the next record. An object without its `}` takes in the next records in the
-same way. `recover` can now answer `Unfinished`, and the engine then tries the
-same group again with about twice as much of what follows.
-
-An edit at a quote or a bracket takes a few tries, and parses up to 663 units
-in the benchmark. Asking for all of the text that follows instead would parse
-half the list.
-
-### D3 — Read the errors past the first 128 from the tree
+### D2 — What an item may depend on
 
 Proposed: awaiting operator approval.
 
-The tree always has every error. Only the list stops at 128. The engine used to
-parse everything while the list was full, because it couldn't tell which errors
-came after the last one listed.
+A run may go back only if a full parse would read it the same way there.
 
-It now counts the errors in the part it replaces, to find their place in the
-list. When a repair leaves room, it reads the next errors from the tree. A
-grammar's error tokens must say so with `is_error`, as the line languages
-already do.
+- **An item without errors** depends on its own text, the kind of list it is
+  in, and the limit on depth. So it can move, for example when the object
+  around its list loses its `{`.
+- **An item with errors** may also depend on all the groups around it, and on
+  the text after it up to the first unit of the next item. It goes back only
+  into the same groups. If the edit may have changed that text, the item is
+  parsed again.
 
-Reading them parses no text, but it does visit the tree up to the next error.
-If no other error follows, that is the rest of the document. At 10,000 records
-it took 1.7 ms, and a full parse of that document took 4.3 ms. It happens only
-when a repair takes the list from 128 errors to fewer. Keeping a count of
-errors in every group would avoid it, but valid documents would pay for that in
-memory.
+The list of errors stops at 128. While it is full, the engine reads later
+errors from the tree, so an error token must say so with `is_error`. If a
+repair leaves room in the list, that can visit the rest of the tree. At 10,000
+records it took about 0.3 ms, and a full parse took 7 ms.
 
-### D4 — Limit what failed attempts may cost
+### D3 — Limit what failed attempts may cost
 
 Proposed: awaiting operator approval.
 
-Some edits still parse the whole document, and every failed attempt before that
-is extra. Without a tight limit, putting back a `{` in a nested list took twice
-as long as a full parse.
+A new quote or bracket can change how the text after it is read. The grammar
+then doesn't stop where the engine left items out. The engine puts about as
+much text again back in, and parses once more.
 
-So failed attempts together may parse a sixteenth of the document, or 256
-units if that is more. Only the first attempt may be longer, and only if it
-stops before the end of the document. A group that isn't closed there can turn
-out to be closed at its last unit, and then all of that work is lost.
+Those attempts together may parse a sixteenth of the document, or 256 units if
+that is more. After that, the whole document is parsed. Without a limit, an
+edit that has to read everything took twice as long as a full parse.
 
-Edits that parse everything take as long as on `main` at 1,000 and 10,000
-records. In a document of a few records they can take about 0.01 ms longer,
-because the 256 units are then most of the document.
+### D4 — Follow a closing bracket to where it leads
 
-The limit also gives something up. Typing in a string that runs to the end of a
-long document could be up to five times faster than a full parse. Allowing it
-made removing that string's quote twice as slow, which the intent rules out.
+Proposed: awaiting operator approval.
+
+This changes a rule of [00007](../00007-json-recovery/spec.md), D1. That rule
+skipped a closing bracket in two cases, when a comma followed it. It couldn't
+see the groups around an item, so in a nested list one wrong bracket ended
+groups further out.
+
+Now a bracket that would end a group further out is skipped if what follows
+doesn't fit there. Several brackets in a row are followed together. In
+`{"r":{"data":[ … }},{ … ]}}`, the second `}` would lead to the object `r`, and
+a `{` can't follow a comma in an object. So that bracket is the extra one.
+
+These parts of the old rule stay:
+
+- A `]` in an object is skipped, unless the document ends there.
+- The outermost group goes on after its bracket if a comma and a fitting item
+  follow.
+
+Any other text after the outermost value was one error. It is now read as a
+list without brackets, so it keeps its syntax. That covers a missing outermost
+`{` or `[`, and several values in a row, one on each line.
+
+Every single wrong character was tried at 17,003 places in seven kinds of
+document, before and after:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Errors in total | 79,692 | 50,719 |
+| Documents with 100 errors or more | 292 | 59 |
+| Documents where one error covers more than 50 units | 163 | 0 |
+
+Some mistakes list more errors than before. Each of them used to be one error
+that covered the whole document.
+
+One of the 59 is a `[` typed before a value in a long object. The members after
+it are then in a list, and each of them is an error. The text allows that
+reading, so a rule can't avoid it.
 
 ## What still parses the whole document
 
-The intent accepts the first three. The operator accepted the last one in
-[00007](../00007-json-recovery/spec.md).
+- **A bracket that moves records into another kind of group.** Without its `[`,
+  a plain list is read as text after its first record.
+- **A quote with no other quote or line break after it.** The string is then the
+  rest of the document. Lezer reads all of it too, but is faster: at 290,000
+  units, 1.6 ms against 2.4 ms when the quote is typed, and 0.2 ms against
+  0.7 ms when it is removed. For each letter in the string, Textify takes
+  0.4 ms and Lezer 1.6 ms.
 
-- **A bracket that moves the records after it into another group, or back.** In
-  `{"r":{"data":[ … ]}}`, that is a missing `{` or an extra `}`. The edits
-  after it are local.
-- **A quote with no other quote or line break after it,** and typing in that
-  string.
-- **Opening or closing the outermost list or object.** A `]` typed before a
-  value in a plain list closes it too. The text after it is then one error, and
-  an edit in that text parses everything as well.
-- **Typing where a colon was, before a string that starts with `]`.**
+## What costs more than before
+
+- **Short edits.** Deleting a comma or a colon takes about 12 µs in Wasm
+  instead of 4 µs. Inserting a record takes about 3 µs natively instead of
+  2.5 µs, and typing at the very start of a number 4.5 µs instead of 1 µs.
+  Typing inside a token costs the same as before.
+- **Opening.** Minified JSON takes about 5% longer in Wasm. Pretty-printed JSON
+  takes the same, and so do both natively.
+- **Documents of a few records.** An edit there that parses everything can take
+  up to 0.01 ms longer. The operator has seen this and hasn't decided on it.
+- **Size.** Modules with JSON grow by 21 to 23 KB, which is 7% for the editor
+  and 26% for JSON alone.

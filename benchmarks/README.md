@@ -38,9 +38,10 @@ moon run benchmarks:recovery
 moon run benchmarks:recovery -- --lezer
 ```
 
-It deletes one character from the middle of a JSON document, types a letter there, types one at the end, and puts the character back. It does this for a comma, a colon, a quote and three brackets, in 100, 1,000 and 10,000 records of `JSON pretty`. The records are in one top-level array. Three rows use other text:
+It deletes one character from the middle of a JSON document, types a letter there, types one at the end, and puts the character back. It does this for a comma, a colon, a quote and several brackets, in 100, 1,000 and 10,000 records of `JSON pretty`. The records are in one top-level array. Some rows use other text:
 
-- **A nested record** is inside two objects, `{"r":{"data":[…]}}`. A missing `{` there [moves every record after it](../docs/pipelines/00008-local-damage-edits/spec.md).
+- **A nested record** is inside two objects, `{"r":{"data":[…]}}`.
+- **The first `{` around a list** is the outermost one in `{"data":[…]}`.
 - **Minified** text has no line breaks, so an open string goes on to the next quote.
 - **Unfinished text** stops after the name in the last record, with its brackets still open.
 

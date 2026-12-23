@@ -31,8 +31,9 @@ The `textify` crate is now `textify-syntax`. Depend on the new name, and replace
 
 A grammar for `textify_syntax::nested` has a new contract. This only affects Rust code that implements `Grammar` itself.
 
-- `parse` and `recover` get the kinds of the groups around the text instead of a depth. `child_depth` is gone.
-- `recover` returns `Recovered` instead of a `bool`.
+- An edit parses the document from its start, without the list items it doesn't touch. Call `Builder::reuse` wherever an item may start, and tell the engine which children are items with `item`. This replaces `window`, and `restart` is now for single tokens only.
+- `DEPTH` replaces `child_depth` and the depth that `parse` and `recover` got.
+- `Builder::start` takes the kind of the group, and `finish` doesn't.
 - The tokens that `Builder::issue` makes must return true from `TokenKind::is_error`.
 
 ### Limitations

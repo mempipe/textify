@@ -22,6 +22,15 @@ local takes about 0.005 ms.
 
 [#18](https://github.com/mempipe/textify/issues/18) has the details.
 
+Lezer, the parser CodeMirror uses, still does better in two groups of edits:
+
+- **Speed.** It is faster when someone adds or removes the outermost closing
+  bracket, or types before or after the outermost value.
+- **Recovery.** One wrong bracket can make the rest of a document a single
+  error, which loses its syntax. A `]` typed in a record of a plain list does
+  that, and so does a missing outermost `{`. In a nested list, a wrong bracket
+  misplaces every record after it. Lezer marks 1 to 4 characters.
+
 ## Proposed outcome
 
 - Each edit listed above parses the same amount of text at 100, 1,000 and
@@ -30,15 +39,16 @@ local takes about 0.005 ms.
   errors. This holds over edits that break and repair, and over edits that
   fill the list of errors and leave room in it.
 - Valid documents open and edit as fast as before, and use the same memory.
+- Lezer is no faster in the edits listed above, and one wrong bracket doesn't
+  make the text around it lose its syntax.
 
 Some edits still parse the whole document, because they change how most of it
 is read:
 
-- A bracket that moves the records after it into another group, or back. The
-  edits after it are local.
+- A bracket that moves the records after it into another kind of group, or
+  back. The edits after it are local.
 - A quote that opens a string with no other quote or line break after it, and
   typing in that string. The string really is the rest of the document.
-- Opening or closing the outermost list or object.
 
 ## Affected users and systems
 
@@ -48,7 +58,8 @@ grammar must provide changes. JSON is the only such language today.
 
 ## Constraints
 
-- Don't change how any document is parsed. Misplaced records stay misplaced.
+- Don't change how a valid document is parsed. A broken one may be read
+  differently if that keeps more of its syntax.
 - Keep the limits of 128 levels and 128 listed errors, and what the list
   contains.
 - Don't change Mermaid, Markdown or YAML. They use the line parser.
