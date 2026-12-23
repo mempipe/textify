@@ -16,3 +16,4 @@ textify-editor.workspace = true
 textify-json.workspace = true
 textify-markdown.workspace = true
 textify-mermaid.workspace = true
+textify-yaml.workspace = true

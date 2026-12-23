@@ -1,0 +1,189 @@
+0..3 mermaid.Dashes < mermaid.Delimiter < mermaid.Document
+3..4 mermaid.Eol < mermaid.Delimiter < mermaid.Document
+4..9 yaml.Key < yaml.Entry < mermaid.Document
+9..10 yaml.Colon < yaml.Entry < mermaid.Document
+10..11 yaml.Space < yaml.Entry < mermaid.Document
+11..15 yaml.Scalar < yaml.Entry < mermaid.Document
+15..16 yaml.Eol < yaml.Entry < mermaid.Document
+16..27 yaml.Comment < yaml.Trivia < mermaid.Document
+27..28 yaml.Eol < yaml.Trivia < mermaid.Document
+28..32 yaml.Key < yaml.Entry < mermaid.Document
+32..33 yaml.Colon < yaml.Entry < mermaid.Document
+33..34 yaml.Space < yaml.Entry < mermaid.Document
+34..35 yaml.Open < yaml.Entry < mermaid.Document
+35..36 yaml.Scalar < yaml.Entry < mermaid.Document
+36..37 yaml.Comma < yaml.Entry < mermaid.Document
+37..38 yaml.Space < yaml.Entry < mermaid.Document
+38..41 yaml.Quoted < yaml.Entry < mermaid.Document
+41..42 yaml.Close < yaml.Entry < mermaid.Document
+42..43 yaml.Eol < yaml.Entry < mermaid.Document
+43..48 yaml.Key < yaml.Entry < mermaid.Document
+48..49 yaml.Colon < yaml.Entry < mermaid.Document
+49..50 yaml.Space < yaml.Entry < mermaid.Document
+50..51 yaml.Block < yaml.Entry < mermaid.Document
+51..52 yaml.Eol < yaml.Entry < mermaid.Document
+52..54 yaml.Indent < yaml.Text < mermaid.Document
+54..58 yaml.Text < yaml.Text < mermaid.Document
+58..59 yaml.Eol < yaml.Text < mermaid.Document
+59..60 yaml.Dash < yaml.Item < mermaid.Document
+60..61 yaml.Space < yaml.Item < mermaid.Document
+61..65 yaml.Scalar < yaml.Item < mermaid.Document
+65..66 yaml.Eol < yaml.Item < mermaid.Document
+66..69 yaml.Marker < yaml.Marker < mermaid.Document
+69..70 yaml.Eol < yaml.Marker < mermaid.Document
+70..75 yaml.Scalar < yaml.Value < mermaid.Document
+75..76 yaml.Eol < yaml.Value < mermaid.Document
+76..85 yaml.Unknown < yaml.Unknown < mermaid.Document
+85..86 yaml.Eol < yaml.Unknown < mermaid.Document
+86..89 mermaid.Dashes < mermaid.Delimiter < mermaid.Document
+89..90 mermaid.Eol < mermaid.Delimiter < mermaid.Document
+90..100 mermaid.Comment < mermaid.Trivia < mermaid.Document
+100..101 mermaid.Eol < mermaid.Trivia < mermaid.Document
+101..122 mermaid.Comment < mermaid.Trivia < mermaid.Document
+122..123 mermaid.Eol < mermaid.Trivia < mermaid.Document
+123..128 mermaid.Label < mermaid.Header < mermaid.Document
+128..129 mermaid.Eol < mermaid.Header < mermaid.Document
+129..131 mermaid.Indent < mermaid.Directive < mermaid.Document
+131..136 mermaid.Keyword < mermaid.Directive < mermaid.Document
+136..137 mermaid.Space < mermaid.Directive < mermaid.Document
+137..146 mermaid.Value < mermaid.Directive < mermaid.Document
+146..147 mermaid.Eol < mermaid.Directive < mermaid.Document
+147..149 mermaid.Indent < mermaid.Directive < mermaid.Document
+149..159 mermaid.Keyword < mermaid.Directive < mermaid.Document
+159..160 mermaid.Space < mermaid.Directive < mermaid.Document
+160..170 mermaid.Value < mermaid.Directive < mermaid.Document
+170..171 mermaid.Eol < mermaid.Directive < mermaid.Document
+171..173 mermaid.Indent < mermaid.Section < mermaid.Branch < mermaid.Document
+173..180 mermaid.Section < mermaid.Section < mermaid.Branch < mermaid.Document
+180..181 mermaid.Space < mermaid.Section < mermaid.Branch < mermaid.Document
+181..186 mermaid.Value < mermaid.Section < mermaid.Branch < mermaid.Document
+186..187 mermaid.Eol < mermaid.Section < mermaid.Branch < mermaid.Document
+187..189 mermaid.Indent < mermaid.Task < mermaid.Branch < mermaid.Document
+189..195 mermaid.Name < mermaid.Task < mermaid.Branch < mermaid.Document
+195..196 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+196..197 mermaid.Colon < mermaid.Task < mermaid.Branch < mermaid.Document
+197..201 mermaid.Tag < mermaid.Task < mermaid.Branch < mermaid.Document
+201..202 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+202..203 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+203..205 mermaid.Id < mermaid.Task < mermaid.Branch < mermaid.Document
+205..206 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+206..207 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+207..217 mermaid.Start < mermaid.Task < mermaid.Branch < mermaid.Document
+217..218 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+218..219 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+219..221 mermaid.End < mermaid.Task < mermaid.Branch < mermaid.Document
+221..222 mermaid.Separator < mermaid.Task < mermaid.Branch < mermaid.Document
+222..223 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+223..229 mermaid.Name < mermaid.Task < mermaid.Branch < mermaid.Document
+229..230 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+230..231 mermaid.Colon < mermaid.Task < mermaid.Branch < mermaid.Document
+231..236 mermaid.Keyword < mermaid.Task < mermaid.Branch < mermaid.Document
+236..237 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+237..239 mermaid.Reference < mermaid.Task < mermaid.Branch < mermaid.Document
+239..240 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+240..241 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+241..243 mermaid.End < mermaid.Task < mermaid.Branch < mermaid.Document
+243..244 mermaid.Eol < mermaid.Task < mermaid.Branch < mermaid.Document
+244..246 mermaid.Indent < mermaid.Task < mermaid.Branch < mermaid.Document
+246..250 mermaid.Name < mermaid.Task < mermaid.Branch < mermaid.Document
+250..251 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+251..252 mermaid.Colon < mermaid.Task < mermaid.Branch < mermaid.Document
+252..256 mermaid.Tag < mermaid.Task < mermaid.Branch < mermaid.Document
+256..257 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+257..258 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+258..260 mermaid.Id < mermaid.Task < mermaid.Branch < mermaid.Document
+260..261 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+261..262 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+262..267 mermaid.Keyword < mermaid.Task < mermaid.Branch < mermaid.Document
+267..268 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+268..270 mermaid.Reference < mermaid.Task < mermaid.Branch < mermaid.Document
+270..271 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+271..273 mermaid.Reference < mermaid.Task < mermaid.Branch < mermaid.Document
+273..274 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+274..274 mermaid.MissingEnd
+274..275 mermaid.Eol < mermaid.Task < mermaid.Branch < mermaid.Document
+275..277 mermaid.Indent < mermaid.Task < mermaid.Branch < mermaid.Document
+277..288 mermaid.Name < mermaid.Task < mermaid.Branch < mermaid.Document
+288..288 mermaid.MissingColon
+288..289 mermaid.Eol < mermaid.Task < mermaid.Branch < mermaid.Document
+289..291 mermaid.Indent < mermaid.Task < mermaid.Branch < mermaid.Document
+291..291 mermaid.MissingName
+291..292 mermaid.Colon < mermaid.Task < mermaid.Branch < mermaid.Document
+292..294 mermaid.Id < mermaid.Task < mermaid.Branch < mermaid.Document
+294..295 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+295..296 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+296..306 mermaid.Start < mermaid.Task < mermaid.Branch < mermaid.Document
+306..307 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+307..308 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+308..310 mermaid.End < mermaid.Task < mermaid.Branch < mermaid.Document
+310..311 mermaid.Eol < mermaid.Task < mermaid.Branch < mermaid.Document
+311..313 mermaid.Indent < mermaid.Task < mermaid.Branch < mermaid.Document
+313..314 mermaid.Name < mermaid.Task < mermaid.Branch < mermaid.Document
+314..315 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+315..316 mermaid.Colon < mermaid.Task < mermaid.Branch < mermaid.Document
+316..316 mermaid.MissingId
+316..317 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+317..318 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+318..328 mermaid.Start < mermaid.Task < mermaid.Branch < mermaid.Document
+328..329 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+329..330 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+330..332 mermaid.End < mermaid.Task < mermaid.Branch < mermaid.Document
+332..333 mermaid.Eol < mermaid.Task < mermaid.Branch < mermaid.Document
+333..335 mermaid.Indent < mermaid.Task < mermaid.Branch < mermaid.Document
+335..336 mermaid.Name < mermaid.Task < mermaid.Branch < mermaid.Document
+336..337 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+337..338 mermaid.Colon < mermaid.Task < mermaid.Branch < mermaid.Document
+338..340 mermaid.Id < mermaid.Task < mermaid.Branch < mermaid.Document
+340..341 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+341..342 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+342..342 mermaid.MissingStart
+342..343 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+343..344 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+344..346 mermaid.End < mermaid.Task < mermaid.Branch < mermaid.Document
+346..347 mermaid.Eol < mermaid.Task < mermaid.Branch < mermaid.Document
+347..349 mermaid.Indent < mermaid.Task < mermaid.Branch < mermaid.Document
+349..350 mermaid.Name < mermaid.Task < mermaid.Branch < mermaid.Document
+350..351 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+351..352 mermaid.Colon < mermaid.Task < mermaid.Branch < mermaid.Document
+352..354 mermaid.Id < mermaid.Task < mermaid.Branch < mermaid.Document
+354..355 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+355..356 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+356..361 mermaid.Keyword < mermaid.Task < mermaid.Branch < mermaid.Document
+361..361 mermaid.MissingTarget
+361..362 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+362..363 mermaid.Comma < mermaid.Task < mermaid.Branch < mermaid.Document
+363..364 mermaid.Space < mermaid.Task < mermaid.Branch < mermaid.Document
+364..366 mermaid.End < mermaid.Task < mermaid.Branch < mermaid.Document
+366..367 mermaid.Eol < mermaid.Task < mermaid.Branch < mermaid.Document
+367..369 mermaid.Indent < mermaid.Directive < mermaid.Branch < mermaid.Document
+369..376 mermaid.Keyword < mermaid.Directive < mermaid.Branch < mermaid.Document
+376..376 mermaid.MissingValue
+376..377 mermaid.Eol < mermaid.Directive < mermaid.Branch < mermaid.Document
+377..379 mermaid.Indent < mermaid.Directive < mermaid.Branch < mermaid.Document
+379..386 mermaid.Keyword < mermaid.Directive < mermaid.Branch < mermaid.Document
+386..387 mermaid.Space < mermaid.Directive < mermaid.Branch < mermaid.Document
+387..393 mermaid.Unexpected < mermaid.Directive < mermaid.Branch < mermaid.Document
+393..394 mermaid.Eol < mermaid.Directive < mermaid.Branch < mermaid.Document
+394..396 mermaid.Indent < mermaid.Trivia < mermaid.Branch < mermaid.Document
+396..415 mermaid.Literal < mermaid.Trivia < mermaid.Branch < mermaid.Document
+415..416 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Document
+416..430 mermaid.Literal < mermaid.Trivia < mermaid.Branch < mermaid.Document
+430..431 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Document
+431..433 mermaid.Indent < mermaid.Trivia < mermaid.Branch < mermaid.Document
+433..447 mermaid.Literal < mermaid.Trivia < mermaid.Branch < mermaid.Document
+447..448 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Document
+448..450 mermaid.Indent < mermaid.Error < mermaid.Branch < mermaid.Document
+450..466 mermaid.Unexpected < mermaid.Error < mermaid.Branch < mermaid.Document
+466..467 mermaid.Eol < mermaid.Error < mermaid.Branch < mermaid.Document
+467..474 mermaid.Comment < mermaid.Trivia < mermaid.Branch < mermaid.Document
+474..475 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Document
+errors
+274..274 mermaid.MissingEnd
+288..288 mermaid.MissingColon
+291..291 mermaid.MissingName
+316..316 mermaid.MissingId
+342..342 mermaid.MissingStart
+361..361 mermaid.MissingTarget
+376..376 mermaid.MissingValue
+387..393 mermaid.Unexpected
+450..466 mermaid.Unexpected

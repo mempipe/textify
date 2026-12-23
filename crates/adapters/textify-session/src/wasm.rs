@@ -1,16 +1,16 @@
 use super::*;
-use std::cell::RefCell;
+use std::{cell::RefCell, ops::Range};
 use textify_editor::Affinity;
-use textify_markdown::MarkdownToken;
-use textify_mermaid::MermaidToken;
-use textify_syntax::{Diagnostic, TokenKind};
+use textify_markdown::MarkdownSyntax;
+use textify_mermaid::MermaidSyntax;
+use textify_syntax::{Kind, TokenKind};
 #[derive(Default)]
 struct Host {
     doc: Option<Session>,
     map: Option<ChangeSet>,
     text: Vec<u16>,
     header: Vec<u32>,
-    errors: Vec<u32>,
+    syntax: Vec<u32>,
     out: Vec<u16>,
 }
 thread_local! {static HOST:RefCell<Host>=RefCell::new(Host::default());}
@@ -46,7 +46,7 @@ pub extern "C" fn open_editor(kind: usize, owned: bool) -> usize {
 pub extern "C" fn commit(version: u64, origin: usize) -> usize {
     HOST.with_borrow_mut(|h| {
         let Some(d) = h.doc.as_mut() else { return BAD };
-        if d.version() != version || !h.header.len().is_multiple_of(3) {
+        if !h.header.len().is_multiple_of(3) {
             return BAD;
         }
         let origin = match origin {
@@ -69,7 +69,7 @@ pub extern "C" fn commit(version: u64, origin: usize) -> usize {
         if !input.is_empty() {
             return BAD;
         }
-        let Ok(m) = d.apply(&items, origin) else {
+        let Ok(m) = d.apply_to(version, &items, origin) else {
             return BAD;
         };
         let n = m.new_len();
@@ -112,39 +112,81 @@ pub extern "C" fn read_units(start: usize, end: usize) -> *const u16 {
         h.out.as_ptr()
     })
 }
-/// Every error as its start, end and kind's number, after their count, from
-/// one walk of the document. A kind's number is its token ID. Markdown reports
-/// an error inside a fence or frontmatter by the kind Mermaid gives it, so
-/// JavaScript names both alike.
-#[unsafe(no_mangle)]
-pub extern "C" fn errors() -> *const u32 {
-    fn put<K: Copy>(out: &mut Vec<u32>, errors: &[Diagnostic<K>], id: impl Fn(K) -> u16) {
-        for e in errors {
-            out.extend([e.range.start as u32, e.range.end as u32, id(e.kind).into()])
+// Where each language's kinds start in the tables of `kinds.mjs`: 128 numbers
+// for its tokens, then 128 for its lines or groups.
+const MARKDOWN: u32 = 0;
+const MERMAID: u32 = 256;
+const YAML: u32 = 512;
+const JSON: u32 = 768;
+const NODE: u32 = 128;
+fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
+    match kind {
+        Kind::Document => host + NODE,
+        Kind::Branch => host + NODE + 1,
+        Kind::Token(Token::Markdown(k)) => MARKDOWN + u32::from(k.id()),
+        Kind::Token(Token::Mermaid(k)) => MERMAID + u32::from(k.id()),
+        Kind::Token(Token::Yaml(k)) => YAML + u32::from(k.id()),
+        Kind::Token(Token::Json(k)) => JSON + u32::from(k.id()),
+        Kind::Node(Node::Markdown(k)) => {
+            let n = match k {
+                MarkdownSyntax::Heading => 2,
+                MarkdownSyntax::Paragraph => 3,
+                MarkdownSyntax::Code => 4,
+                MarkdownSyntax::Fence => 5,
+                MarkdownSyntax::Trivia => 6,
+                MarkdownSyntax::Delimiter => 7,
+                MarkdownSyntax::Guest(k) => return number(Kind::Node(k.into()), host),
+                MarkdownSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
+            };
+            MARKDOWN + NODE + n
         }
+        Kind::Node(Node::Mermaid(k)) => {
+            let n = match k {
+                MermaidSyntax::Item => 2,
+                MermaidSyntax::Error => 3,
+                MermaidSyntax::Trivia => 4,
+                MermaidSyntax::Header => 5,
+                MermaidSyntax::Delimiter => 6,
+                MermaidSyntax::Section => 7,
+                MermaidSyntax::Task => 8,
+                MermaidSyntax::Directive => 9,
+                MermaidSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
+            };
+            MERMAID + NODE + n
+        }
+        Kind::Node(Node::Yaml(k)) => YAML + NODE + k as u32,
+        Kind::Node(Node::Json(k)) => JSON + NODE + k as u32,
     }
+}
+/// The path at a position, the tokens in a range or the errors in one. Each
+/// element is its start, end and kind's number, after their count. Null for
+/// plain text.
+#[unsafe(no_mangle)]
+pub extern "C" fn syntax(what: usize, from: usize, to: usize) -> *const u32 {
     HOST.with_borrow_mut(|h| {
-        let Host { doc, errors, .. } = h;
-        let Some(d) = doc else {
+        let Some(d) = &h.doc else {
             return std::ptr::null();
         };
-        errors.clear();
-        errors.push(0);
-        match d {
-            Session::Plain(_) => {}
-            Session::Json(s) => put(errors, s.syntax().diagnostics(), TokenKind::id),
-            Session::Mermaid(s) => put(errors, &s.syntax().diagnostics(), MermaidToken::id),
-            Session::Markdown(s) => put(errors, &s.syntax().diagnostics(), |k| {
-                match k {
-                    MarkdownToken::Guest(k) => k,
-                    MarkdownToken::Yaml(k) => MermaidToken::Yaml(k),
-                    _ => unreachable!("Markdown's own tokens are never errors"),
-                }
-                .id()
-            }),
+        let found = match what {
+            0 => d.path_at(from),
+            1 => d.tokens(from..to),
+            _ => d.diagnostics(from..to),
+        };
+        let Some(found) = found else {
+            return std::ptr::null();
+        };
+        let host = match d {
+            Session::Markdown(_) => MARKDOWN,
+            _ => MERMAID,
+        };
+        h.syntax.clear();
+        h.syntax.push(found.len() as u32);
+        for e in found {
+            let Range { start, end } = e.range;
+            h.syntax
+                .extend([start as u32, end as u32, number(e.kind, host)])
         }
-        errors[0] = ((errors.len() - 1) / 3) as u32;
-        errors.as_ptr()
+        h.syntax.as_ptr()
     })
 }
 #[unsafe(no_mangle)]

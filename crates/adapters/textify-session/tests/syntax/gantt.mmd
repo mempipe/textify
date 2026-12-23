@@ -1,0 +1,31 @@
+---
+title: Plan
+# a comment
+tags: [a, 'b']
+notes: |
+  Text
+- item
+...
+value
+? complex
+---
+%%{init: {
+  "theme": "dark"}}%%
+gantt
+  title Launch 🚀
+  dateFormat YYYY-MM-DD
+  section Build
+  Design :done, a1, 2026-12-01, 3d; Review :after a1, 1d
+  Ship :crit, a2, after a1 b2,
+  Test a1, 2d
+  :a3, 2026-12-09, 1d
+  T :, 2026-12-01, 1d
+  T :a4, , 1d
+  T :a5, after , 1d
+  weekday
+  weekday funday
+  accDescr { Line one
+    line two }
+  accTitle: Plan
+  accDescription C
+%% note

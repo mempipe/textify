@@ -1,0 +1,79 @@
+0..1 json.LBrace < json.Object < json.Root
+1..4 json.String < json.Member < json.Object < json.Root
+4..5 json.Colon < json.Member < json.Object < json.Root
+5..6 json.Whitespace < json.Member < json.Object < json.Root
+6..7 json.LBracket < json.Array < json.Member < json.Object < json.Root
+7..8 json.Number < json.Array < json.Member < json.Object < json.Root
+8..9 json.Comma < json.Array < json.Member < json.Object < json.Root
+9..10 json.Whitespace < json.Array < json.Member < json.Object < json.Root
+10..14 json.True < json.Array < json.Member < json.Object < json.Root
+14..15 json.Comma < json.Array < json.Member < json.Object < json.Root
+15..16 json.Whitespace < json.Array < json.Member < json.Object < json.Root
+16..21 json.False < json.Array < json.Member < json.Object < json.Root
+21..22 json.Comma < json.Array < json.Member < json.Object < json.Root
+22..23 json.Whitespace < json.Array < json.Member < json.Object < json.Root
+23..27 json.Null < json.Array < json.Member < json.Object < json.Root
+27..28 json.Comma < json.Array < json.Member < json.Object < json.Root
+28..29 json.Whitespace < json.Array < json.Member < json.Object < json.Root
+29..33 json.String < json.Array < json.Member < json.Object < json.Root
+33..34 json.RBracket < json.Array < json.Member < json.Object < json.Root
+34..35 json.Comma < json.Object < json.Root
+35..36 json.Whitespace < json.Object < json.Root
+36..39 json.String < json.Member < json.Object < json.Root
+39..40 json.Whitespace < json.Member < json.Object < json.Root
+40..40 json.MissingColon
+40..41 json.Number < json.Member < json.Object < json.Root
+41..42 json.Comma < json.Object < json.Root
+42..43 json.Whitespace < json.Object < json.Root
+43..43 json.MissingKey
+43..44 json.Colon < json.Member < json.Object < json.Root
+44..45 json.Whitespace < json.Member < json.Object < json.Root
+45..46 json.Number < json.Member < json.Object < json.Root
+46..47 json.Comma < json.Object < json.Root
+47..48 json.Whitespace < json.Object < json.Root
+48..51 json.String < json.Member < json.Object < json.Root
+51..52 json.Colon < json.Member < json.Object < json.Root
+52..53 json.Whitespace < json.Member < json.Object < json.Root
+53..53 json.MissingValue
+53..54 json.Comma < json.Object < json.Root
+54..55 json.Whitespace < json.Object < json.Root
+55..58 json.String < json.Member < json.Object < json.Root
+58..59 json.Colon < json.Member < json.Object < json.Root
+59..60 json.Whitespace < json.Member < json.Object < json.Root
+60..61 json.Number < json.Member < json.Object < json.Root
+61..62 json.Whitespace < json.Object < json.Root
+62..62 json.MissingComma
+62..65 json.String < json.Member < json.Object < json.Root
+65..66 json.Colon < json.Member < json.Object < json.Root
+66..67 json.Whitespace < json.Member < json.Object < json.Root
+67..68 json.Invalid < json.Member < json.Object < json.Root
+68..69 json.Comma < json.Object < json.Root
+69..70 json.Whitespace < json.Object < json.Root
+70..73 json.String < json.Member < json.Object < json.Root
+73..74 json.Colon < json.Member < json.Object < json.Root
+74..75 json.Whitespace < json.Member < json.Object < json.Root
+75..76 json.LBrace < json.Object < json.Member < json.Object < json.Root
+76..77 json.RBrace < json.Object < json.Member < json.Object < json.Root
+77..78 json.Comma < json.Object < json.Root
+78..79 json.Whitespace < json.Object < json.Root
+79..82 json.String < json.Member < json.Object < json.Root
+82..83 json.Colon < json.Member < json.Object < json.Root
+83..84 json.Whitespace < json.Member < json.Object < json.Root
+84..85 json.LBrace < json.Object < json.Member < json.Object < json.Root
+85..88 json.String < json.Member < json.Object < json.Member < json.Object < json.Root
+88..89 json.Colon < json.Member < json.Object < json.Member < json.Object < json.Root
+89..90 json.Whitespace < json.Member < json.Object < json.Member < json.Object < json.Root
+90..91 json.LBracket < json.Array < json.Member < json.Object < json.Member < json.Object < json.Root
+91..92 json.Number < json.Array < json.Member < json.Object < json.Member < json.Object < json.Root
+92..92 json.MissingBracket
+92..92 json.MissingBrace
+92..92 json.MissingBrace
+errors
+40..40 json.MissingColon
+43..43 json.MissingKey
+53..53 json.MissingValue
+62..62 json.MissingComma
+67..68 json.Invalid
+92..92 json.MissingBracket
+92..92 json.MissingBrace
+92..92 json.MissingBrace
