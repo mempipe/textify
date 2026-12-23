@@ -447,6 +447,44 @@ fn edits_around_the_outermost_value() {
         }
     }
 }
+/// Items without errors can move, even if there is an error in their list.
+#[test]
+fn an_error_among_items_that_move() {
+    for n in SIZES {
+        let list = json(n);
+        let broken = list.replace(&format!(r#""id":{},"#, n / 2), r#""id":?,"#);
+        let bracket = |text: &str| text.find(r#"{"id":5,"#).unwrap();
+        for (text, at, errors) in [
+            (
+                format!(r#"[{{"g":1,"items":{list}}},{{"g":2,"items":[]}}]"#),
+                None,
+                0,
+            ),
+            (format!(r#"[1,{{"q":1,"a":{list}}},2]"#), None, 0),
+            (format!(r#"{{"a":1,"data":{broken},"next":1}}"#), Some(0), 1),
+            (format!(r#"{{"r":{{"a":1,"data":{broken}}}}}"#), Some(0), 1),
+        ] {
+            let e = Editor::open(&text);
+            let at = at.unwrap_or(bracket(&text));
+            for (old, new) in [(at..at + 1, ""), (at + 1..at + 1, "}")] {
+                let wrong = e.edit(old.clone(), new);
+                let end = old.start + new.len();
+                let repaired = wrong.edit(old.start..end, &text[old]);
+                repaired.error_count(errors);
+                for e in [wrong, repaired] {
+                    let work = e.doc.work();
+                    assert!(work.submitted <= 4 * MAX_SUBMITTED, "{text:.60} {work:?}");
+                }
+            }
+        }
+        // Each list is shorter than what one attempt may parse.
+        let lists: Vec<_> = (0..20).map(|i| format!(r#""k{i}":{list}"#)).collect();
+        let e = Editor::open(&format!("{{{}}}", lists.join(",")));
+        for e in [e.edit(0..1, ""), e.edit(0..1, "").edit(0..0, "{")] {
+            assert!(e.doc.work().submitted <= 32 * MAX_SUBMITTED);
+        }
+    }
+}
 /// The items after a list's end, or without its `[`, are still read as items.
 #[test]
 fn a_list_that_loses_its_bracket() {

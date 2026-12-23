@@ -32,7 +32,7 @@ The `textify` crate is now `textify-syntax`. Depend on the new name, and replace
 A grammar for `textify_syntax::nested` has a new contract. This only affects Rust code that implements `Grammar` itself.
 
 - An edit parses the document from its start, without the list items it doesn't touch. Call `Builder::reuse` wherever an item may start, and tell the engine which children are items with `item`. This replaces `window`, and `restart` is now for single tokens only.
-- If two kinds of list read their items the same way, say so with `alike`. Items can then move from one to the other.
+- If two kinds of list read items without errors, and all that is between them, the same way, say so with `alike`. Items can then move from one to the other.
 - `DEPTH` replaces `child_depth` and the depth that `parse` and `recover` got.
 - `Builder::start` takes the kind of the group, and `finish` doesn't.
 - The tokens that `Builder::issue` makes must return true from `TokenKind::is_error`.

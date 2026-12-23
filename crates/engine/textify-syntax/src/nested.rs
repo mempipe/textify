@@ -183,6 +183,8 @@ struct Hole<'a, G: Grammar> {
     /// Where they go in that text.
     at: usize,
     parent: &'a Green<G>,
+    /// Where the parent starts in the old text.
+    start: usize,
     items: Range<usize>,
     run: Seq<Green<G>>,
     /// Where they are in the old text.
@@ -770,37 +772,74 @@ impl<G: Grammar> Document<G> {
                 Err((_, filled)) => {
                     // The text went on into the first hole that wasn't filled.
                     // Take in about as much again of what is there.
-                    let Some(h) = holes.get_mut(filled) else {
+                    if filled == holes.len() {
                         holes.clear();
                         continue;
-                    };
-                    let mut more = h.old.start + buf.len();
-                    let mut inner = Vec::new();
-                    while h.items.start < h.items.end
-                        && h.old.start < more + limit
-                        && (h.old.start < more || !lang.item(h.parent, h.items.start))
+                    }
+                    let h = holes.remove(filled);
+                    let mut parts = Vec::new();
+                    let mut items = h.items.clone();
+                    let mut at = h.old.start;
+                    let mut more = at + buf.len();
+                    while !items.is_empty()
+                        && at < more + limit
+                        && (at < more || !lang.item(h.parent, items.start))
                     {
-                        let child = h.parent.child(h.items.start)?.1;
-                        let start = h.old.start;
-                        h.old.start += child.width();
-                        h.items.start += 1;
+                        let child = h.parent.child(items.start)?.1;
                         // Too long to take in, but the items in it may still fit.
-                        if child.width() > limit {
+                        if child.width() > 512 {
                             let groups = &mut h.groups.clone();
-                            self.holes(child, start, &range, groups, &mut looks, &mut inner);
-                            more = h.old.start
+                            self.holes(child, at, &range, groups, &mut looks, &mut parts);
+                            more += child.width()
+                        }
+                        at += child.width();
+                        items.start += 1
+                    }
+                    if !items.is_empty() {
+                        let hole = |items| self.hole(h.parent, h.start, items, &h.groups);
+                        let rest = hole(items);
+                        // The items before an error can move without it.
+                        if let Some((clean, others)) = self.split(&rest) {
+                            parts.extend([hole(clean), hole(others)])
+                        } else {
+                            parts.push(rest)
                         }
                     }
-                    if h.items.is_empty() {
-                        holes.remove(filled);
-                    } else {
-                        h.run = h.parent.run(h.items.clone());
-                        h.errors = self.errors_in(&h.run, h.old.clone())
-                    }
-                    holes.splice(filled..filled, inner);
+                    holes.splice(filled..filled, parts);
                 }
             }
         }
+    }
+    fn hole<'a>(
+        &self,
+        parent: &'a Green<G>,
+        start: usize,
+        items: Range<usize>,
+        groups: &[G::Node],
+    ) -> Hole<'a, G> {
+        let at = |i| start + parent.boundary(i).unwrap();
+        let old = at(items.start)..at(items.end);
+        let run = parent.run(items.clone());
+        Hole {
+            at: 0,
+            parent,
+            start,
+            items,
+            errors: self.errors_in(&run, old.clone()),
+            run,
+            old,
+            groups: groups.to_vec(),
+            inner: self.depth - groups.len(),
+        }
+    }
+    /// The items before the first one with an error, and the others.
+    fn split(&self, h: &Hole<'_, G>) -> Option<(Range<usize>, Range<usize>)> {
+        let error = h.old.start + h.errors.as_ref()?.first()?.range.start;
+        let error = h.parent.covering((error - h.start).checked_sub(1)?)?;
+        let item = |i: &usize| self.grammar.item(h.parent, *i);
+        let last = (h.items.start..error).rev().find(item)?;
+        let next = (last + 1..h.items.end).find(item)?;
+        Some((h.items.start..last + 1, next..h.items.end))
     }
     /// Copy a part of the old text, with the edit made if it is in there.
     fn copy(&self, r: Range<usize>, edit: &Range<usize>, insert: &[u16], out: &mut Vec<u16>) {
@@ -932,18 +971,7 @@ impl<G: Grammar> Document<G> {
                 continue;
             };
             i = last + 1;
-            let old = start(first)..start(i);
-            let run = g.run(first..i);
-            out.push(Hole {
-                at: 0,
-                parent: g,
-                items: first..i,
-                errors: self.errors_in(&run, old.clone()),
-                run,
-                old,
-                groups: groups.clone(),
-                inner: self.depth - groups.len(),
-            })
+            out.push(self.hole(g, at, first..i, groups))
         }
         groups.pop();
     }
