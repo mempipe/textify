@@ -38,7 +38,11 @@ moon run benchmarks:recovery
 moon run benchmarks:recovery -- --lezer
 ```
 
-It deletes one character from the middle of a JSON document, types a letter there, types one at the end, and puts the character back. It does this for a comma, a colon, a quote and three brackets, in 100, 1,000 and 10,000 records of `JSON pretty`. The records are in one top-level array. In the last row they are inside two objects, `{"r":{"data":[…]}}`, where a missing bracket [still slows every later edit](../docs/pipelines/00007-json-recovery/spec.md).
+It deletes one character from the middle of a JSON document, types a letter there, types one at the end, and puts the character back. It does this for a comma, a colon, a quote and three brackets, in 100, 1,000 and 10,000 records of `JSON pretty`. The records are in one top-level array. Three rows use other text:
+
+- **A nested record** is inside two objects, `{"r":{"data":[…]}}`. A missing `{` there [moves every record after it](../docs/pipelines/00008-local-damage-edits/spec.md).
+- **Minified** text has no line breaks, so an open string goes on to the next quote.
+- **Unfinished text** stops after the name in the last record, with its brackets still open.
 
 - **The first table is time.** Compare the three sizes to see whether an edit depends on the size of the document.
 - **The second table is how much text Textify parses.** It is the same on every run, so a change to it is a change in the engine. About the whole document means the edit wasn't local.
@@ -46,7 +50,7 @@ It deletes one character from the middle of a JSON document, types a letter ther
 
 `--lezer` runs the same edits through [Lezer](https://lezer.codemirror.net), the parser CodeMirror uses. It downloads fixed versions into `target/`, so Lezer isn't a dependency of the benchmarks. Lezer's times leave out making the new text, and Textify's include it. After each deletion, Textify's tokens are compared with a fresh parse. Lezer's tree is only checked for its length.
 
-[The recorded results](results/2026-12-23-recovery.md) are from 23 December 2026, before and after a fix.
+[The recorded results](results/2026-12-23-recovery.md) are from 23 December 2026, before and after two fixes.
 
 ## Compare with an older engine
 

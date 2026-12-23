@@ -29,6 +29,12 @@ The `textify` crate is now `textify-syntax`. Depend on the new name, and replace
 - To own the units, call `line.source.clone().into_vec()`. This copies them.
 - Cloning a `Text` shares its page. Keeping even a short one alive keeps the whole page in memory, usually 8,192 units.
 
+A grammar for `textify_syntax::nested` has a new contract. This only affects Rust code that implements `Grammar` itself.
+
+- `parse` and `recover` get the kinds of the groups around the text instead of a depth. `child_depth` is gone.
+- `recover` returns `Recovered` instead of a `bool`.
+- The tokens that `Builder::issue` makes must return true from `TokenKind::is_error`.
+
 ### Limitations
 
 - The API may change.
