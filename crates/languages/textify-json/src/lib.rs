@@ -19,6 +19,7 @@ pub enum JsonToken {
     RBracket,
     Comma,
     Colon,
+    Key,
     String,
     Number,
     True,
@@ -42,6 +43,7 @@ impl TokenKind for JsonToken {
         RBracket,
         Comma,
         Colon,
+        Key,
         String,
         Number,
         True,
@@ -63,7 +65,7 @@ impl TokenKind for JsonToken {
         self as u16 >= Invalid as u16
     }
     fn is_literal(self, _: &[u16]) -> bool {
-        !matches!(self, String | Number | Whitespace | Invalid)
+        !matches!(self, Key | String | Number | Whitespace | Invalid)
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -100,7 +102,8 @@ fn punct(b: &mut Input, c: u16, k: JsonToken) -> Parsed {
     b.token(k, 1);
     Ok(())
 }
-fn string(b: &mut Input) -> Parsed {
+/// A key or a string value.
+fn string(b: &mut Input, kind: JsonToken) -> Parsed {
     let s = b.remaining();
     let start = b.position();
     if s.first() != Some(&34) {
@@ -111,7 +114,7 @@ fn string(b: &mut Input) -> Parsed {
         match c {
             0..=31 => return Err(start + i),
             34 => {
-                b.token(String, i + 1);
+                b.token(kind, i + 1);
                 return Ok(());
             }
             92 => {
@@ -179,7 +182,7 @@ fn keyword(b: &mut Input, word: &[u8], kind: JsonToken) -> Parsed {
 }
 fn member(b: &mut Input, depth: usize) -> Parsed {
     b.start(Member);
-    string(b)?;
+    string(b, Key)?;
     whitespace(b);
     punct(b, 58, Colon)?;
     whitespace(b);
@@ -226,7 +229,7 @@ fn value(b: &mut Input, depth: usize) -> Parsed {
             b.finish();
             Ok(())
         }
-        Some(34) => string(b),
+        Some(34) => string(b, String),
         Some(45 | 48..=57) => number(b),
         Some(116) => keyword(b, b"true", True),
         Some(102) => keyword(b, b"false", False),
@@ -256,7 +259,7 @@ impl Grammar for Json {
             }
             // Only a value without a group in it can take a token's place.
             Entry::Value => value(b, MAX_DEPTH)?,
-            Entry::Key => string(b)?,
+            Entry::Key => string(b, Key)?,
         }
         Ok(())
     }
@@ -284,7 +287,7 @@ impl Grammar for Json {
     }
     fn restart(self, p: &Node, index: usize) -> Option<Entry> {
         match (p.kind(), p.child(index)?.1.kind()) {
-            (Kind::Node(Member), Kind::Token(String)) if index == 0 => Some(Entry::Key),
+            (Kind::Node(Member), Kind::Token(Key)) => Some(Entry::Key),
             (
                 Kind::Node(Member | Root | Array),
                 Kind::Token(String | Number | True | False | Null),
@@ -493,7 +496,7 @@ fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r:
             // closed. Its bracket is then a bad key, and its members go on.
             if b.peek() == Some(58) || !separated && matches!(b.peek(), Some(91 | 123)) {
                 b.issue(MissingKey, 0)
-            } else if string(b).is_err() {
+            } else if string(b, Key).is_err() {
                 bad_atom(b)
             }
             whitespace(b);

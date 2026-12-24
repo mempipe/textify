@@ -249,3 +249,46 @@ fn no_diagnostic_cascade() {
         128
     );
 }
+/// The text of each token of a kind, without its quotes.
+fn texts(d: &Document, kind: JsonToken) -> Vec<String> {
+    let text = d.green().source();
+    let mut out = Vec::new();
+    d.visit_tokens(0..text.len(), &mut |k, r| {
+        if k == kind {
+            out.push(String::from_utf16(&text[r.start + 1..r.end - 1]).unwrap())
+        }
+    });
+    out
+}
+#[test]
+fn keys_are_not_strings() {
+    // Each edit goes on from the last one.
+    let mut d = doc(r#"{"a":"x","b":["y","z"]}"#);
+    let mut text = d.green().source();
+    let steps: [(&str, &str, &[&str], &[&str]); 10] = [
+        ("", "", &["a", "b"], &["x", "y", "z"]),
+        // Within one key and one value.
+        ("a", "aa", &["aa", "b"], &["x", "y", "z"]),
+        ("x", "xx", &["aa", "b"], &["xx", "y", "z"]),
+        // A key without its colon or its value is still one.
+        (":\"xx\"", "\"xx\"", &["aa", "b"], &["xx", "y", "z"]),
+        ("\"xx\"", "", &["aa", "b"], &["y", "z"]),
+        // A colon and a comma decide what the next string is.
+        ("\"aa\"", "\"aa\":\"c\"", &["aa", "b"], &["c", "y", "z"]),
+        (":\"c\"", ",\"c\"", &["aa", "c", "b"], &["y", "z"]),
+        // So does the kind of the group.
+        ("[\"y\"", "{\"y\"", &["aa", "c", "b", "y", "z"], &[]),
+        ("{\"y\"", "[\"y\"", &["aa", "c", "b"], &["y", "z"]),
+        ("{\"aa\"", "[\"aa\"", &[], &["aa", "c", "b", "y", "z"]),
+    ];
+    for (from, to, keys, values) in steps {
+        let source = String::from_utf16(&text).unwrap();
+        let at = source.find(from).unwrap();
+        d = d.edit(at..at + from.len(), &u(to)).unwrap();
+        text = u(&source.replacen(from, to, 1));
+        verify(&d, &text);
+        let source = String::from_utf16(&text).unwrap();
+        assert_eq!(texts(&d, JsonToken::Key), keys, "{source}");
+        assert_eq!(texts(&d, JsonToken::String), values, "{source}");
+    }
+}
