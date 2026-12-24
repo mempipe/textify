@@ -30,6 +30,7 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
       end=to;total+=insert.length
     }
     if(base!==version)throw Error('Stale transaction')
+    if(!edits.length)return {version,length,origin}
     const hp=w.header(3*edits.length)
     const data=input(total)
     const h=new Uint32Array(w.memory.buffer,hp,3*edits.length)
@@ -40,7 +41,7 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     }
     const size=checked(w.commit(BigInt(version),origins.indexOf(origin)))
     prior=length;length=size
-    if(edits.length)version++
+    version++
     return {version,length,origin}
   }
   function map(p,side='after',back=false){

@@ -23,6 +23,10 @@ moving marks through such an edit can still cut or drop them. The operator chose
 to remove the shortcut instead. Replacing all of a 100,000-unit text with itself
 now takes about 1 ms in JSON, not 0.02 ms.
 
+Moving a kept token takes about as long as reading one. So the ranges save little
+reading for an application that keeps every token. They help one that keeps few,
+or that does more work for each, such as drawing a chart.
+
 ### D2 — The ranges belong to the version
 
 Proposed: awaiting operator approval.
@@ -34,7 +38,3 @@ and `textify-yrs` offers the ranges through its snapshot without new code.
 A new document reports all of its text, so an application can fill an empty
 outline and update it in the same way. If an application skips a version, it has
 to read the whole text again, or move the ranges it missed itself.
-
-Moving a kept token takes about as long as reading one. So the ranges save little
-reading for an application that keeps every token. They help one that keeps few,
-or that does more work for each, such as drawing a chart.

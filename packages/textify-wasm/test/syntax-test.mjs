@@ -97,6 +97,11 @@ test('reading the changed ranges is enough',()=>{
       assert.deepEqual(kept,openEditor(module,doc.slice(),language).tokens())
     }
   }
+  // An empty transaction isn't an edit, so both answers stay with the last one.
+  const doc=openEditor(module,'mindmap\n  Docs\n  Demo\n','mermaid')
+  doc.apply([{from:10,to:14,insert:'Guides'}])
+  assert.deepEqual(doc.apply([]),{version:1,length:24,origin:'local'})
+  assert.deepEqual([doc.changed(),doc.map(17)],[[{from:8,to:17}],19])
   const plain=openEditor(module,'mindmap')
   plain.apply([{from:0,to:1,insert:'x'}])
   assert.deepEqual(plain.changed(),[])

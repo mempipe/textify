@@ -185,7 +185,7 @@ An application that keeps syntax for the whole text, such as an outline or a lis
 
 You then have the tokens of the new text. After `openEditor`, the one range is the whole text.
 
-- **Do this after every edit.** `changed()` and `map` only describe the step from the version before. `apply([])` makes no new version, so skip it.
+- **Do this after every edit.** `changed()` and `map` only describe the step from the version before. `apply([])` isn't an edit, and changes neither.
 - **Keep only what you show, such as names and not spaces.** Moving a token costs about as much as reading one. If you keep every token and do little with each, reading them all again can be as fast. For 100,000 units of Mermaid or Markdown, both take 1 to 2 ms.
 - **A range can hold tokens that stayed the same.** It covers whatever was parsed again, such as a line.
 - **An edit can change syntax far away.** Without its first `[`, a JSON list also has a wrong `]` at its end. The two ranges are separate.
