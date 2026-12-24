@@ -161,8 +161,9 @@ impl Session {
     }
     /// The whole tree: every line, group and token, parents first, each after
     /// its depth. What follows an element at a greater depth is inside it. A
-    /// branch starts with its own line. When a diagram ends before something is
-    /// closed, that error isn't in the tree. [`Self::tokens`] has it.
+    /// branch starts with its own line. The document and its branches are in
+    /// the session's language. An error for what a diagram never closes isn't
+    /// in the tree. [`Self::tokens`] has it.
     pub fn tree(&self) -> Option<Vec<(usize, Element)>> {
         let mut out = Vec::new();
         let mut add = |kind, range, depth| out.push((depth, Element { kind, range }));

@@ -26,11 +26,15 @@ test('the answers match Rust',()=>{
     const named=errors.map(e=>`${e.from}..${e.to} ${language==='json'?'json':'mermaid'}.${e.kind}`)
     assert.equal([...lines,'errors',...named,''].join('\n'),read(file+'.txt'),file)
     // The tree gives the same tokens, and what is around each. Two diagrams
-    // end too early, and the error for that isn't in the tree.
-    const walk=(e,around)=>e.children?e.children.flatMap(c=>walk(c,[e,...around]))
-      :`${e.from}..${e.to} ${(e.from<e.to?[e,...around]:[e]).map(name).join(' < ')}`
-    const early=['mindmap.mmd','frontmatter.mmd'].includes(file)
-    assert.deepEqual(walk(doc.tree(),[]),early?lines.slice(0,-1):lines,file)
+    // never close something, and the error for that isn't in the tree.
+    const walk=(e,around)=>{
+      if(!e.children)return `${e.from}..${e.to} ${(e.from<e.to?[e,...around]:[e]).map(name).join(' < ')}`
+      // A line or group is as wide as what is in it.
+      assert.deepEqual([e.from,e.to],[e.children[0].from,e.children.at(-1).to])
+      return e.children.flatMap(c=>walk(c,[e,...around]))
+    }
+    const open=['mindmap.mmd','frontmatter.mmd'].includes(file)
+    assert.deepEqual(walk(doc.tree(),[]),open?lines.slice(0,-1):lines,file)
   }
 })
 test('a range holds what overlaps it, and the missing syntax at its ends',()=>{
@@ -129,7 +133,9 @@ test('reading the changed ranges is enough',()=>{
       }).filter(e=>!(e.gone&&e.from>=e.to)&&!changed.some(r=>touches(r)(e))).map(({gone,...e})=>e)
       for(const r of changed)kept.push(...doc.tokens(r.from,r.to))
       kept.sort((a,b)=>a.from-b.from||a.to-b.to)
-      assert.deepEqual(kept,openEditor(module,doc.slice(),language).tokens())
+      const fresh=openEditor(module,doc.slice(),language)
+      assert.deepEqual(kept,fresh.tokens())
+      assert.deepEqual(doc.tree(),fresh.tree())
     }
   }
   const plain=openEditor(module,'mindmap')

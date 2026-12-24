@@ -197,7 +197,7 @@ console.log(JSON.stringify(topics(openEditor(module, text, 'mermaid').tree())))
 
 - **Read it again after an edit.** It takes about 0.1 ms for a mindmap of 100 topics, and 2 to 5 ms for 100,000 units.
 - **Markdown and frontmatter have no branches.** Their lines are all directly under the document, and so are the lines of a diagram in a fence.
-- **An error at the end of a diagram isn't in the tree**, such as a quoted label that is never closed. `diagnostics()` has it.
+- **An error for what a diagram never closes isn't in the tree**, such as a quoted label without its last quote. `diagnostics()` has it.
 
 An application that keeps tokens for the whole text, such as a list of errors, can update only what an edit changed:
 
