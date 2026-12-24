@@ -25,10 +25,11 @@ test('highlights a range and marks its errors', () => {
 })
 
 test('highlights JSON and marks its errors', () => {
-  const session = openEditor(module, '{"id": 1, "tags": ["a", null] "ok": tru}', 'json')
+  const session = openEditor(module, '{"id": 1, "list": ["a", null, true, false] "ok": tru}', 'json')
   assert.deepEqual(marks(session), [
-    [1, 5, 'tx-keyword'], [7, 8, 'tx-value'], [10, 16, 'tx-keyword'], [19, 22, 'tx-label'], [24, 28, 'tx-name'],
-    [30, 30, 'MissingComma'], [30, 34, 'tx-keyword'], [36, 39, 'tx-error'],
+    [1, 5, 'tx-keyword'], [7, 8, 'tx-value'], [10, 16, 'tx-keyword'], [19, 22, 'tx-label'],
+    [24, 28, 'tx-name'], [30, 34, 'tx-name'], [36, 41, 'tx-name'],
+    [43, 43, 'MissingComma'], [43, 47, 'tx-keyword'], [49, 52, 'tx-error'],
   ])
 })
 
