@@ -610,9 +610,9 @@ fn topic_edits_share_distant_branches() {
     let d = Document::new(Mermaid, &text);
     assert_eq!(d.diagnostics().len(), 1);
     // The first edit is in a healthy topic, the second in the broken one.
-    for (old, new, others) in [("Other", "Last", [1, 2]), ("Docs", "Doc", [2, 3])] {
+    for (old, new, others) in [("Other", "Last", [1, 2]), ("Docs", "Dogs", [2, 3])] {
         let edited = local(&d, &mut text.clone(), old, new, 1);
-        assert_eq!(edited.diagnostics().len(), 1);
+        assert_eq!(edited.diagnostics(), d.diagnostics());
         for i in others {
             let branch =
                 |doc: &Document<Mermaid>| doc.green().child(1).unwrap().1.child(i).unwrap().1;
