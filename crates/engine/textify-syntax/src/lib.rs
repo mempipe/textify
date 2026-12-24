@@ -37,7 +37,7 @@ use packed::Cache;
 pub use packed::Layout;
 mod language;
 pub use language::*;
-pub use tree::Kind;
+pub use tree::{ElementKind, Kind};
 pub struct Line<L: Language> {
     pub source: Text,
     pub tokens: Arc<Layout<L::Token>>,
@@ -174,6 +174,10 @@ impl<L: Language> Document<L> {
         f: &mut dyn FnMut(L::Token, Range<usize>),
     ) -> Option<()> {
         self.walk(range, |_| true, f)
+    }
+    /// Every element of the tree with its range and depth, parents first.
+    pub fn visit_tree(&self, f: &mut dyn FnMut(ElementKind<L>, Range<usize>, usize)) {
+        self.green.visit(0, 0, f)
     }
     /// Most tokens aren't errors, so a list of errors drops them first.
     fn walk(

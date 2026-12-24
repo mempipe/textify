@@ -9,7 +9,7 @@ use textify_editor::{Affinity, Change, ChangeSet, Error, Origin};
 use textify_json::JsonToken;
 use textify_markdown::MarkdownToken;
 use textify_session::{Element, Node, Session, Token};
-use textify_syntax::{Kind, TokenKind};
+use textify_syntax::{Green, Kind, Language, TokenKind, nested};
 
 const PLAIN: usize = 0;
 const MERMAID: usize = 1;
@@ -96,6 +96,7 @@ fn plain_text_has_no_syntax() {
     assert_eq!(s.tokens(0..7), None);
     assert_eq!(s.diagnostics(0..7), None);
     assert_eq!(s.path_at(0), None);
+    assert_eq!(s.tree(), None);
     // A document with nothing to report is a different answer.
     for language in [MERMAID, MARKDOWN, JSON] {
         let s = Session::new(language, &[]).unwrap();
@@ -103,6 +104,7 @@ fn plain_text_has_no_syntax() {
         assert_eq!(s.path_at(1), None);
         assert_eq!(s.tokens(0..1), None);
         assert_eq!(s.diagnostics(0..1), None);
+        assert_eq!(s.tree().unwrap()[0].1.range, 0..0);
     }
     let s = Session::new(MERMAID, &u("mindmap")).unwrap();
     assert_eq!(s.diagnostics(0..7), Some(vec![]));
@@ -130,6 +132,49 @@ fn json_tokens_go_on_after_the_error_list_ends() {
     let invalid = |e: &Element| e.kind == Kind::Token(Token::Json(JsonToken::Invalid));
     let found = s.tokens(390..402).unwrap();
     assert_eq!(found.iter().filter(|e| invalid(e)).count(), 5);
+}
+
+/// The tree as the parser has it, one child at a time.
+fn walked(s: &Session) -> Vec<(usize, Element)> {
+    type Out = Vec<(usize, Element)>;
+    fn lines<L: Language>(g: &Green<L>, start: usize, depth: usize, out: &mut Out)
+    where
+        L::Token: Into<Token>,
+        L::Syntax: Into<Node>,
+    {
+        let kind = match g.kind() {
+            Kind::Document => Kind::Document,
+            Kind::Branch => Kind::Branch,
+            Kind::Node(k) => Kind::Node(k.into()),
+            Kind::Token(k) => Kind::Token(k.into()),
+        };
+        let range = start..start + g.width();
+        out.push((depth, Element { kind, range }));
+        for i in 0..g.child_count() {
+            let (at, child) = g.child(i).unwrap();
+            lines(&child, start + at, depth + 1, out)
+        }
+    }
+    fn json(g: &nested::Green<textify_json::Json>, start: usize, depth: usize, out: &mut Out) {
+        let kind = match g.kind() {
+            nested::Kind::Node(k) => Kind::Node(Node::Json(k)),
+            nested::Kind::Token(k) => Kind::Token(k.into()),
+        };
+        let range = start..start + g.width();
+        out.push((depth, Element { kind, range }));
+        for i in 0..g.child_count() {
+            let (at, child) = g.child(i).unwrap();
+            json(child, start + at, depth + 1, out)
+        }
+    }
+    let mut out = Vec::new();
+    match s {
+        Session::Plain(_) => {}
+        Session::Mermaid(s) => lines(s.syntax().green(), 0, 0, &mut out),
+        Session::Markdown(s) => lines(s.syntax().green(), 0, 0, &mut out),
+        Session::Json(s) => json(s.syntax().green(), 0, 0, &mut out),
+    }
+    out
 }
 
 /// Pieces that complete, break and move the syntax of each language.
@@ -192,6 +237,9 @@ fn edits_match_a_fresh_session() {
                 let tokens = s.tokens(all.clone()).unwrap();
                 assert_eq!(Some(&tokens), fresh.tokens(all.clone()).as_ref());
                 assert_eq!(s.diagnostics(all.clone()), fresh.diagnostics(all));
+                let tree = s.tree();
+                assert_eq!(tree, fresh.tree());
+                assert_eq!(tree.unwrap(), walked(&s));
                 // The tokens cover the text, with no gap or overlap.
                 let mut end = 0;
                 for e in &tokens {

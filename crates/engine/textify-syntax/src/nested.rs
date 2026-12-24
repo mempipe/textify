@@ -155,6 +155,21 @@ impl<G: Grammar> Green<G> {
             _ => out.extend_from_slice(self.text().unwrap()),
         }
     }
+    fn visit(
+        &self,
+        mut at: usize,
+        depth: usize,
+        f: &mut dyn FnMut(ElementKind<G>, Range<usize>, usize),
+    ) {
+        f(self.kind(), at..at + self.width(), depth);
+        if let Data::Group(_, s) = &self.0 {
+            sequence::visit(s, &mut |child: &Self| {
+                child.visit(at, depth + 1, f);
+                at += child.width();
+                true
+            });
+        }
+    }
     fn boundary(&self, i: usize) -> Option<usize> {
         if i == self.child_count() {
             Some(self.width())
@@ -601,6 +616,10 @@ impl<G: Grammar> Document<G> {
         }
         self.green.visit_tokens(0, &range, f);
         Some(())
+    }
+    /// Every element of the tree with its range and depth, parents first.
+    pub fn visit_tree(&self, f: &mut dyn FnMut(ElementKind<G>, Range<usize>, usize)) {
+        self.green.visit(0, 0, f)
     }
     pub fn work(&self) -> &Work {
         &self.work

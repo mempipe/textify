@@ -80,6 +80,20 @@ impl From<MarkdownSyntax> for Node {
     }
 }
 
+fn line<K: Into<Token>, N: Into<Node>>(kind: Kind<K, N>) -> Kind<Token, Node> {
+    match kind {
+        Kind::Document => Kind::Document,
+        Kind::Branch => Kind::Branch,
+        Kind::Node(k) => Kind::Node(k.into()),
+        Kind::Token(k) => Kind::Token(k.into()),
+    }
+}
+fn json(kind: nested::Kind<JsonToken, JsonNode>) -> Kind<Token, Node> {
+    match kind {
+        nested::Kind::Node(k) => Kind::Node(Node::Json(k)),
+        nested::Kind::Token(k) => Kind::Token(k.into()),
+    }
+}
 fn token(kind: impl Into<Token>, range: Range<usize>) -> Element {
     Element {
         kind: Kind::Token(kind.into()),
@@ -97,12 +111,7 @@ where
     let found = d.red().token_at(pos);
     successors(found.as_ref(), |n| n.parent())
         .map(|n| Element {
-            kind: match n.green().kind() {
-                Kind::Document => Kind::Document,
-                Kind::Branch => Kind::Branch,
-                Kind::Node(k) => Kind::Node(k.into()),
-                Kind::Token(k) => Kind::Token(k.into()),
-            },
+            kind: line(n.green().kind()),
             range: n.range(),
         })
         .collect()
@@ -125,10 +134,7 @@ impl Session {
                 let found = s.syntax().red().token_at(pos);
                 successors(found.as_ref(), |n| n.parent())
                     .map(|n| Element {
-                        kind: match n.green().kind() {
-                            nested::Kind::Node(k) => Kind::Node(Node::Json(k)),
-                            nested::Kind::Token(k) => Kind::Token(k.into()),
-                        },
+                        kind: json(n.green().kind()),
                         range: n.range(),
                     })
                     .collect()
@@ -151,6 +157,21 @@ impl Session {
                 .syntax()
                 .visit_tokens(range, &mut |k, r| out.push(token(k, r))),
         }?;
+        Some(out)
+    }
+    /// The whole tree: every line, group and token, parents first, each after
+    /// its depth. What follows an element at a greater depth is inside it. A
+    /// branch starts with its own line. When a diagram ends before something is
+    /// closed, that error isn't in the tree. [`Self::tokens`] has it.
+    pub fn tree(&self) -> Option<Vec<(usize, Element)>> {
+        let mut out = Vec::new();
+        let mut add = |kind, range, depth| out.push((depth, Element { kind, range }));
+        match self {
+            Self::Plain(_) => return None,
+            Self::Mermaid(s) => s.syntax().visit_tree(&mut |k, r, d| add(line(k), r, d)),
+            Self::Markdown(s) => s.syntax().visit_tree(&mut |k, r, d| add(line(k), r, d)),
+            Self::Json(s) => s.syntax().visit_tree(&mut |k, r, d| add(json(k), r, d)),
+        }
         Some(out)
     }
     /// The errors among [`Self::tokens`]. JSON lists only a document's first

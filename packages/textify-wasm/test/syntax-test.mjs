@@ -25,6 +25,12 @@ test('the answers match Rust',()=>{
     for(const e of errors)assert(tokens.some(t=>t.from===e.from&&t.to===e.to&&t.kind===e.kind))
     const named=errors.map(e=>`${e.from}..${e.to} ${language==='json'?'json':'mermaid'}.${e.kind}`)
     assert.equal([...lines,'errors',...named,''].join('\n'),read(file+'.txt'),file)
+    // The tree gives the same tokens, and what is around each. Two diagrams
+    // end too early, and the error for that isn't in the tree.
+    const walk=(e,around)=>e.children?e.children.flatMap(c=>walk(c,[e,...around]))
+      :`${e.from}..${e.to} ${(e.from<e.to?[e,...around]:[e]).map(name).join(' < ')}`
+    const early=['mindmap.mmd','frontmatter.mmd'].includes(file)
+    assert.deepEqual(walk(doc.tree(),[]),early?lines.slice(0,-1):lines,file)
   }
 })
 test('a range holds what overlaps it, and the missing syntax at its ends',()=>{
@@ -43,9 +49,36 @@ test('a range holds what overlaps it, and the missing syntax at its ends',()=>{
 })
 test('plain text has no syntax',()=>{
   const plain=openEditor(module,'mindmap')
-  for(const answer of [plain.pathAt(0),plain.tokens(),plain.diagnostics(0,3)])assert.equal(answer,null)
+  for(const answer of [plain.pathAt(0),plain.tokens(),plain.diagnostics(0,3),plain.tree()])assert.equal(answer,null)
   const empty=openEditor(module,'','mermaid')
   for(const answer of [empty.pathAt(0),empty.tokens(),empty.diagnostics()])assert.deepEqual(answer,[])
+  assert.deepEqual(empty.tree(),{from:0,to:0,kind:'Document',language:'mermaid',children:[]})
+})
+test('an outline follows from the tree alone',()=>{
+  const outline=(text,language,read)=>{
+    const doc=openEditor(module,text,language)
+    const find=(e,kind)=>e.children.find(c=>c.kind===kind)
+    const say=e=>e&&text.slice(e.from,e.to)
+    return read(doc.tree(),find,say)
+  }
+  // A branch is a line, then what is inside it.
+  assert.deepEqual(outline('mindmap\n  Plan\n    a[Docs]\n%% note\n\n      Guide\n    Demo\n','mermaid',(root,find,say)=>{
+    const topics=e=>e.children.filter(c=>c.kind==='Branch')
+      .map(b=>[say(find(b.children[0],'Label')),...topics(b)])
+    return topics(root)
+  }),[['Plan',['Docs',['Guide']],['Demo']]])
+  assert.deepEqual(outline('gantt\n  Early :a, 1d\n  section Build\n  Design :b, 1d; Review :c, 1d\n\n  section Test\n  Try :d,\n','mermaid',(root,find,say)=>{
+    const tasks=e=>e.children.filter(c=>c.kind==='Task')
+      .flatMap(t=>t.children.filter(c=>c.kind==='Name').map(say))
+    return [tasks(root),...root.children.filter(c=>c.kind==='Branch')
+      .map(b=>[say(find(b.children[0],'Value')),...tasks(b)])]
+  }),[['Early'],['Build','Design','Review'],['Test','Try']])
+  // A value, a colon and the last brace are missing.
+  assert.deepEqual(outline('{"name": 1, "tags": ["a", {"id": }], "size" {}','json',(root,find,say)=>{
+    const members=e=>e.children.flatMap(c=>c.kind==='Member'
+      ?[[say(find(c,'Key')),...members(c)]]:c.children?members(c):[])
+    return members(root)
+  }),[['"name"'],['"tags"',['"id"']],['"size"']])
 })
 test('a change from an older read is refused',()=>{
   const doc=openEditor(module,'mindmap\n  Docs\n  Demo\n','mermaid')

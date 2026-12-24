@@ -19,6 +19,7 @@ export const json=[
   ['Root','Object','Array','Member','Error']]
 const tables=Object.entries({markdown,mermaid,yaml,json})
 // The editor session numbers 128 tokens, then 128 lines or groups, for each.
+export const isToken=n=>!(n&128)
 export function kindOf(n){
   const [language,names]=tables[n>>8]
   return {kind:names[n>>7&1][n&127],language}

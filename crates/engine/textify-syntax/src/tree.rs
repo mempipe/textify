@@ -8,6 +8,7 @@ pub enum Kind<K, N> {
     Node(N),
     Token(K),
 }
+pub type ElementKind<L> = Kind<<L as Language>::Token, <L as Language>::Syntax>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Group {
     Document,
@@ -59,7 +60,7 @@ impl<L: Language> Green<L> {
             Data::Token(r, i) => r.tokens.iter().nth(*i).unwrap().width,
         }
     }
-    pub fn kind(&self) -> Kind<L::Token, L::Syntax> {
+    pub fn kind(&self) -> ElementKind<L> {
         match &self.0 {
             Data::Group(Group::Document, _) => Kind::Document,
             Data::Group(Group::Branch, _) => Kind::Branch,
@@ -114,6 +115,33 @@ impl<L: Language> Green<L> {
             }
             (Data::Token(a, i), Data::Token(b, j)) => i == j && Arc::ptr_eq(a, b),
             _ => false,
+        }
+    }
+    /// This element and all in it, parents first.
+    pub(crate) fn visit(
+        &self,
+        start: usize,
+        depth: usize,
+        f: &mut dyn FnMut(ElementKind<L>, std::ops::Range<usize>, usize),
+    ) {
+        f(self.kind(), start..start + self.width(), depth);
+        let mut at = start;
+        match &self.0 {
+            Data::Group(_, s) => {
+                visit(s, &mut |child: &Self| {
+                    child.visit(at, depth + 1, f);
+                    at += child.width();
+                    true
+                });
+            }
+            Data::Single(r) => Self(Data::Physical(r.clone())).visit(start, depth + 1, f),
+            Data::Physical(r) => {
+                for t in r.tokens.iter() {
+                    f(Kind::Token(t.kind), at..at + t.width, depth + 1);
+                    at += t.width
+                }
+            }
+            Data::Token(..) => {}
         }
     }
     fn hit(&self, offset: usize) -> (usize, usize, Self) {

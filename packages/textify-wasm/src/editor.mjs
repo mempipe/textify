@@ -1,6 +1,6 @@
 // Immutable Rust snapshots, one mutable browser session per instance.
 // Offsets refer to UTF-16 code units, like String.slice and CodeMirror.
-import {kindOf} from './kinds.mjs'
+import {kindOf,isToken} from './kinds.mjs'
 const languages=['plain','mermaid','markdown','json']
 const origins=['local','remote','undo','redo','program']
 function index(p,max){
@@ -76,6 +76,20 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     const v=new Uint32Array(w.memory.buffer,p+4,3*n)
     return Array.from({length:n},(_,i)=>({from:v[3*i],to:v[3*i+1],...kindOf(v[3*i+2])}))
   }
+  function tree(){
+    const p=w.tree()
+    if(!p)return null
+    const n=new Uint32Array(w.memory.buffer,p,1)[0]
+    const v=new Uint32Array(w.memory.buffer,p+4,4*n)
+    const open=[]
+    for(let i=0;i<4*n;i+=4){
+      const e={from:v[i],to:v[i+1],...kindOf(v[i+2])},depth=v[i+3]
+      if(!isToken(v[i+2]))e.children=[]
+      if(depth)open[depth-1].children.push(e)
+      open[depth]=e
+    }
+    return open[0]
+  }
   function changed(){
     const p=w.changed()
     const n=new Uint32Array(w.memory.buffer,p,1)[0]
@@ -108,6 +122,9 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     // empty, and counts at either end. Null when the language has no syntax,
     // unlike an empty list.
     tokens:(from,to)=>syntax(1,...range(from,to)),
-    diagnostics:(from,to)=>syntax(2,...range(from,to))?.map(({from,to,kind})=>({from,to,kind}))??null
+    diagnostics:(from,to)=>syntax(2,...range(from,to))?.map(({from,to,kind})=>({from,to,kind}))??null,
+    // The document, with all lines, groups and tokens in it. Each line or group
+    // has its children, and a token has none. Null when the language has no syntax.
+    tree
   }
 }
