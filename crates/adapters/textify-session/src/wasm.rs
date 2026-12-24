@@ -202,6 +202,8 @@ pub extern "C" fn tree() -> *const u32 {
         };
         let host = host(d);
         h.syntax.clear();
+        // Growing in steps would leave the module with more memory for good.
+        h.syntax.reserve_exact(4 * found.len() + 1);
         h.syntax.push(found.len() as u32);
         for (depth, e) in found {
             let Range { start, end } = e.range;
