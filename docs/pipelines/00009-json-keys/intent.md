@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Tell JSON keys from string values
