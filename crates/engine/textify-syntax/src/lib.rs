@@ -177,7 +177,7 @@ impl<L: Language> Document<L> {
     }
     /// Every element of the tree with its range and depth, parents first.
     pub fn visit_tree(&self, f: &mut dyn FnMut(ElementKind<L>, Range<usize>, usize)) {
-        self.green.visit(0, 0, f)
+        self.green.visit(f)
     }
     /// Most tokens aren't errors, so a list of errors drops them first.
     fn walk(

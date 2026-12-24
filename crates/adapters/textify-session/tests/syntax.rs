@@ -177,6 +177,20 @@ fn walked(s: &Session) -> Vec<(usize, Element)> {
     out
 }
 
+#[test]
+fn deep_topics_need_no_deep_stack() {
+    let topics: String = (1..=1000).map(|n| " ".repeat(n) + "x\n").collect();
+    let source = u(&format!("mindmap\n{topics}"));
+    let session = Session::new(MERMAID, &source).unwrap();
+    std::thread::scope(|scope| {
+        let small = std::thread::Builder::new().stack_size(128 * 1024);
+        let read = || session.tree().unwrap();
+        let tree = small.spawn_scoped(scope, read).unwrap().join().unwrap();
+        // The last topic's text is in its line, in a thousand branches.
+        assert_eq!(tree.iter().map(|e| e.0).max(), Some(1002));
+    })
+}
+
 /// Pieces that complete, break and move the syntax of each language.
 const PIECES: &[&str] = &[
     "\n",

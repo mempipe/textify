@@ -26,10 +26,8 @@ it can cross to another language in one buffer, as it does to JavaScript.
 An application that shows only a few items of a very long list still reads them
 all. For 100,000 units of JSON that takes about 2 ms.
 
-The tree is read by recursion. In WebAssembly, a mindmap with 2,000 topics, each
-inside the one before, still works. One with 4,000 throws, and the session can't
-be used after that. Indentation alone makes that a text of 8 million units, so it
-is left as it is.
+Topics can be nested thousands deep, so reading a line language's tree uses a loop
+and not recursion. JSON stops at 128 levels and needs no such care.
 
 ### D2 — Leave errors at the end of a diagram out of the tree
 
