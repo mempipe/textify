@@ -84,6 +84,9 @@ pub struct Document<L: Language> {
     pub rebuilt: usize,
     pub lexed: usize,
     pub suffix: usize,
+    /// The lines the last edit parsed again, as a range of this text. Every
+    /// token outside it is as before.
+    pub changed: std::ops::Range<usize>,
 }
 fn scan<L: Language>(
     lang: L,
@@ -143,6 +146,7 @@ impl<L: Language> Document<L> {
             rebuilt: lines.len(),
             lexed: lines.len(),
             suffix: 0,
+            changed: 0..source.len(),
         }
     }
     pub fn red(&self) -> Red<'_, L> {
@@ -241,37 +245,11 @@ impl<L: Language> Document<L> {
         }
         self.edit(target.range(), insert)
     }
-    fn matches(&self, mut pos: usize, mut text: &[u16]) -> bool {
-        while !text.is_empty() {
-            let Some((_, start, row)) = self.line_at(pos) else {
-                return false;
-            };
-            let rest = &row.source[pos - start..];
-            let n = rest.len().min(text.len());
-            if n == 0 || rest[..n] != text[..n] {
-                return false;
-            }
-            pos += n;
-            text = &text[n..]
-        }
-        true
-    }
     pub fn edit(&self, range: std::ops::Range<usize>, insert: &[u16]) -> Option<Self> {
         if range.start > range.end || range.end > self.width() {
             return None;
         }
         let count = self.line_count();
-        if range.len() == insert.len() && self.matches(range.start, insert) {
-            return Some(Self {
-                language: self.language,
-                root: self.root.clone(),
-                green: self.green.clone(),
-                cache: self.cache.clone(),
-                rebuilt: 0,
-                lexed: 0,
-                suffix: count,
-            });
-        }
         let mut first = self.line_index(range.start).unwrap_or(count);
         if first == count && count > 0 && self.line(count - 1)?.1.source.last() != Some(&10) {
             first -= 1
@@ -343,7 +321,8 @@ impl<L: Language> Document<L> {
             join(join(prefix, bulk(&changed)), suffix)
         };
         assert_eq!(green.width(), width(&root));
-        assert_eq!(width(&root), self.width() - range.len() + insert.len());
+        let size = self.width() - range.len() + insert.len();
+        assert_eq!(width(&root), size);
         Some(Self {
             language: self.language,
             root,
@@ -352,6 +331,7 @@ impl<L: Language> Document<L> {
             rebuilt: changed.len(),
             lexed,
             suffix: count - end,
+            changed: start..size - (self.width() - past),
         })
     }
 }

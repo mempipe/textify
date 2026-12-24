@@ -68,3 +68,38 @@ test('both JSON openers name the same errors',()=>{
     assert.deepEqual(a.diagnostics(),[]);assert.deepEqual(b.diagnostics(),[])
   }
 })
+test('reading the changed ranges is enough',()=>{
+  const touches=r=>e=>e.from===e.to?r.from<=e.from&&e.to<=r.to:e.from<r.to&&r.from<e.to
+  for(const [text,language,...steps] of [
+    ['mindmap\n  Docs\n  Demo\n  Test\n','mermaid',
+      [[[10,14,'Guides'],[24,28,'']],[[8,17],[24,27]]],
+      // No new version, so the same ranges, but nothing moves again.
+      [[],[[8,17],[24,27]]],
+      [[[8,17,'']],[[8,8]]],
+      [[[0,7,'gantt']],[[0,16]]]],
+    ['# A\n```mermaid\nmindmap\n  B\n```\n','markdown',
+      [[[25,26,'C']],[[23,27]]],
+      [[[27,30,'']],[[27,28]]]],
+    ['[1, "a", {"b": 2}]','json',
+      [[[5,6,'c']],[[4,7]]],
+      [[[1,2,'1']],[[1,2]]]]]){
+    const doc=openEditor(module,text,language)
+    assert.deepEqual(doc.changed(),[{from:0,to:text.length}])
+    let kept=doc.tokens()
+    for(const [edits,ranges] of steps){
+      doc.apply(edits.map(([from,to,insert])=>({from,to,insert})))
+      const changed=doc.changed()
+      assert.deepEqual(changed.map(r=>[r.from,r.to]),ranges)
+      kept=kept.map(e=>{
+        const from=doc.map(e.from,'after')
+        return {...e,from,to:e.from===e.to?from:doc.map(e.to,'before'),gone:e.from<e.to}
+      }).filter(e=>!(e.gone&&e.from>=e.to)&&!changed.some(r=>touches(r)(e))).map(({gone,...e})=>e)
+      for(const r of changed)kept.push(...doc.tokens(r.from,r.to))
+      kept.sort((a,b)=>a.from-b.from||a.to-b.to)
+      assert.deepEqual(kept,openEditor(module,doc.slice(),language).tokens())
+    }
+  }
+  const plain=openEditor(module,'mindmap')
+  plain.apply([{from:0,to:1,insert:'x'}])
+  assert.deepEqual(plain.changed(),[])
+})

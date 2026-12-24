@@ -2,8 +2,10 @@
 //! `syntax/` are beside it. `packages/textify-wasm/test/syntax-test.mjs` reads
 //! the same ones, so Rust and WebAssembly can't differ. To record new answers,
 //! run this with `RECORD=1` and review the change.
-use std::{collections::HashSet, fmt::Write, fs, path::Path};
-use textify_editor::{Change, Error, Origin};
+// Lists of ranges, and some hold only one.
+#![allow(clippy::single_range_in_vec_init)]
+use std::{collections::HashSet, fmt::Write, fs, ops::Range, path::Path};
+use textify_editor::{Affinity, Change, ChangeSet, Error, Origin};
 use textify_json::JsonToken;
 use textify_markdown::MarkdownToken;
 use textify_session::{Element, Node, Session, Token};
@@ -214,5 +216,144 @@ fn edits_match_a_fresh_session() {
                 }
             }
         }
+    }
+}
+
+/// `Session::tokens`, for tokens that an application keeps.
+fn within(r: &Range<usize>, token: &Range<usize>) -> bool {
+    if token.is_empty() {
+        r.start <= token.start && token.end <= r.end
+    } else {
+        token.start < r.end && r.start < token.end
+    }
+}
+/// Keep every token through an edit, and read only the changed ranges again.
+fn follow(kept: Vec<Element>, s: &Session, map: &ChangeSet) -> Vec<Element> {
+    let changed = s.changed();
+    let mut kept: Vec<_> = kept
+        .into_iter()
+        .filter_map(|e| {
+            let empty = e.range.is_empty();
+            let start = map.map(e.range.start, Affinity::After)?;
+            let end = match empty {
+                true => start,
+                false => map.map(e.range.end, Affinity::Before)?,
+            };
+            let deleted = !empty && start >= end;
+            let range = start..end;
+            (!deleted && !changed.iter().any(|r| within(r, &range)))
+                .then_some(Element { range, ..e })
+        })
+        .collect();
+    for r in changed {
+        let at = kept.partition_point(|e| e.range.end <= r.start);
+        kept.splice(at..at, s.tokens(r.clone()).unwrap());
+    }
+    kept
+}
+#[test]
+fn reading_the_changed_ranges_is_enough() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/syntax");
+    let mut seed = 0x14u32;
+    let mut random = |n: usize| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as usize % n
+    };
+    let mut partial = [0; 4];
+    for (file, language) in FILES {
+        // Long enough that JSON edits leave items out.
+        let part = fs::read_to_string(dir.join(file)).unwrap();
+        let source = u(&match language {
+            JSON => format!("[{}{part}]", "{\"id\": [1, true]}, ".repeat(40)),
+            _ => part.repeat(3),
+        });
+        for share in [true, false] {
+            let mut s = Session::with_storage(language, &source, share).unwrap();
+            assert_eq!(s.changed(), [0..source.len()]);
+            let mut kept = s.tokens(0..source.len()).unwrap();
+            for _ in 0..400 {
+                let mut from = random(s.buffer().len() + 1);
+                let mut changes = Vec::new();
+                for _ in 0..1 + random(3) {
+                    let to = (from + random(4)).min(s.buffer().len());
+                    // Now and then, put back what was there.
+                    let insert = match random(8) {
+                        0 => s.buffer().slice(from..to).unwrap(),
+                        1 => vec![],
+                        _ => u(PIECES[random(PIECES.len())]),
+                    };
+                    changes.push((from..to, insert));
+                    from = to + random((s.buffer().len() - to).min(60) + 1);
+                }
+                let changes: Vec<_> = changes
+                    .iter()
+                    .map(|(r, insert)| Change::new(r.clone(), insert))
+                    .collect();
+                let map = s.apply(&changes, Origin::Local).unwrap();
+                let len = s.buffer().len();
+                kept = follow(kept, &s, &map);
+                assert_eq!(kept, s.tokens(0..len).unwrap(), "{file} {changes:?}");
+                let changed = s.changed();
+                assert!(changed.windows(2).all(|w| w[0].end < w[1].start));
+                assert!(changed.last().unwrap().end <= len);
+                partial[language] += usize::from(changed != [0..len]);
+                if len > 2 * source.len() + 40 {
+                    s = Session::with_storage(language, &source, share).unwrap();
+                    kept = s.tokens(0..source.len()).unwrap()
+                }
+            }
+        }
+    }
+    assert!(partial[1..].iter().all(|&n| n > 200), "{partial:?}");
+}
+#[test]
+fn changed_ranges_are_small_and_apart() {
+    let edit = |language, text: &str, changes: &[(Range<usize>, &str)]| {
+        let mut s = Session::new(language, &u(text)).unwrap();
+        let inserts: Vec<_> = changes.iter().map(|c| u(c.1)).collect();
+        let changes: Vec<_> = changes
+            .iter()
+            .zip(&inserts)
+            .map(|(c, insert)| Change::new(c.0.clone(), insert))
+            .collect();
+        let kept = s.tokens(0..s.buffer().len());
+        let map = s.apply(&changes, Origin::Local).unwrap();
+        let kept = kept.map(|kept| follow(kept, &s, &map));
+        assert_eq!(kept, s.tokens(0..s.buffer().len()));
+        s.changed().to_vec()
+    };
+    let map = "mindmap\n  Docs\n  Demo\n  Test\n";
+    assert_eq!(edit(PLAIN, map, &[(0..1, "x")]), []);
+    assert_eq!(edit(MERMAID, map, &[(10..14, "Guides")]), [8..17]);
+    // One line apart, in the text after both edits.
+    let both = [(10..14, "Guides"), (24..28, "")];
+    assert_eq!(edit(MERMAID, map, &both), [8..17, 24..27]);
+    // Nothing is left of the line, or the same text is put back.
+    assert_eq!(edit(MERMAID, map, &[(8..15, "")]), [8..8]);
+    assert_eq!(edit(MERMAID, map, &[(12..14, "cs")]), [8..15]);
+    assert_eq!(edit(JSON, "[10, 20]", &[(5..7, "20")]), [5..7]);
+    assert_eq!(edit(JSON, "[10, 20]", &[(1..2, "3")]), [1..3]);
+
+    for records in [100, 1_000, 10_000] {
+        let text = format!("[{}{{}}]", "{\"id\": 1, \"ok\": true}, ".repeat(records));
+        let len = text.len();
+        // The last bracket has lost its pair.
+        let changed = edit(JSON, &text, &[(0..1, "")]);
+        assert!(changed.len() > 1 && changed[0].start == 0);
+        assert_eq!(changed.last().unwrap().end, len - 1);
+        assert!(changed.iter().map(|r| r.len()).sum::<usize>() < 200);
+        // Or it never had one, and was reported at the end.
+        let open = &text[..len - 1];
+        let changed = edit(JSON, open, &[(0..1, "")]);
+        assert!(changed.len() > 1 && changed[0].start == 0);
+        assert_eq!(changed.last().unwrap(), &(len - 2..len - 2));
+        let middle = records / 2 * 23 + 8;
+        assert_eq!(
+            edit(JSON, &text, &[(middle..middle + 1, "2")]),
+            [middle..middle + 1]
+        );
+        let list = "mindmap\n".to_string() + &"  Docs\n".repeat(records);
+        let at = 8 + records / 2 * 7;
+        assert_eq!(edit(MERMAID, &list, &[(at + 3..at + 4, "a")]), [at..at + 7]);
     }
 }

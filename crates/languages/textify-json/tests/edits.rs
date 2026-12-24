@@ -184,8 +184,8 @@ fn identity_ranges_and_recovery() {
         let back = broken.edit(pos - 1..pos - 1, &[34]).unwrap();
         verify(&back, &u(src));
         let same = d.edit(pos..pos + 3, &u("One")).unwrap();
-        assert_eq!(same.work().mode, Mode::Unchanged);
-        assert!(same.green().shares(d.green()));
+        assert_eq!(same.work().mode, Mode::Subtree);
+        verify(&same, &u(src));
     }
 }
 

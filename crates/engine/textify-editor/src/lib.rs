@@ -134,6 +134,26 @@ impl ChangeSet {
         }
         Some(b.end + (p - a.end))
     }
+    /// Add ranges of the text in which this change and those after it are made,
+    /// but not yet those before it. They are kept last first and apart. Changes
+    /// are made last first too, so most ranges go at the end.
+    fn collect(&self, span: &Span, ranges: &[Range<usize>], out: &mut Vec<Range<usize>>) {
+        let at = |p, side| match p >= span.old.start {
+            true => p - span.old.start + span.new.start,
+            false => self.map(p, side).unwrap(),
+        };
+        for r in ranges.iter().rev() {
+            let r = at(r.start, Affinity::Before)..at(r.end, Affinity::After);
+            let first = out.partition_point(|o| o.start > r.end);
+            let past = out.partition_point(|o| o.end >= r.start);
+            if first == past {
+                out.insert(first, r)
+            } else {
+                out[first] = r.start.min(out[past - 1].start)..r.end.max(out[first].end);
+                out.drain(first + 1..past);
+            }
+        }
+    }
     pub fn map(&self, p: usize, side: Affinity) -> Option<usize> {
         self.resolve(p, side, false)
     }
@@ -160,12 +180,19 @@ pub trait Projection: Sized {
     type Language;
     fn open(language: Self::Language, source: &[u16]) -> Self;
     fn patch(&self, c: &Change<'_>) -> Option<Self>;
+    /// What the last patch parsed again, as ranges of the new text. They include
+    /// the change, and every token outside them is as before. After `open` that is
+    /// all of the text. Without syntax there are none.
+    fn changed(&self) -> &[Range<usize>];
 }
 impl Projection for () {
     type Language = ();
     fn open(_: (), _: &[u16]) {}
     fn patch(&self, _: &Change<'_>) -> Option<Self> {
         Some(())
+    }
+    fn changed(&self) -> &[Range<usize>] {
+        &[]
     }
 }
 #[cfg(feature = "syntax")]
@@ -183,6 +210,9 @@ where
     fn patch(&self, c: &Change<'_>) -> Option<Self> {
         self.edit(c.range.clone(), c.insert)
     }
+    fn changed(&self) -> &[Range<usize>] {
+        std::slice::from_ref(&self.changed)
+    }
 }
 #[cfg(feature = "syntax")]
 impl<G: textify_syntax::nested::Grammar> Projection for textify_syntax::nested::Document<G>
@@ -199,10 +229,14 @@ where
     fn patch(&self, c: &Change<'_>) -> Option<Self> {
         self.edit(c.range.clone(), c.insert)
     }
+    fn changed(&self) -> &[Range<usize>] {
+        &self.work().changed
+    }
 }
 struct State<S> {
     buffer: Buffer,
     syntax: Arc<S>,
+    changed: Vec<Range<usize>>,
     version: u64,
 }
 pub struct Snapshot<S = ()>(Arc<State<S>>);
@@ -237,6 +271,7 @@ impl<S: Projection> Snapshot<S> {
         };
         Self(Arc::new(State {
             buffer,
+            changed: syntax.changed().to_vec(),
             syntax,
             version: 0,
         }))
@@ -249,6 +284,14 @@ impl<S: Projection> Snapshot<S> {
     }
     pub fn version(&self) -> u64 {
         self.0.version
+    }
+    /// The ranges whose syntax may differ from the version before, in order and
+    /// apart. Every token outside them is the same one, only moved, though what
+    /// encloses it can differ. A range is empty where text or missing syntax
+    /// went, or missing syntax appeared. A new document is one range, and plain
+    /// text has none.
+    pub fn changed(&self) -> &[Range<usize>] {
+        &self.0.changed
     }
     pub fn transaction<'a>(
         &'a self,
@@ -279,8 +322,10 @@ impl<S: Projection> Snapshot<S> {
         let mut syntax = self.0.syntax.clone();
         // All changes have pre-transaction coordinates. The source and index
         // advance together and are published atomically after all succeed.
-        for c in tx.changes.iter().rev() {
+        let mut changed = Vec::new();
+        for (c, span) in tx.changes.iter().zip(mapping.spans()).rev() {
             syntax = Arc::new(syntax.patch(c).ok_or(Error::Syntax)?);
+            mapping.collect(span, syntax.changed(), &mut changed);
             buffer = match buffer.is_shared() {
                 true => buffer.reindex(
                     c.range.clone(),
@@ -290,9 +335,11 @@ impl<S: Projection> Snapshot<S> {
                 false => buffer.edit(c.range.clone(), c.insert).ok_or(Error::Range)?,
             };
         }
+        changed.reverse();
         let snapshot = Self(Arc::new(State {
             buffer,
             syntax,
+            changed,
             version,
         }));
         Ok(Update {

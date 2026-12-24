@@ -1,7 +1,7 @@
 // One independent UTF-16 JSON editing session per instance.
 import {json} from './kinds.mjs'
 const [tokens,nodes]=json
-const modes=['unchanged','subtree','siblings','full']
+const modes=['subtree','siblings','full']
 export function openJson(module,source){
   const w=new WebAssembly.Instance(module).exports
   function prepare(s){
