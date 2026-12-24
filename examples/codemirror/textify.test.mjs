@@ -24,6 +24,14 @@ test('highlights a range and marks its errors', () => {
   assert.deepEqual(marks(session, 32, 46).at(-1), [40, 46, 'tx-error'])
 })
 
+test('highlights JSON and marks its errors', () => {
+  const session = openEditor(module, '{"id": 1, "tags": ["a", null] "ok": tru}', 'json')
+  assert.deepEqual(marks(session), [
+    [1, 5, 'tx-keyword'], [7, 8, 'tx-value'], [10, 16, 'tx-keyword'], [19, 22, 'tx-label'], [24, 28, 'tx-name'],
+    [30, 30, 'MissingComma'], [30, 34, 'tx-keyword'], [36, 39, 'tx-error'],
+  ])
+})
+
 test('the session follows every transaction', () => {
   // A CRLF file, which CodeMirror stores with one unit for each line break.
   let state = EditorState.create({doc: 'mindmap\r\n  root\r\n    a[Docs]\r\n    b\r\n'})
