@@ -5,8 +5,6 @@ section to its tasks, or from an object to its members.
 
 ### D1 — Return the whole tree, already nested
 
-Proposed: awaiting operator approval.
-
 JavaScript gets one object, the document. Lines and groups have `children`, and
 tokens don't. That also tells a Gantt section's line from its keyword, which
 are both called `Section`.
@@ -35,8 +33,6 @@ and not recursion. JSON stops at 128 levels. Reading its tree there takes as muc
 stack as reading its tokens, about 24 KB in a release build.
 
 ### D2 — Leave the error for what a diagram never closes out of the tree
-
-Proposed: awaiting operator approval.
 
 A quoted label, an icon, a Gantt description or frontmatter can be left open until
 a Mermaid diagram ends. `tokens` and `diagnostics` then report what is missing, at
