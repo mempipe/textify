@@ -76,6 +76,12 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     const v=new Uint32Array(w.memory.buffer,p+4,3*n)
     return Array.from({length:n},(_,i)=>({from:v[3*i],to:v[3*i+1],...kindOf(v[3*i+2])}))
   }
+  function changed(){
+    const p=w.changed()
+    const n=new Uint32Array(w.memory.buffer,p,1)[0]
+    const v=new Uint32Array(w.memory.buffer,p+4,2*n)
+    return Array.from({length:n},(_,i)=>({from:v[2*i],to:v[2*i+1]}))
+  }
   function slice(a,b){
     const [from,to]=range(a,b)
     let s=''
@@ -88,7 +94,9 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
   }
   return {
     get version(){return version},get length(){return length},get lineCount(){return query(0)},get byteLength(){return query(1)},
-    apply,slice,map,mapBack:(p,side)=>map(p,side,true),
+    // What to read again after the last transaction. Every token outside these
+    // ranges is as before, only moved. All of the text when it was just opened.
+    apply,changed,slice,map,mapBack:(p,side)=>map(p,side,true),
     selection(anchor,head){return {anchor:map(anchor,anchor<head?'before':'after'),head:map(head,head<anchor?'before':'after')}},
     lineStart:line=>query(2,index(line,length)),
     lineCol(p){const line=query(3,index(p,length));return {line,column:p-query(2,line)}},

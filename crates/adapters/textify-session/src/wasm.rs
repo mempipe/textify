@@ -1,5 +1,5 @@
 use super::*;
-use std::{cell::RefCell, ops::Range};
+use std::cell::RefCell;
 use textify_editor::Affinity;
 use textify_markdown::MarkdownSyntax;
 use textify_mermaid::MermaidSyntax;
@@ -185,6 +185,19 @@ pub extern "C" fn syntax(what: usize, from: usize, to: usize) -> *const u32 {
             let Range { start, end } = e.range;
             h.syntax
                 .extend([start as u32, end as u32, number(e.kind, host)])
+        }
+        h.syntax.as_ptr()
+    })
+}
+/// The start and end of each changed range, after their count.
+#[unsafe(no_mangle)]
+pub extern "C" fn changed() -> *const u32 {
+    HOST.with_borrow_mut(|h| {
+        let changed = h.doc.as_ref().map_or(&[][..], Session::changed);
+        h.syntax.clear();
+        h.syntax.push(changed.len() as u32);
+        for r in changed {
+            h.syntax.extend([r.start as u32, r.end as u32])
         }
         h.syntax.as_ptr()
     })

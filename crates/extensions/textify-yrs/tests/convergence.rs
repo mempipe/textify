@@ -1,5 +1,6 @@
 //! Two peers that edit apart, then exchange updates in awkward ways. After
 //! every step the projection must equal a fresh parse of the Yrs text.
+use std::ops::Range;
 use textify_editor::{Affinity, Change, ChangeSet, Projection};
 use textify_json::{Document, Json, Node};
 use textify_yrs::{Error, Replica};
@@ -286,6 +287,9 @@ impl Projection for Fragile {
     }
     fn patch(&self, change: &Change<'_>) -> Option<Self> {
         (!change.insert.contains(&u16::from(b'!'))).then_some(Self)
+    }
+    fn changed(&self) -> &[Range<usize>] {
+        &[]
     }
 }
 

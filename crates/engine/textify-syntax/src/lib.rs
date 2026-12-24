@@ -84,6 +84,9 @@ pub struct Document<L: Language> {
     pub rebuilt: usize,
     pub lexed: usize,
     pub suffix: usize,
+    /// The lines the last edit parsed again, as a range of this text. Every
+    /// token outside it is as before.
+    pub changed: std::ops::Range<usize>,
 }
 fn scan<L: Language>(
     lang: L,
@@ -143,6 +146,7 @@ impl<L: Language> Document<L> {
             rebuilt: lines.len(),
             lexed: lines.len(),
             suffix: 0,
+            changed: 0..source.len(),
         }
     }
     pub fn red(&self) -> Red<'_, L> {
@@ -262,6 +266,12 @@ impl<L: Language> Document<L> {
         }
         let count = self.line_count();
         if range.len() == insert.len() && self.matches(range.start, insert) {
+            // Whole lines, as for other edits, so no token is cut.
+            let line = |pos| {
+                self.line_at(pos)
+                    .map_or(0..0, |(_, start, row)| start..start + row.source.len())
+            };
+            let last = range.end.saturating_sub(1).max(range.start);
             return Some(Self {
                 language: self.language,
                 root: self.root.clone(),
@@ -270,6 +280,7 @@ impl<L: Language> Document<L> {
                 rebuilt: 0,
                 lexed: 0,
                 suffix: count,
+                changed: line(range.start).start..line(last).end,
             });
         }
         let mut first = self.line_index(range.start).unwrap_or(count);
@@ -343,7 +354,8 @@ impl<L: Language> Document<L> {
             join(join(prefix, bulk(&changed)), suffix)
         };
         assert_eq!(green.width(), width(&root));
-        assert_eq!(width(&root), self.width() - range.len() + insert.len());
+        let size = self.width() - range.len() + insert.len();
+        assert_eq!(width(&root), size);
         Some(Self {
             language: self.language,
             root,
@@ -352,6 +364,7 @@ impl<L: Language> Document<L> {
             rebuilt: changed.len(),
             lexed,
             suffix: count - end,
+            changed: start..size - (self.width() - past),
         })
     }
 }

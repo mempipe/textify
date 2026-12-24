@@ -1,5 +1,7 @@
 //! Grammar-directed recursive syntax. All positions are UTF-16 code units.
 //! Physical lines have no role in node boundaries or invalidation.
+// Lists of ranges, and some hold only one.
+#![allow(clippy::single_range_in_vec_init)]
 pub use crate::Diagnostic;
 use crate::{
     TokenKind,
@@ -419,6 +421,10 @@ pub struct Work {
     pub old: Range<usize>,
     /// Interval produced in the new snapshot.
     pub new: Range<usize>,
+    /// All that was parsed again in the new snapshot, in order. Every token
+    /// outside these ranges is as before. One is empty where only missing syntax
+    /// can have changed.
+    pub changed: Vec<Range<usize>>,
     /// Sum of fragment input lengths, including unsuccessful attempts.
     pub submitted: usize,
     pub attempts: usize,
@@ -513,6 +519,7 @@ impl<G: Grammar> Document<G> {
             mode: Mode::Full,
             old: 0..0,
             new: 0..src.len(),
+            changed: vec![0..src.len()],
             submitted: src.len(),
             attempts: 1,
             ancestors: 0,
@@ -658,6 +665,7 @@ impl<G: Grammar> Document<G> {
             mode: Mode::Full,
             old: 0..self.width(),
             new: 0..size,
+            changed: vec![0..size],
             submitted: 0,
             attempts: 0,
             ancestors: 0,
@@ -671,6 +679,10 @@ impl<G: Grammar> Document<G> {
             if rest.is_some() {
                 work.mode = Mode::Unchanged;
                 work.old = range.clone();
+                // Whole tokens, as for other edits.
+                let token = |pos| self.red().token_at(pos).map_or(pos..pos, |t| t.range());
+                let last = range.end.saturating_sub(1).max(range.start);
+                work.changed = vec![token(range.start).start..token(last).end];
                 work.new = range;
                 return Some(Self {
                     work,
@@ -747,15 +759,21 @@ impl<G: Grammar> Document<G> {
                 Ok(parsed) => {
                     let mut runs = self.runs.clone();
                     let mut end = self.width();
+                    let mut past = size;
+                    work.changed.clear();
                     for (i, text) in parsed.texts.into_iter().enumerate().rev() {
                         let hole = holes[..i].last();
                         let start = hole.map_or(0, |h| h.old.end);
+                        let from = past - text.len();
+                        work.changed.push(from..past);
+                        past = from - hole.map_or(0, |h| h.old.len());
                         runs = runs.splice(start..end, text);
                         if start <= range.start && range.end <= end {
                             work.old = start..end
                         }
                         end = hole.map_or(0, |h| h.old.start)
                     }
+                    work.changed.reverse();
                     work.new = work.old.start..work.old.end - range.len() + insert.len();
                     work.mode = Mode::Siblings;
                     work.ancestors = path.len() - 1;
@@ -909,6 +927,7 @@ impl<G: Grammar> Document<G> {
             work: Work {
                 mode: Mode::Subtree,
                 new: old.start..old.start + buf.len(),
+                changed: vec![old.start..old.start + buf.len()],
                 old,
                 ancestors: path.len() - 1,
                 ..work.clone()

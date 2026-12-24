@@ -1,4 +1,5 @@
 //! Runtime language selection for hosts. Native clients can also use Snapshot<S> directly.
+use std::ops::Range;
 use textify_editor::{Buffer, Change, ChangeSet, Error, Origin, Projection, Snapshot};
 use textify_markdown::Markdown;
 use textify_mermaid::Mermaid;
@@ -55,6 +56,10 @@ impl Session {
     }
     pub fn version(&self) -> u64 {
         visit!(self, s, s.version())
+    }
+    /// What to read again after [`Self::apply`]. See [`Snapshot::changed`].
+    pub fn changed(&self) -> &[Range<usize>] {
+        visit!(self, s, s.changed())
     }
     pub fn buffer(&self) -> &Buffer {
         visit!(self, s, s.buffer())
