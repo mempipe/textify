@@ -178,7 +178,7 @@ console.log(chart.diagnostics(6, 29))
 
 In Rust, `textify-session` has the same queries, and `apply_to` takes the version.
 
-[`examples/codemirror`](examples/codemirror) highlights a Mermaid chart in CodeMirror this way. To open it, run:
+[`examples/codemirror`](examples/codemirror) highlights Mermaid and JSON in CodeMirror this way. To open it, run:
 
 ```bash
 moon run codemirror:start
