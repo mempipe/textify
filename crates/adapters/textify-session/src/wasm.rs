@@ -158,6 +158,12 @@ fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
         Kind::Node(Node::Json(k)) => JSON + NODE + k as u32,
     }
 }
+fn host(d: &Session) -> u32 {
+    match d {
+        Session::Markdown(_) => MARKDOWN,
+        _ => MERMAID,
+    }
+}
 /// The path at a position, the tokens in a range or the errors in one. Each
 /// element is its start, end and kind's number, after their count. Null for
 /// plain text.
@@ -175,16 +181,35 @@ pub extern "C" fn syntax(what: usize, from: usize, to: usize) -> *const u32 {
         let Some(found) = found else {
             return std::ptr::null();
         };
-        let host = match d {
-            Session::Markdown(_) => MARKDOWN,
-            _ => MERMAID,
-        };
+        let host = host(d);
         h.syntax.clear();
         h.syntax.push(found.len() as u32);
         for e in found {
             let Range { start, end } = e.range;
             h.syntax
                 .extend([start as u32, end as u32, number(e.kind, host)])
+        }
+        h.syntax.as_ptr()
+    })
+}
+/// Each element of the tree as its start, end, kind's number and depth, after
+/// their count. Null for plain text.
+#[unsafe(no_mangle)]
+pub extern "C" fn tree() -> *const u32 {
+    HOST.with_borrow_mut(|h| {
+        let Some((d, found)) = h.doc.as_ref().and_then(|d| Some((d, d.tree()?))) else {
+            return std::ptr::null();
+        };
+        let host = host(d);
+        h.syntax.clear();
+        // Growing in steps would leave the module with more memory for good.
+        h.syntax.reserve_exact(4 * found.len() + 1);
+        h.syntax.push(found.len() as u32);
+        for (depth, e) in found {
+            let Range { start, end } = e.range;
+            let kind = number(e.kind, host);
+            h.syntax
+                .extend([start as u32, end as u32, kind, depth as u32])
         }
         h.syntax.as_ptr()
     })

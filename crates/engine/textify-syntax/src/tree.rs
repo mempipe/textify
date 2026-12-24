@@ -8,6 +8,7 @@ pub enum Kind<K, N> {
     Node(N),
     Token(K),
 }
+pub type ElementKind<L> = Kind<<L as Language>::Token, <L as Language>::Syntax>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Group {
     Document,
@@ -59,7 +60,7 @@ impl<L: Language> Green<L> {
             Data::Token(r, i) => r.tokens.iter().nth(*i).unwrap().width,
         }
     }
-    pub fn kind(&self) -> Kind<L::Token, L::Syntax> {
+    pub fn kind(&self) -> ElementKind<L> {
         match &self.0 {
             Data::Group(Group::Document, _) => Kind::Document,
             Data::Group(Group::Branch, _) => Kind::Branch,
@@ -114,6 +115,30 @@ impl<L: Language> Green<L> {
             }
             (Data::Token(a, i), Data::Token(b, j)) => i == j && Arc::ptr_eq(a, b),
             _ => false,
+        }
+    }
+    /// This element and all in it, parents first. Branches can be nested as
+    /// deep as the text is indented, so this keeps a stack of its own.
+    pub(crate) fn visit(&self, f: &mut dyn FnMut(ElementKind<L>, std::ops::Range<usize>, usize)) {
+        f(self.kind(), 0..self.width(), 0);
+        let mut open = vec![(self.clone(), 0, 0)];
+        while let Some((parent, start, index)) = open.last_mut() {
+            let Some((offset, child)) = parent.child(*index) else {
+                open.pop();
+                continue;
+            };
+            *index += 1;
+            let mut at = *start + offset;
+            let depth = open.len();
+            f(child.kind(), at..at + child.width(), depth);
+            if let Data::Physical(r) = &child.0 {
+                for t in r.tokens.iter() {
+                    f(Kind::Token(t.kind), at..at + t.width, depth + 1);
+                    at += t.width
+                }
+            } else {
+                open.push((child, at, 0))
+            }
         }
     }
     fn hit(&self, offset: usize) -> (usize, usize, Self) {

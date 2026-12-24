@@ -1,4 +1,4 @@
-//! Runtime language selection for hosts. Native clients can also use Snapshot<S> directly.
+//! Runtime language selection for hosts. Native clients can also use `Snapshot<S>` directly.
 use std::ops::Range;
 use textify_editor::{Buffer, Change, ChangeSet, Error, Origin, Projection, Snapshot};
 use textify_markdown::Markdown;
