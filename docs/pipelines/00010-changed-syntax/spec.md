@@ -1,40 +1,51 @@
 # Say what syntax an edit changed
 
-### D1 — Report what the parser read again, not what really changed
+After an edit, an application asks `changed()` which parts of the text to read
+again. Everything else is the same as before, only moved.
 
-Proposed: awaiting operator approval.
+### D1 — Report what the parser read again, not exactly what changed
 
-The ranges are the stretches of text that the parser read again. They can hold
-tokens that stayed the same. They always cover whole tokens, and the edits
-themselves.
+After an edit, the parser reads only part of the text again. `changed()` lists
+those parts.
 
-Finding exactly what changed would need a comparison of old and new tokens after
-every edit. An application that needs it can compare the few tokens in the
-ranges. The parser already knows what it read. Reporting that adds no measurable
-time to an edit, and about 100 to 130 bytes to each version that is kept.
+- **It never misses a change.** It can include tokens that stayed the same, such
+  as the rest of a line.
+- **There can be several parts.** Delete the first `[` of a long JSON list, and
+  the last `]` becomes an error too. Both places are listed, without the records
+  between them.
+- **A part can be empty.** When a list has lost its `]`, the error is at the end
+  of the text, where there is nothing to read.
 
-The JSON parser reads several stretches for one edit, and leaves out the items
-between them. All of them are reported, also the empty ones. The missing `]` of
-an unclosed list is at the end of the text, where there is nothing to read.
+An exact list would need a comparison of old and new tokens after every edit.
+The parser already knows what it read. Listing that adds no measurable time to
+an edit, and about 100 to 130 bytes to each version that is kept.
 
-This needs every edit to be parsed. Both parsers used to skip that when an edit
-put back the same text. The ranges then needed a rule of their own, because
-moving marks through such an edit can still cut or drop them. The operator chose
-to remove the shortcut instead. Replacing all of a 100,000-unit text with itself
-now takes about 1 ms in JSON, not 0.02 ms.
+**Every edit is now parsed.** Both parsers used to skip an edit that put back
+the same text, such as pasting `Box` over `Box`. That goes wrong here:
 
-Moving a kept token takes about as long as reading one. So the ranges save little
-reading for an application that keeps every token. They help one that keeps few,
-or that does more work for each, such as drawing a chart.
+1. The application remembers where `Box` is.
+2. The paste deletes `Box` and inserts it again, so the remembered position is
+   lost.
+3. The parser read nothing, so `changed()` has nothing to list. The application
+   never reads `Box` again, and it disappears from the outline.
 
-### D2 — The ranges belong to the version
+A special rule for this case was tried. It was more code, and it listed more
+than the parser had read. The operator chose to remove the shortcut instead.
+Replacing all of a 100,000-unit JSON text with itself now takes about 1 ms, not
+0.02 ms.
 
-Proposed: awaiting operator approval.
+**It doesn't help every application.** Moving a remembered token takes about as
+long as reading one. The list helps an application that keeps few tokens, such
+as an outline, or does more work for each, such as drawing a chart. One that
+keeps every token can as well read them all again.
 
-`changed()` is a question to a snapshot, like `version()`. A snapshot answers
-for the step from the version before it. The result of `apply` stays as it was,
-and `textify-yrs` offers the ranges through its snapshot without new code.
+### D2 — Each version keeps its own list
 
-A new document reports all of its text, so an application can fill an empty
-outline and update it in the same way. If an application skips a version, it has
-to read the whole text again, or move the ranges it missed itself.
+The list covers one step, from the version before to this one. That is why it is
+a question to a snapshot, like `version()`, and not part of the result of
+`apply`. `textify-yrs` offers it through its snapshot without new code.
+
+- A new document lists all of its text. An application can fill an empty outline
+  and update it in the same way.
+- An application that skips a version has to read the whole text again, or keep
+  track of the parts it missed.
