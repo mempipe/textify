@@ -144,6 +144,7 @@ helped 61 of the 17,003 places, so it isn't worth its code.
   At 10,000 records with the errors spread evenly, 5 errors take 0.3 ms, and 10
   errors 12 ms. `main` takes 5 ms, and Lezer 0.1 ms. Errors next to each other
   cost less, and a shorter list allows fewer.
+  [#65](https://github.com/mempipe/textify/issues/65) has an idea for it.
 - **A quote with no other quote or line break after it.** The string is then the
   rest of the document. Lezer reads all of it too, but is faster: at 290,000
   units, 1.6 ms against 2.4 ms when the quote is typed, and 0.2 ms against
@@ -186,7 +187,7 @@ A `}` before a comma has the same effect if the list is two objects deep, as in
 `{"a":{"b":[0},1,2]}}`. It is only skipped if a group follows the comma, or if it
 would end the outermost object. At 40,000 numbers it takes 4.3 ms and lists 128
 errors. `main` takes 3.8 ms and lists as many. Lezer takes 0.2 ms and lists 1.
-This one awaits approval.
+The operator accepted this one too.
 
 **Why there is no rule for it.** Two were tried:
 
@@ -261,10 +262,9 @@ up to 128 errors for each mistake.
 
 ## What costs more than before
 
-The operator accepted these, except two that await approval: the first, and the
-size, which was 8% and 28% when it was accepted. The first four are exceptions to
-the intent. It says that valid documents edit as fast as before, and that an edit
-that parses the whole document takes no longer.
+The operator accepted these. The first four are exceptions to the intent. It says
+that valid documents edit as fast as before, and that an edit that parses the
+whole document takes no longer.
 
 - **Text after the outermost value.** It used to be one error without syntax,
   which is quick to make. Now it is parsed as a list, so it takes as long as a
@@ -275,7 +275,7 @@ that parses the whole document takes no longer.
 
   | 10,000 records | Before | Now | Lezer |
   | --- | ---: | ---: | ---: |
-  | JSON Lines, open | 2.2 ms | 11 ms | |
+  | JSON Lines, open | 2.2 ms | 11 ms | 63 ms |
   | JSON Lines, type a `[` after `"id":` in the middle | 0.4 ms | 13 ms | 68 ms |
   | JSON Lines, remove it | 0.1 ms | 9 ms | 65 ms |
   | Object, delete the first `{` | 5 ms | 13 ms | 88 ms |
