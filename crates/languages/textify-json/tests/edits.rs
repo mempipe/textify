@@ -249,3 +249,45 @@ fn no_diagnostic_cascade() {
         128
     );
 }
+#[test]
+fn keys_are_not_strings() {
+    // Each edit goes on from the last one. The text is ASCII, so its positions
+    // are the same in UTF-8 and UTF-16.
+    let mut text = r#"{"a":"x","b":["y","z"]}"#.to_owned();
+    let mut d = doc(&text);
+    let steps: [(&str, &str, &[&str], &[&str]); 10] = [
+        ("", "", &["a", "b"], &["x", "y", "z"]),
+        // Within one key and one value.
+        ("a", "aa", &["aa", "b"], &["x", "y", "z"]),
+        ("x", "xx", &["aa", "b"], &["xx", "y", "z"]),
+        // A key without its colon or its value is still one.
+        (r#":"xx""#, r#""xx""#, &["aa", "b"], &["xx", "y", "z"]),
+        (r#""xx""#, "", &["aa", "b"], &["y", "z"]),
+        // A colon and a comma decide what the next string is.
+        (r#""aa""#, r#""aa":"c""#, &["aa", "b"], &["c", "y", "z"]),
+        (r#":"c""#, r#","c""#, &["aa", "c", "b"], &["y", "z"]),
+        // So does the kind of the group.
+        (r#"["y""#, r#"{"y""#, &["aa", "c", "b", "y", "z"], &[]),
+        (r#"{"y""#, r#"["y""#, &["aa", "c", "b"], &["y", "z"]),
+        (r#"{"aa""#, r#"["aa""#, &[], &["aa", "c", "b", "y", "z"]),
+    ];
+    for (from, to, keys, values) in steps {
+        let at = text.find(from).unwrap();
+        let range = at..at + from.len();
+        d = d.edit(range.clone(), &u(to)).unwrap();
+        text.replace_range(range, to);
+        verify(&d, &u(&text));
+        // Without their quotes.
+        let texts = |kind| {
+            let mut out = Vec::new();
+            d.visit_tokens(0..text.len(), &mut |k, r| {
+                if k == kind {
+                    out.push(&text[r.start + 1..r.end - 1])
+                }
+            });
+            out
+        };
+        assert_eq!(texts(JsonToken::Key), keys, "{text}");
+        assert_eq!(texts(JsonToken::String), values, "{text}");
+    }
+}

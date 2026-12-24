@@ -14,7 +14,7 @@ const yaml=[
    'Comment','Marker','Unknown','Eol'],
   ['Entry','Item','Value','Text','Marker','Trivia','Unknown']]
 export const json=[
-  ['LBrace','RBrace','LBracket','RBracket','Comma','Colon','String','Number','True','False','Null',
+  ['LBrace','RBrace','LBracket','RBracket','Comma','Colon','Key','String','Number','True','False','Null',
    'Whitespace','Invalid','MissingKey','MissingValue','MissingColon','MissingComma','MissingBrace','MissingBracket'],
   ['Root','Object','Array','Member','Error']]
 const tables=Object.entries({markdown,mermaid,yaml,json})
