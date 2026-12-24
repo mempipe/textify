@@ -10,9 +10,8 @@ pub trait TokenKind: Copy + Debug + Eq + 'static {
     fn is_literal(self, _text: &[u16]) -> bool {
         false
     }
-    /// In a line language, kinds that report an error. Only these can take
-    /// no width there. The nested parser doesn't read this: its errors are
-    /// the leaves `Builder::issue` makes.
+    /// Kinds that report an error. In a line language, only these can take no
+    /// width. In a nested one, they are the kinds `Builder::issue` makes.
     fn is_error(self) -> bool {
         false
     }

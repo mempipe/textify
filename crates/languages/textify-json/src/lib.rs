@@ -1,7 +1,7 @@
 //! Lossless recursive JSON grammar. All offsets and token widths use UTF-16.
 use textify_syntax::{
     TokenKind,
-    nested::{self, Builder, Grammar, Green, Kind, Window},
+    nested::{self, Builder, Grammar, Green, Kind},
 };
 #[derive(Debug, Clone, Copy)]
 pub struct Json;
@@ -59,6 +59,9 @@ impl TokenKind for JsonToken {
     fn id(self) -> u16 {
         self as u16
     }
+    fn is_error(self) -> bool {
+        self as u16 >= Invalid as u16
+    }
     fn is_literal(self, _: &[u16]) -> bool {
         !matches!(self, String | Number | Whitespace | Invalid)
     }
@@ -69,7 +72,6 @@ pub enum JsonNode {
     Object,
     Array,
     Member,
-    Fragment,
     Error,
 }
 use JsonNode::*;
@@ -78,18 +80,15 @@ pub enum Entry {
     Document,
     Value,
     Key,
-    Property,
-    Items { object: bool, allow_empty: bool },
 }
 type Input<'a> = Builder<'a, Json>;
 type Parsed = Result<(), usize>;
 
+fn blank(c: u16) -> bool {
+    matches!(c, 9 | 10 | 13 | 32)
+}
 fn whitespace(b: &mut Input) {
-    let n = b
-        .remaining()
-        .iter()
-        .take_while(|&&u| matches!(u, 9 | 10 | 13 | 32))
-        .count();
+    let n = b.remaining().iter().take_while(|&&u| blank(u)).count();
     if n != 0 {
         b.token(Whitespace, n)
     }
@@ -179,28 +178,29 @@ fn keyword(b: &mut Input, word: &[u8], kind: JsonToken) -> Parsed {
     Ok(())
 }
 fn member(b: &mut Input, depth: usize) -> Parsed {
-    b.start();
+    b.start(Member);
     string(b)?;
     whitespace(b);
     punct(b, 58, Colon)?;
     whitespace(b);
     value(b, depth)?;
-    b.finish(Member);
+    b.finish();
     Ok(())
 }
-fn list(b: &mut Input, depth: usize, object: bool, empty: bool, stop: Option<u16>) -> Parsed {
+fn list(b: &mut Input, depth: usize, object: bool, stop: u16) -> Parsed {
     whitespace(b);
-    if empty && b.peek() == stop {
+    if b.peek() == Some(stop) {
         return Ok(());
     }
     loop {
-        if object {
+        if b.reuse() {
+        } else if object {
             member(b, depth)?
         } else {
             value(b, depth)?
         }
         whitespace(b);
-        if b.peek() == stop {
+        if b.peek() == Some(stop) {
             return Ok(());
         }
         punct(b, 44, Comma)?;
@@ -219,11 +219,11 @@ fn value(b: &mut Input, depth: usize) -> Parsed {
             } else {
                 (Array, LBracket, RBracket, 93)
             };
-            b.start();
+            b.start(group);
             b.token(open, 1);
-            list(b, depth + 1, object, true, Some(end))?;
+            list(b, depth + 1, object, end)?;
             punct(b, end, close)?;
-            b.finish(group);
+            b.finish();
             Ok(())
         }
         Some(34) => string(b),
@@ -238,198 +238,161 @@ impl Grammar for Json {
     type Token = JsonToken;
     type Node = JsonNode;
     type Entry = Entry;
+    const DEPTH: usize = MAX_DEPTH;
     fn root(self) -> Entry {
         Entry::Document
     }
     fn error_kinds(self) -> (JsonNode, JsonToken) {
         (Error, Invalid)
     }
-    fn child_depth(self, n: JsonNode, depth: usize) -> usize {
-        depth + usize::from(matches!(n, Object | Array))
-    }
-    fn parse(self, e: Entry, depth: usize, b: &mut Input) -> Parsed {
+    fn parse(self, e: Entry, b: &mut Input) -> Parsed {
         match e {
             Entry::Document => {
-                b.start();
+                b.start(Root);
                 whitespace(b);
-                value(b, depth)?;
+                value(b, 0)?;
                 whitespace(b);
-                b.finish(Root)
+                b.finish()
             }
-            Entry::Value => value(b, depth)?,
+            // Only a value without a group in it can take a token's place.
+            Entry::Value => value(b, MAX_DEPTH)?,
             Entry::Key => string(b)?,
-            Entry::Property => member(b, depth)?,
-            Entry::Items {
-                object,
-                allow_empty,
-            } => {
-                b.start();
-                list(b, depth, object, allow_empty, None)?;
-                b.finish(Fragment)
-            }
         }
         Ok(())
     }
-    fn recover(self, e: Entry, depth: usize, b: &mut Input) -> bool {
-        match e {
-            Entry::Document => {
-                b.start();
-                whitespace(b);
-                let mut r = Recovery {
-                    last: match b.peek() {
-                        Some(123) => Some(125),
-                        Some(91) => Some(93),
-                        _ => None,
-                    },
-                    ..Default::default()
-                };
-                recover_value(b, depth, &mut r);
-                whitespace(b);
-                r.skip_unmatched(b, false);
-                if !b.remaining().is_empty() {
-                    b.issue(Invalid, b.remaining().len())
-                }
-                b.finish(Root)
+    fn recover(self, b: &mut Input) -> bool {
+        let mut r = Lookahead::default();
+        b.start(Root);
+        whitespace(b);
+        recover_value(b, 0, &mut r);
+        whitespace(b);
+        r.skip_unmatched(b);
+        // More text is read as a list without brackets, so it keeps its syntax.
+        if b.peek().is_some() {
+            b.start(Error);
+            if b.peek() == Some(44) {
+                b.issue(Invalid, 1);
+                whitespace(b)
+            } else {
+                b.issue(MissingComma, 0)
             }
-            Entry::Items {
-                object,
-                allow_empty,
-            } => {
-                // The groups around an item aren't known here. If the item
-                // has a bracket they could be waiting for, it isn't read alone.
-                let mut r = Recovery {
-                    braces: 1,
-                    brackets: 1,
-                    ..Default::default()
-                };
-                b.start();
-                recover_list(b, depth, object, allow_empty, None, &mut r);
-                b.finish(Fragment);
-                return !r.cut;
-            }
-            _ => return false,
+            recover_list(b, 0, false, None, &mut r);
+            b.finish()
         }
+        b.finish();
         true
     }
     fn restart(self, p: &Node, index: usize) -> Option<Entry> {
-        let child = p.child(index)?.1.kind();
-        // Text after the outermost value changes how its bracket is read.
-        if p.kind() == Kind::Node(Root)
-            && (index + 1..p.child_count())
-                .any(|i| p.child(i).unwrap().1.kind() == Kind::Token(Invalid))
-        {
-            return None;
-        }
-        match (p.kind(), child) {
-            (Kind::Node(Object), Kind::Node(Member)) => Some(Entry::Property),
+        match (p.kind(), p.child(index)?.1.kind()) {
             (Kind::Node(Member), Kind::Token(String)) if index == 0 => Some(Entry::Key),
             (
                 Kind::Node(Member | Root | Array),
-                Kind::Node(Object | Array) | Kind::Token(String | Number | True | False | Null),
+                Kind::Token(String | Number | True | False | Null),
             ) => Some(Entry::Value),
             _ => None,
         }
     }
-    fn window(self, p: &Node, edit: std::ops::Range<usize>) -> Option<Window<Entry>> {
-        let object = match p.kind() {
-            Kind::Node(Object) => true,
-            Kind::Node(Array) => false,
-            _ => return None,
-        };
-        // Only reuse the siblings outside two untouched separator tokens.
-        // Separators in quoted text and nested lists are never direct children.
-        let mut left = p.covering(edit.start.checked_sub(1)?)?;
-        let mut right = p.covering(edit.end)?;
-        while !matches!(
-            p.child(left)?.1.kind(),
-            Kind::Token(LBrace | LBracket | Comma)
-        ) {
-            left = left.checked_sub(1)?;
-        }
-        while !matches!(
-            p.child(right)?.1.kind(),
-            Kind::Token(RBrace | RBracket | Comma)
-        ) {
-            right += 1;
-        }
-        Some(Window {
-            children: left + 1..right,
-            entry: Entry::Items {
-                object,
-                allow_empty: left == 0 && right + 1 == p.child_count(),
+    // Text after the outermost value is a list without brackets.
+    fn alike(a: JsonNode, b: JsonNode) -> bool {
+        a == b || matches!((a, b), (Array | Error, Array | Error))
+    }
+    fn item(self, p: &Node, index: usize) -> bool {
+        let kind = |i: usize| p.child(i).unwrap().1.kind();
+        let blank = Kind::Token(Whitespace);
+        let mut before = (0..index).rev().map(kind);
+        match (before.find(|k| *k != blank), p.kind(), kind(index)) {
+            (Some(Kind::Token(LBrace | LBracket | Comma)), Kind::Node(list), item) => match item {
+                Kind::Node(Member) => list == Object,
+                Kind::Node(_) | Kind::Token(String | Number | True | False | Null) => {
+                    matches!(list, Array | Error)
+                }
+                _ => false,
             },
-        })
+            // Text without a comma after it may go on, but not past a blank and
+            // a bracket.
+            (Some(Kind::Token(MissingComma)), _, Kind::Node(Object | Array)) => {
+                before.next() == Some(blank)
+            }
+            _ => false,
+        }
     }
 }
 
-/// What recovery knows about the text around it.
+/// Where the last lookahead past closing brackets ended, and the next two units
+/// from there that aren't blank. A long run of brackets is then read once, not
+/// once for each of them.
 #[derive(Default)]
-struct Recovery {
-    /// Open groups that wait for a `}`, and for a `]`.
-    braces: usize,
-    brackets: usize,
-    /// The bracket that closes the document's outermost group.
-    last: Option<u16>,
-    /// Where the last lookahead past closing brackets ended, and what is there.
-    /// A long run of them is then read once, not once for each bracket.
-    next: (usize, Option<u16>),
-    /// The input ended inside a string or a group, or went too deep. An item
-    /// read alone would then go on differently in the whole document.
-    cut: bool,
+struct Lookahead {
+    end: usize,
+    next: [Option<u16>; 2],
 }
-impl Recovery {
-    fn waiting(&mut self, close: u16) -> &mut usize {
-        if close == 125 {
-            &mut self.braces
-        } else {
-            &mut self.brackets
-        }
-    }
-    /// Whether the next closing bracket ends no open group. One that a comma
-    /// follows may end a group and still be extra: a `]` in an object, or the
-    /// outermost group's own bracket. Its opening bracket is missing further in.
-    fn unmatched(&mut self, b: &Input, object: bool) -> bool {
+impl Lookahead {
+    /// Whether the next closing bracket ends no open group. One that ends the
+    /// outermost group, or one further out than the last, may still be extra:
+    /// its opening bracket is missing further in. Then what follows doesn't fit
+    /// where the brackets lead.
+    fn unmatched(&mut self, b: &Input) -> bool {
         let Some(c @ (93 | 125)) = b.peek() else {
             return false;
         };
-        let waiting = *self.waiting(c);
-        if waiting == 0 {
-            return true;
-        }
-        if !(object && c == 93 || waiting == 1 && self.last == Some(c)) {
+        let kind = |c| if c == 93 { Array } else { Object };
+        let mut open = b.groups().rev().filter(|g| *g != Member);
+        let last = open.clone().next();
+        let object = last == Some(Object);
+        let own = last == Some(kind(c));
+        if own && open.clone().nth(1) != Some(Root) {
             return false;
         }
-        let at = b.position();
-        if self.next.0 <= at {
-            let s = b.remaining();
-            let next = s
-                .iter()
-                .position(|c| !matches!(c, 9 | 10 | 13 | 32 | 93 | 125));
-            self.next = (at + next.unwrap_or(s.len()), next.map(|i| s[i]));
+        if !open.clone().any(|g| g == kind(c)) {
+            return true;
         }
-        // Read alone, an item doesn't show what comes after it.
-        self.cut |= self.next.1.is_none();
-        self.next.1 == Some(44)
+        let s = b.remaining();
+        let at = b.position();
+        if self.end <= at {
+            let next = s.iter().position(|&c| !blank(c) && !matches!(c, 93 | 125));
+            self.end = at + next.unwrap_or(s.len());
+            let mut units = s[self.end - at..].iter().copied().filter(|c| !blank(*c));
+            self.next = [units.next(), units.next()].map(|unit| unit.or(b.after()))
+        }
+        let [unit, next] = self.next;
+        if unit != Some(44) {
+            return !own && unit.is_some();
+        }
+        if object && c == 93 {
+            return true;
+        }
+        for &c in s[..self.end - at]
+            .iter()
+            .filter(|c| !blank(**c))
+            .take(MAX_DEPTH)
+        {
+            let mut outer = open.clone();
+            if outer.any(|g| g == kind(c)) {
+                open = outer
+            }
+        }
+        let group = matches!(next, Some(91 | 123));
+        match open.next() {
+            Some(Array | Error) => false,
+            Some(Object) => group,
+            _ => !(object && group),
+        }
     }
-    fn skip_unmatched(&mut self, b: &mut Input, object: bool) {
-        while self.unmatched(b, object) {
+    fn skip_unmatched(&mut self, b: &mut Input) {
+        while self.unmatched(b) {
             b.issue(Invalid, 1);
             whitespace(b)
         }
     }
 }
-fn bad_atom(b: &mut Input, r: &mut Recovery) {
+fn bad_atom(b: &mut Input) {
     let s = b.remaining();
     if s.is_empty() {
         return;
     }
     let mut n = 1;
     if s[0] == 34 {
-        loop {
-            let Some(&c) = s.get(n) else {
-                r.cut = true;
-                break;
-            };
+        while let Some(&c) = s.get(n) {
             if matches!(c, 10 | 13) {
                 break;
             }
@@ -439,6 +402,12 @@ fn bad_atom(b: &mut Input, r: &mut Recovery) {
             }
             if c == 92 && n < s.len() && !matches!(s[n], 10 | 13) {
                 n += 1
+            }
+        }
+        // Punctuation at the end of an open string was likely there first.
+        if n < s.len() || b.after().is_none() {
+            while matches!(s[n - 1], 9 | 32 | 44 | 93 | 125) {
+                n -= 1
             }
         }
     } else {
@@ -463,7 +432,23 @@ fn bad_atom(b: &mut Input, r: &mut Recovery) {
     }
     b.issue(Invalid, n)
 }
-fn recover_value(b: &mut Input, depth: usize, r: &mut Recovery) {
+/// Skip a bracket that what follows shows to be extra. That is the unit right
+/// after it, and the first one that isn't blank.
+fn skip_bracket(b: &mut Input, extra: fn(u16, u16, u16) -> bool) {
+    if let Some((&c @ (91 | 93 | 123 | 125), rest)) = b.remaining().split_first()
+        && let Some(next) = rest.first().copied().or(b.after())
+        && let Some(unit) = rest.iter().copied().find(|c| !blank(*c)).or(b.after())
+        && extra(c, next, unit)
+    {
+        b.issue(Invalid, 1);
+        whitespace(b)
+    }
+}
+/// A closing bracket right before a key or a value.
+fn closes_early(c: u16, next: u16, _: u16) -> bool {
+    matches!(c, 93 | 125) && !blank(next) && !matches!(next, 44 | 58 | 93 | 125)
+}
+fn recover_value(b: &mut Input, depth: usize, r: &mut Lookahead) {
     match b.peek() {
         Some(123 | 91) if depth < MAX_DEPTH => {
             let object = b.peek() == Some(123);
@@ -472,74 +457,74 @@ fn recover_value(b: &mut Input, depth: usize, r: &mut Recovery) {
             } else {
                 (Array, LBracket, RBracket, 93, MissingBracket)
             };
-            b.start();
+            b.start(k);
             b.token(open, 1);
-            *r.waiting(end) += 1;
-            recover_list(b, depth + 1, object, true, Some(end), r);
-            *r.waiting(end) -= 1;
+            recover_list(b, depth + 1, object, Some(end), r);
             if b.peek() == Some(end) {
                 b.token(close, 1)
             } else {
-                r.cut |= b.peek().is_none();
                 b.issue(missing, 0)
             }
-            b.finish(k)
+            b.finish()
         }
-        Some(123 | 91) => {
-            r.cut = true;
-            b.issue(Invalid, b.remaining().len())
-        }
+        Some(123 | 91) => b.issue(Invalid, b.remaining().len()),
         Some(44 | 93 | 125) | None => b.issue(MissingValue, 0),
         _ => {
             if value(b, depth).is_err() {
-                bad_atom(b, r)
+                bad_atom(b)
             }
         }
     }
 }
-fn recover_list(
-    b: &mut Input,
-    depth: usize,
-    object: bool,
-    empty: bool,
-    stop: Option<u16>,
-    r: &mut Recovery,
-) {
+fn recover_list(b: &mut Input, depth: usize, object: bool, stop: Option<u16>, r: &mut Lookahead) {
     whitespace(b);
-    // `[],` has to go on like `[1],`, or typing in it would change more than it.
-    if empty && b.peek() == stop && !r.unmatched(b, object) {
+    if stop.is_some() && b.peek() == stop {
         return;
     }
     let mut separated = true;
     loop {
-        if matches!(b.peek(), None | Some(44 | 93 | 125)) {
+        skip_bracket(b, closes_early);
+        if (separated || !object) && b.reuse() {
+        } else if matches!(b.peek(), None | Some(44 | 93 | 125)) {
             b.issue(if object { MissingKey } else { MissingValue }, 0)
         } else if object {
-            b.start();
+            b.start(Member);
             // After a comma, a group more likely follows an object that isn't
             // closed. Its bracket is then a bad key, and its members go on.
             if b.peek() == Some(58) || !separated && matches!(b.peek(), Some(91 | 123)) {
                 b.issue(MissingKey, 0)
             } else if string(b).is_err() {
-                bad_atom(b, r)
+                bad_atom(b)
             }
             whitespace(b);
+            skip_bracket(b, |_, _, unit| unit == 58);
             if b.peek() == Some(58) {
                 b.token(Colon, 1)
             } else {
                 b.issue(MissingColon, 0)
             }
             whitespace(b);
+            skip_bracket(b, closes_early);
             recover_value(b, depth, r);
-            b.finish(Member)
+            b.finish()
         } else {
             recover_value(b, depth, r)
         }
+        // After a blank, this could be the start of the next record.
+        skip_bracket(b, |c, _, unit| matches!(c, 91 | 123) && unit == 44);
+        let rest = b.remaining();
         whitespace(b);
-        r.skip_unmatched(b, object);
+        r.skip_unmatched(b);
+        let gap = &rest[..rest.len() - b.remaining().len()];
         separated = b.peek() == Some(44);
         match b.peek() {
+            // The next group was left out.
+            None if !object && !gap.is_empty() && matches!(b.after(), Some(91 | 123)) => {
+                b.issue(MissingComma, 0)
+            }
             None | Some(93 | 125) => return,
+            // A group that starts a line is the next record. This one isn't closed.
+            Some(91 | 123) if object && gap.contains(&10) => return,
             Some(44) => {
                 b.token(Comma, 1);
                 whitespace(b)

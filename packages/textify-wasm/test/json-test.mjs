@@ -2,7 +2,7 @@ import {openJson} from '@mempipe/textify'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const module=await WebAssembly.compile(readFileSync(new URL(import.meta.resolve('@mempipe/textify/syntax.wasm'))))
-const start='{"first":1,"next":[true,null],"text":"🔥"}'
+const start=`{"first":1,"next":[true,null],"text":"${'🔥'.repeat(32)}"}`
 const d=openJson(module,start)
 const [t]=d.pathAt(9)
 assert.equal(t.kind,'Number')

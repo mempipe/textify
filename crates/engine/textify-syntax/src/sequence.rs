@@ -201,19 +201,15 @@ pub fn leaves<L: Piece>(s: &Seq<L>, out: &mut Vec<usize>) {
 }
 
 /// Sequential visits avoid repeated indexed lookups for a complete subtree.
-pub(super) fn visit<L: Piece>(seq: &Seq<L>, f: &mut impl FnMut(&L)) {
-    fn walk<L: Piece>(tree: &Tree<L>, f: &mut impl FnMut(&L)) {
+/// Stops when `f` returns false.
+pub(super) fn visit<L: Piece>(seq: &Seq<L>, f: &mut impl FnMut(&L) -> bool) -> bool {
+    fn walk<L: Piece>(tree: &Tree<L>, f: &mut impl FnMut(&L) -> bool) -> bool {
         match &tree.data {
-            Data::Leaf(items) => items.iter().for_each(f),
-            Data::Pair(a, b) => {
-                walk(a, f);
-                walk(b, f)
-            }
+            Data::Leaf(items) => items.iter().all(f),
+            Data::Pair(a, b) => walk(a, f) && walk(b, f),
         }
     }
-    if let Some(t) = seq {
-        walk(t, f)
-    }
+    seq.as_ref().is_none_or(|t| walk(t, f))
 }
 
 /// Stream just the requested range of a measured sequence. Empty pieces

@@ -16,7 +16,7 @@ const yaml=[
 export const json=[
   ['LBrace','RBrace','LBracket','RBracket','Comma','Colon','String','Number','True','False','Null',
    'Whitespace','Invalid','MissingKey','MissingValue','MissingColon','MissingComma','MissingBrace','MissingBracket'],
-  ['Root','Object','Array','Member','Fragment','Error']]
+  ['Root','Object','Array','Member','Error']]
 const tables=Object.entries({markdown,mermaid,yaml,json})
 // The editor session numbers 128 tokens, then 128 lines or groups, for each.
 export function kindOf(n){

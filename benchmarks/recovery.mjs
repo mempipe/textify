@@ -129,6 +129,14 @@ for (const count of [100, 1000, 10000]) {
   // Its `}` ends an object around the list, which misplaces the records after it.
   const outer = '{"r":{"data":'
   cases.push({name: '{ of a nested record', source: `${outer}${source}}}`, at: outer.length + removed['{ of a record']})
+  cases.push({name: 'the last ]', source, at: source.length - 1})
+  cases.push({name: 'the first { around a list', source: `{"data":${source}}`, at: 0})
+  // No line break ends the open string here, so it goes on to the next quote.
+  const minified = JSON.stringify(records.slice(0, count))
+  const closing = text => text.indexOf('"', text.indexOf(`Topic ${count / 2}"`))
+  cases.push({name: 'closing quote, minified', source: minified, at: closing(minified)})
+  const unfinished = minified.slice(0, minified.indexOf('"', minified.lastIndexOf('"Topic ') + 1) + 1)
+  cases.push({name: 'closing quote, unfinished text', source: unfinished, at: unfinished.length - 1})
   const [time, reach] = [[], []]
   for (const {name, source, at} of cases) {
     const workload = {source, at, end: source.lastIndexOf('Topic ') + 5}
@@ -141,7 +149,7 @@ for (const count of [100, 1000, 10000]) {
     const units = measure(openCounter, workload, 1).samples.flat()
     reach.push([name, ...[...units, ...widest].map(cell => cell.toLocaleString('en'))])
   }
-  const steps = ['Delete it', 'Type there', 'Type at the end', 'Put it back']
+  const steps = ['Delete it', 'Type there', 'Type in the last record', 'Put it back']
   console.log(`\n## ${count.toLocaleString('en')} records, ${source.length.toLocaleString('en')} units`)
   console.log(`\nMilliseconds, median:\n\n${table(['Missing', 'Engine', ...steps], time)}`)
   console.log(`\nUnits Textify parses, and the longest text one error covers:\n\n${table(['Missing', ...steps, ...Object.keys(engines).map(name => `Longest error, ${name}`)], reach)}`)
