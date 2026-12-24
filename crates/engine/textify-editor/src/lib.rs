@@ -181,7 +181,8 @@ pub trait Projection: Sized {
     fn open(language: Self::Language, source: &[u16]) -> Self;
     fn patch(&self, c: &Change<'_>) -> Option<Self>;
     /// What the last patch parsed again, as ranges of the new text. They include
-    /// the change, and every token outside them is as before.
+    /// the change, and every token outside them is as before. After `open` that is
+    /// all of the text. Without syntax there are none.
     fn changed(&self) -> &[Range<usize>];
 }
 impl Projection for () {

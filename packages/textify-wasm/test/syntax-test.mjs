@@ -73,6 +73,8 @@ test('reading the changed ranges is enough',()=>{
   for(const [text,language,...steps] of [
     ['mindmap\n  Docs\n  Demo\n  Test\n','mermaid',
       [[[10,14,'Guides'],[24,28,'']],[[8,17],[24,27]]],
+      // No new version, so the same ranges, but nothing moves again.
+      [[],[[8,17],[24,27]]],
       [[[8,17,'']],[[8,8]]],
       [[[0,7,'gantt']],[[0,16]]]],
     ['# A\n```mermaid\nmindmap\n  B\n```\n','markdown',
@@ -97,11 +99,6 @@ test('reading the changed ranges is enough',()=>{
       assert.deepEqual(kept,openEditor(module,doc.slice(),language).tokens())
     }
   }
-  // An empty transaction isn't an edit, so both answers stay with the last one.
-  const doc=openEditor(module,'mindmap\n  Docs\n  Demo\n','mermaid')
-  doc.apply([{from:10,to:14,insert:'Guides'}])
-  assert.deepEqual(doc.apply([]),{version:1,length:24,origin:'local'})
-  assert.deepEqual([doc.changed(),doc.map(17)],[[{from:8,to:17}],19])
   const plain=openEditor(module,'mindmap')
   plain.apply([{from:0,to:1,insert:'x'}])
   assert.deepEqual(plain.changed(),[])
