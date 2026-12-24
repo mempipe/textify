@@ -245,44 +245,11 @@ impl<L: Language> Document<L> {
         }
         self.edit(target.range(), insert)
     }
-    fn matches(&self, mut pos: usize, mut text: &[u16]) -> bool {
-        while !text.is_empty() {
-            let Some((_, start, row)) = self.line_at(pos) else {
-                return false;
-            };
-            let rest = &row.source[pos - start..];
-            let n = rest.len().min(text.len());
-            if n == 0 || rest[..n] != text[..n] {
-                return false;
-            }
-            pos += n;
-            text = &text[n..]
-        }
-        true
-    }
     pub fn edit(&self, range: std::ops::Range<usize>, insert: &[u16]) -> Option<Self> {
         if range.start > range.end || range.end > self.width() {
             return None;
         }
         let count = self.line_count();
-        if range.len() == insert.len() && self.matches(range.start, insert) {
-            // Whole lines, as for other edits, so no token is cut.
-            let line = |pos| {
-                self.line_at(pos)
-                    .map_or(0..0, |(_, start, row)| start..start + row.source.len())
-            };
-            let last = range.end.saturating_sub(1).max(range.start);
-            return Some(Self {
-                language: self.language,
-                root: self.root.clone(),
-                green: self.green.clone(),
-                cache: self.cache.clone(),
-                rebuilt: 0,
-                lexed: 0,
-                suffix: count,
-                changed: line(range.start).start..line(last).end,
-            });
-        }
         let mut first = self.line_index(range.start).unwrap_or(count);
         if first == count && count > 0 && self.line(count - 1)?.1.source.last() != Some(&10) {
             first -= 1

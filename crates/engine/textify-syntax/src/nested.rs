@@ -408,7 +408,6 @@ fn parse<'a, G: Grammar>(
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mode {
-    Unchanged,
     Subtree,
     Siblings,
     Full,
@@ -519,7 +518,7 @@ impl<G: Grammar> Document<G> {
             mode: Mode::Full,
             old: 0..0,
             new: 0..src.len(),
-            changed: vec![0..src.len()],
+            changed: Vec::new(),
             submitted: src.len(),
             attempts: 1,
             ancestors: 0,
@@ -528,6 +527,7 @@ impl<G: Grammar> Document<G> {
         Self::full(grammar, src, work)
     }
     fn full(grammar: G, src: &[u16], mut work: Work) -> Self {
+        work.changed = vec![0..src.len()];
         match parse(grammar, src, &[], &mut work) {
             Ok(mut parsed) => Self {
                 runs: parsed.texts.pop().unwrap(),
@@ -665,31 +665,12 @@ impl<G: Grammar> Document<G> {
             mode: Mode::Full,
             old: 0..self.width(),
             new: 0..size,
-            changed: vec![0..size],
+            changed: Vec::new(),
             submitted: 0,
             attempts: 0,
             ancestors: 0,
             recovered: false,
         };
-        if range.len() == insert.len() {
-            let mut rest = Some(insert);
-            self.visit_text(range.clone(), &mut |text| {
-                rest = rest.and_then(|r| r.strip_prefix(text))
-            })?;
-            if rest.is_some() {
-                work.mode = Mode::Unchanged;
-                work.old = range.clone();
-                // Whole tokens, as for other edits.
-                let token = |pos| self.red().token_at(pos).map_or(pos..pos, |t| t.range());
-                let last = range.end.saturating_sub(1).max(range.start);
-                work.changed = vec![token(range.start).start..token(last).end];
-                work.new = range;
-                return Some(Self {
-                    work,
-                    ..self.clone()
-                });
-            }
-        }
         let mut path = vec![Frame {
             g: &self.green,
             start: 0,
@@ -760,7 +741,6 @@ impl<G: Grammar> Document<G> {
                     let mut runs = self.runs.clone();
                     let mut end = self.width();
                     let mut past = size;
-                    work.changed.clear();
                     for (i, text) in parsed.texts.into_iter().enumerate().rev() {
                         let hole = holes[..i].last();
                         let start = hole.map_or(0, |h| h.old.end);

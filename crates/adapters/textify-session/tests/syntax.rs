@@ -328,10 +328,10 @@ fn changed_ranges_are_small_and_apart() {
     // One line apart, in the text after both edits.
     let both = [(10..14, "Guides"), (24..28, "")];
     assert_eq!(edit(MERMAID, map, &both), [8..17, 24..27]);
-    // Nothing is left of the line, or the text stays the same.
+    // Nothing is left of the line, or the same text is put back.
     assert_eq!(edit(MERMAID, map, &[(8..15, "")]), [8..8]);
     assert_eq!(edit(MERMAID, map, &[(12..14, "cs")]), [8..15]);
-    assert_eq!(edit(JSON, "[10, 20]", &[(6..8, "0]")]), [5..8]);
+    assert_eq!(edit(JSON, "[10, 20]", &[(5..7, "20")]), [5..7]);
     assert_eq!(edit(JSON, "[10, 20]", &[(1..2, "3")]), [1..3]);
 
     for records in [100, 1_000, 10_000] {

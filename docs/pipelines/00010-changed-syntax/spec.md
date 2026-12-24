@@ -10,15 +10,18 @@ themselves.
 
 Finding exactly what changed would need a comparison of old and new tokens after
 every edit. An application that needs it can compare the few tokens in the
-ranges. The parser already knows what it read, so reporting that costs 0.03 to
-0.1 µs for one edit, and about 100 to 130 bytes for each version that is kept.
+ranges. The parser already knows what it read. Reporting that adds no measurable
+time to an edit, and about 100 to 130 bytes to each version that is kept.
 
 The JSON parser reads several stretches for one edit, and leaves out the items
 between them. All of them are reported, also the empty ones. The missing `]` of
 an unclosed list is at the end of the text, where there is nothing to read.
 
-An edit that puts back the same text parses nothing, but its line or tokens are
-still reported. Moving marks through such an edit can cut them or drop them.
+This needs every edit to be parsed. Both parsers used to skip that when an edit
+put back the same text. The ranges then needed a rule of their own, because
+moving marks through such an edit can still cut or drop them. The operator chose
+to remove the shortcut instead. Replacing all of a 100,000-unit text with itself
+now takes about 1 ms in JSON, not 0.02 ms.
 
 ### D2 — The ranges belong to the version
 
@@ -31,3 +34,7 @@ and `textify-yrs` offers the ranges through its snapshot without new code.
 A new document reports all of its text, so an application can fill an empty
 outline and update it in the same way. If an application skips a version, it has
 to read the whole text again, or move the ranges it missed itself.
+
+Moving a kept token takes about as long as reading one. So the ranges save little
+reading for an application that keeps every token. They help one that keeps few,
+or that does more work for each, such as drawing a chart.

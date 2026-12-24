@@ -57,7 +57,7 @@ impl Session {
     pub fn version(&self) -> u64 {
         visit!(self, s, s.version())
     }
-    /// What to read again after [`Self::apply`]. See [`Snapshot::changed`].
+    /// What to read again after the last edit. See [`Snapshot::changed`].
     pub fn changed(&self) -> &[Range<usize>] {
         visit!(self, s, s.changed())
     }

@@ -158,8 +158,7 @@ An editor from `openEditor` answers from the tree it already has:
 - **`tokens(from, to)`** lists the tokens that overlap a range, in order. Ask for the visible lines to highlight them.
 - **`diagnostics(from, to)`** lists the errors in a range.
 - **`pathAt(position)`** is the token at a position, then everything around it, such as its task or topic. At the end of the text it is empty.
-
-- **`changed()`** lists the ranges to read again after the last `apply`.
+- **`changed()`** lists the ranges to read again after the last edit.
 
 Without a range, the first two cover the whole text. In plain text the first three are `null`, and `changed()` is empty.
 
@@ -178,7 +177,7 @@ console.log(chart.diagnostics(6, 29))
 - **A diagram in a Markdown fence has no branches.** Its path goes from the line to the note, so a topic's parents aren't in it.
 - **To change what you read, pass the version you read it from:** `doc.apply(changes, {base: version})`. If the text has changed since, that throws.
 
-An application that keeps syntax for the whole text, such as an outline or a list of errors, doesn't have to read it all after each edit:
+An application that keeps syntax for the whole text, such as an outline or a list of errors, can update only what an edit changed:
 
 1. Move what you kept: `doc.map(from, 'after')` and `doc.map(to, 'before')`. Move missing syntax with `'after'`. Drop a token that has no text left.
 2. Drop what overlaps a range in `doc.changed()`, and missing syntax at either end of one.
@@ -186,6 +185,8 @@ An application that keeps syntax for the whole text, such as an outline or a lis
 
 You then have the tokens of the new text. After `openEditor`, the one range is the whole text.
 
+- **Do this after every edit.** `changed()` and `map` only describe the step from the version before. `apply([])` makes no new version, so skip it.
+- **Keep only what you show, such as names and not spaces.** Moving a token costs about as much as reading one. If you keep every token and do little with each, reading them all again can be as fast. For 100,000 units of Mermaid or Markdown, both take 1 to 2 ms.
 - **A range can hold tokens that stayed the same.** It covers whatever was parsed again, such as a line.
 - **An edit can change syntax far away.** Without its first `[`, a JSON list also has a wrong `]` at its end. The two ranges are separate.
 - **What encloses a token can change without a range for it.** When you indent a mindmap topic, the topics below it can get another parent. Work out the nesting again from the lines you keep.

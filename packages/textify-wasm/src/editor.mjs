@@ -94,7 +94,7 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
   }
   return {
     get version(){return version},get length(){return length},get lineCount(){return query(0)},get byteLength(){return query(1)},
-    // What to read again after the last transaction. Every token outside these
+    // What to read again after the last edit. Every token outside these
     // ranges is as before, only moved. All of the text when it was just opened.
     apply,changed,slice,map,mapBack:(p,side)=>map(p,side,true),
     selection(anchor,head){return {anchor:map(anchor,anchor<head?'before':'after'),head:map(head,head<anchor?'before':'after')}},

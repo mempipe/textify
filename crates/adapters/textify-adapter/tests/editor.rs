@@ -131,8 +131,6 @@ fn reparent_and_restore() {
     assert_eq!(restored.lexed, 0);
     assert_eq!(restored.dump(), d.dump());
     let same = d.edit(0..s.len(), &s).unwrap();
-    assert_eq!(same.rebuilt, 0);
-    assert!(same.green().shares(d.green()));
     assert_eq!(same.line_at(s.len()).unwrap().0, d.line_count() - 1);
     assert_eq!(
         same.red()
