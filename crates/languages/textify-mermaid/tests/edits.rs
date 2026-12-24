@@ -606,14 +606,18 @@ fn broken_topics_keep_their_children_until_indentation_changes() {
 
 #[test]
 fn topic_edits_share_distant_branches() {
-    let mut text = u("mindmap\nroot\n  a[Docs\n    b\n  c[Demo]\n    d\n  e[Other]\n");
+    let text = u("mindmap\nroot\n  a[Docs\n    b\n  c[Demo]\n    d\n  e[Other]\n");
     let d = Document::new(Mermaid, &text);
-    let edited = local(&d, &mut text, "Other", "Last", 1);
-    assert_eq!(edited.diagnostics(), d.diagnostics());
     assert_eq!(d.diagnostics().len(), 1);
-    for i in [1, 2] {
-        let branch = |doc: &Document<Mermaid>| doc.green().child(1).unwrap().1.child(i).unwrap().1;
-        assert!(branch(&d).shares(&branch(&edited)));
+    // The first edit is in a healthy topic, the second in the broken one.
+    for (old, new, others) in [("Other", "Last", [1, 2]), ("Docs", "Doc", [2, 3])] {
+        let edited = local(&d, &mut text.clone(), old, new, 1);
+        assert_eq!(edited.diagnostics().len(), 1);
+        for i in others {
+            let branch =
+                |doc: &Document<Mermaid>| doc.green().child(1).unwrap().1.child(i).unwrap().1;
+            assert!(branch(&d).shares(&branch(&edited)), "{old}, branch {i}");
+        }
     }
 }
 

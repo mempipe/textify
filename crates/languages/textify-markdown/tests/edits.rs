@@ -174,6 +174,33 @@ fn a_frontmatter_edit_leaves_the_rest_alone() {
 
 #[cfg(feature = "mermaid")]
 #[test]
+fn a_broken_diagram_leaves_the_rest_alone() {
+    let source = concat!(
+        "# Plan\n```mermaid\nmindmap\n  root\n    a[Docs]\n    b\n```\nBetween\n",
+        "```mermaid\ngantt\n  T :a1, 1d\n  U :1d\n```\nAfter\n",
+    );
+    let mut text = u(source);
+    let mut d = Document::new(Markdown, &text);
+    for (old, new, errors) in [
+        ("Docs]", "Docs", 1),
+        ("Between", "Middle", 1),
+        ("T :a1", "T a1", 2),
+        ("Middle", "Between", 2),
+        ("After", "Last", 2),
+        ("Docs", "Docs]", 1),
+        ("Last", "After", 1),
+        ("T a1", "T :a1", 0),
+    ] {
+        let at = String::from_utf16(&text).unwrap().find(old).unwrap();
+        d = replace(&d, &mut text, at..at + old.len(), &u(new));
+        assert_eq!((d.rebuilt, d.lexed), (1, 1), "{old} to {new}");
+        assert_eq!(d.diagnostics().len(), errors, "{old} to {new}");
+    }
+    assert_eq!(text, u(source));
+}
+
+#[cfg(feature = "mermaid")]
+#[test]
 fn a_word_argument_does_not_hide_a_label_closer_at_the_fence() {
     let mut text = u("```mermaid\nmindmap\nroot\n  a[\"start\n%%{init:\nend\"]\n    b\n");
     let open = Document::new(Markdown, &text);
