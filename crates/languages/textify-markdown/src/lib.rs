@@ -156,6 +156,15 @@ impl Language for Markdown {
     fn parser(self) -> MarkdownParser {
         MarkdownParser
     }
+    fn level(self, s: &Syntax<MarkdownSyntax>, before: Mode) -> Option<usize> {
+        match s.kind {
+            MarkdownSyntax::Fence => Some(s.level),
+            MarkdownSyntax::Paragraph => Some(FENCE),
+            // A blank line in a code block or in frontmatter stays there.
+            MarkdownSyntax::Trivia if matches!(before, Mode::Start | Mode::Prose) => Some(FENCE),
+            _ => None,
+        }
+    }
 }
 /// A guest's error with no width is syntax it is missing.
 #[cfg(any(feature = "mermaid", feature = "yaml"))]
@@ -249,29 +258,27 @@ impl Lexer for MarkdownLexer {
         out.emit(Eol, src.len() - s.len())
     }
 }
+// A heading's level is its number of `#`, up to 6. An opening fence is below
+// them, and its closing fence and a diagram's own levels are inside it.
+const FENCE: usize = 7;
+const INSIDE: usize = 8;
 impl Parser for MarkdownParser {
     type Token = MarkdownToken;
     type Kind = MarkdownSyntax;
-    type State = bool; // guest header consumed
-    fn parse(
-        self,
-        _: &[u16],
-        t: &[Token<MarkdownToken>],
-        state: &mut bool,
-    ) -> Syntax<MarkdownSyntax> {
+    type State = ();
+    fn parse(self, _: &[u16], t: &[Token<MarkdownToken>], _: &mut ()) -> Syntax<MarkdownSyntax> {
         use MarkdownSyntax as N;
         // A closing fence may carry a missing guest token at its start.
         let first = t.iter().find(|t| t.width > 0).unwrap();
+        let fence = |level| Syntax {
+            kind: N::Fence,
+            level,
+        };
         let kind = match first.kind {
-            CodeFence | EndFence => {
-                *state = false;
-                N::Fence
-            }
+            CodeFence => return fence(FENCE),
             #[cfg(feature = "mermaid")]
-            MermaidFence => {
-                *state = false;
-                N::Fence
-            }
+            MermaidFence => return fence(FENCE),
+            EndFence => return fence(INSIDE),
             #[cfg(feature = "mermaid")]
             Guest(_) => {
                 let mapped = t.iter().map(|t| {
@@ -283,7 +290,7 @@ impl Parser for MarkdownParser {
                         width: t.width,
                     }
                 });
-                let guest = MermaidParser.classify(mapped, state);
+                let guest = MermaidParser.classify(mapped);
                 return Syntax {
                     kind: N::Guest(guest.kind),
                     level: guest.level,
@@ -317,6 +324,20 @@ impl Parser for MarkdownParser {
             Text => N::Paragraph,
         };
         Syntax { kind, level: 0 }
+    }
+    fn branch(self, s: &Syntax<MarkdownSyntax>) -> Option<usize> {
+        match s.kind {
+            MarkdownSyntax::Heading => Some(s.level),
+            MarkdownSyntax::Fence if s.level == FENCE => Some(FENCE),
+            #[cfg(feature = "mermaid")]
+            MarkdownSyntax::Guest(kind) => MermaidParser
+                .branch(&Syntax {
+                    kind,
+                    level: s.level,
+                })
+                .map(|level| INSIDE + level),
+            _ => None,
+        }
     }
 }
 

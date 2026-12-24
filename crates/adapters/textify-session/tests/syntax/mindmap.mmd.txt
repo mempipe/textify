@@ -1,4 +1,4 @@
-0..7 mermaid.Label < mermaid.Header < mermaid.Document
+0..7 mermaid.Header < mermaid.Header < mermaid.Document
 7..8 mermaid.Eol < mermaid.Header < mermaid.Document
 8..10 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Document
 10..14 mermaid.Id < mermaid.Item < mermaid.Branch < mermaid.Document

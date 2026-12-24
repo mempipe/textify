@@ -84,6 +84,29 @@ test('an outline follows from the tree alone',()=>{
     return members(root)
   }),[['"name"'],['"tags"',['"id"']],['"size"']])
 })
+test('an outline and charts of a note follow from the tree alone',()=>{
+  const text='Intro\n# Plan\n## Team\n```mermaid\nmindmap\n  root\n    Docs\n    Demo\n```\nAfter\n### Code\n```js\n# no\n\nx\n```\n## Dates\n```mermaid\ngantt\n  section Build\n  Design :a, 1d\n'
+  const doc=openEditor(module,text,'markdown')
+  const say=e=>text.slice(e.from,e.to)
+  const find=(e,kind)=>e.children.find(c=>c.kind===kind)
+  const read=e=>e.children.flatMap(c=>{
+    if(c.kind==='Paragraph')return [say(find(c,'Text'))]
+    if(c.kind==='Task')return [say(find(c,'Name'))]
+    if(c.kind!=='Branch')return []
+    const [first]=c.children
+    const name=first.kind==='Heading'?find(first,'Text'):first.kind==='Item'?find(first,'Label'):
+      first.kind==='Section'?find(first,'Value'):first.children[0]
+    return [[say(name).trim(),...read(c)]]
+  })
+  assert.deepEqual(read(doc.tree()),['Intro',['Plan',
+    ['Team',['```mermaid',['root',['Docs'],['Demo']]],'After',['Code',['```js']]],
+    ['Dates',['```mermaid',['Build','Design']]]]])
+  // Docs, root, the fence, Team and Plan.
+  assert.deepEqual(doc.pathAt(text.indexOf('Docs')).map(e=>e.kind),
+    ['Label','Item','Branch','Branch','Branch','Branch','Branch','Document'])
+  assert.deepEqual(doc.pathAt(text.indexOf('After')).map(e=>e.kind),
+    ['Text','Paragraph','Branch','Branch','Document'])
+})
 test('a change from an older read is refused',()=>{
   const doc=openEditor(module,'mindmap\n  Docs\n  Demo\n','mermaid')
   const base=doc.version,[demo]=doc.pathAt(17)

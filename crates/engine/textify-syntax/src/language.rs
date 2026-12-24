@@ -108,7 +108,8 @@ pub trait Parser: Copy {
         state: &mut Self::State,
     ) -> Syntax<Self::Kind>;
     /// Return a nesting level to open an indentation branch. None attaches
-    /// this physical line to the current group. The default produces flat rows.
+    /// this physical line to the current group, unless [`Language::level`] gives
+    /// it a level. The default produces flat rows.
     fn branch(self, _: &Syntax<Self::Kind>) -> Option<usize> {
         None
     }
@@ -125,4 +126,11 @@ pub trait Language: Copy {
     type Parser: Parser<Token = Self::Token, Kind = Self::Syntax>;
     fn lexer(self) -> Self::Lexer;
     fn parser(self) -> Self::Parser;
+    /// The level of a line that opens no branch, given the lexer's state before
+    /// it. Branches at this level and deeper end before the line. None keeps it
+    /// in the innermost branch. After a line with such a level, the next line
+    /// must be at that level or a lower one.
+    fn level(self, _: &Syntax<Self::Syntax>, _: LexState<Self>) -> Option<usize> {
+        None
+    }
 }

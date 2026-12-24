@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Nest Markdown headings and the diagrams in fences

@@ -2,7 +2,7 @@
 #![cfg(feature = "mermaid")]
 use textify_markdown::{Markdown, MarkdownSyntax, MarkdownToken};
 use textify_mermaid::Mermaid;
-use textify_syntax::Document;
+use textify_syntax::{Document, Kind};
 
 fn u(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
@@ -61,5 +61,34 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
             .map(|d| (d.kind, d.range))
             .collect();
         assert_eq!(reported, errors, "{diagram:?}");
+
+        // The tree is the same too, two groups deeper: a heading and the fence.
+        let open = "# Plan\n```mermaid\n";
+        let mut nested = vec![];
+        alone.visit_tree(&mut |kind, range, depth| {
+            let kind = match kind {
+                Kind::Document => return,
+                Kind::Branch => Kind::Branch,
+                Kind::Node(k) => Kind::Node(MarkdownSyntax::Guest(k)),
+                Kind::Token(k) => Kind::Token(MarkdownToken::Guest(k)),
+            };
+            let range = range.start + open.len()..range.end + open.len();
+            nested.push((kind, range, depth + 2));
+        });
+        for close in ["", "```\nAfter\n"] {
+            let d = Document::new(Markdown, &u(&format!("{open}{diagram}{close}")));
+            let mut all = vec![];
+            d.visit_tree(&mut |kind, range, depth| all.push((kind, range, depth)));
+            let fence = |e: &&(_, _, _)| e.0 == Kind::Node(MarkdownSyntax::Fence);
+            // The opening line has two tokens.
+            let start = all.iter().position(|e| fence(&e)).unwrap() + 3;
+            let found: Vec<_> = all[start..].iter().take_while(|e| !fence(e)).collect();
+            assert_eq!(found, nested.iter().collect::<Vec<_>>(), "{diagram:?}");
+            let depth = |kind| all.iter().rfind(|e| e.0 == Kind::Node(kind)).unwrap().2;
+            assert_eq!(depth(MarkdownSyntax::Fence), 3);
+            if !close.is_empty() {
+                assert_eq!(depth(MarkdownSyntax::Paragraph), 2);
+            }
+        }
     }
 }

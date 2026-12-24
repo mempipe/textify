@@ -7,52 +7,52 @@
 13..14 yaml.Eol < yaml.Entry < markdown.Document
 14..17 markdown.Dashes < markdown.Delimiter < markdown.Document
 17..18 markdown.Eol < markdown.Delimiter < markdown.Document
-18..19 markdown.Hashes < markdown.Heading < markdown.Document
-19..24 markdown.Text < markdown.Heading < markdown.Document
-24..25 markdown.Eol < markdown.Heading < markdown.Document
-25..26 markdown.Eol < markdown.Trivia < markdown.Document
-26..35 markdown.Text < markdown.Paragraph < markdown.Document
-35..36 markdown.Eol < markdown.Paragraph < markdown.Document
-36..41 markdown.CodeFence < markdown.Fence < markdown.Document
-41..42 markdown.Eol < markdown.Fence < markdown.Document
-42..51 markdown.Code < markdown.Code < markdown.Document
-51..52 markdown.Eol < markdown.Code < markdown.Document
-52..55 markdown.EndFence < markdown.Fence < markdown.Document
-55..56 markdown.Eol < markdown.Fence < markdown.Document
-56..66 markdown.MermaidFence < markdown.Fence < markdown.Document
-66..67 markdown.Eol < markdown.Fence < markdown.Document
-67..72 mermaid.Label < mermaid.Header < markdown.Document
-72..73 mermaid.Eol < mermaid.Header < markdown.Document
-73..75 mermaid.Indent < mermaid.Task < markdown.Document
-75..81 mermaid.Name < mermaid.Task < markdown.Document
-81..82 mermaid.Space < mermaid.Task < markdown.Document
-82..83 mermaid.Colon < mermaid.Task < markdown.Document
-83..85 mermaid.Id < mermaid.Task < markdown.Document
-85..86 mermaid.Comma < mermaid.Task < markdown.Document
-86..87 mermaid.Space < mermaid.Task < markdown.Document
-87..97 mermaid.Start < mermaid.Task < markdown.Document
-97..98 mermaid.Comma < mermaid.Task < markdown.Document
+18..19 markdown.Hashes < markdown.Heading < markdown.Branch < markdown.Document
+19..24 markdown.Text < markdown.Heading < markdown.Branch < markdown.Document
+24..25 markdown.Eol < markdown.Heading < markdown.Branch < markdown.Document
+25..26 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+26..35 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+35..36 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
+36..41 markdown.CodeFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+41..42 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+42..51 markdown.Code < markdown.Code < markdown.Branch < markdown.Branch < markdown.Document
+51..52 markdown.Eol < markdown.Code < markdown.Branch < markdown.Branch < markdown.Document
+52..55 markdown.EndFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+55..56 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+56..66 markdown.MermaidFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+66..67 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+67..72 mermaid.Header < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
+72..73 mermaid.Eol < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
+73..75 mermaid.Indent < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+75..81 mermaid.Name < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+81..82 mermaid.Space < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+82..83 mermaid.Colon < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+83..85 mermaid.Id < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+85..86 mermaid.Comma < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+86..87 mermaid.Space < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+87..97 mermaid.Start < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+97..98 mermaid.Comma < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
 98..98 mermaid.MissingEnd
-98..99 mermaid.Eol < mermaid.Task < markdown.Document
-99..102 markdown.EndFence < markdown.Fence < markdown.Document
-102..103 markdown.Eol < markdown.Fence < markdown.Document
-103..113 markdown.MermaidFence < markdown.Fence < markdown.Document
-113..114 markdown.Eol < markdown.Fence < markdown.Document
-114..121 mermaid.Label < mermaid.Header < markdown.Document
-121..122 mermaid.Eol < mermaid.Header < markdown.Document
-122..124 mermaid.Indent < mermaid.Item < markdown.Document
-124..128 mermaid.Label < mermaid.Item < markdown.Document
-128..129 mermaid.Eol < mermaid.Item < markdown.Document
-129..133 mermaid.Indent < mermaid.Item < markdown.Document
-133..134 mermaid.Id < mermaid.Item < markdown.Document
-134..135 mermaid.Open < mermaid.Item < markdown.Document
-135..137 mermaid.Label < mermaid.Item < markdown.Document
-137..138 mermaid.Eol < mermaid.Item < markdown.Document
+98..99 mermaid.Eol < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
+99..102 markdown.EndFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+102..103 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+103..113 markdown.MermaidFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+113..114 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+114..121 mermaid.Header < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
+121..122 mermaid.Eol < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
+122..124 mermaid.Indent < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+124..128 mermaid.Label < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+128..129 mermaid.Eol < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+129..133 mermaid.Indent < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+133..134 mermaid.Id < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+134..135 mermaid.Open < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+135..137 mermaid.Label < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+137..138 mermaid.Eol < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
 138..138 mermaid.MissingClose
-138..141 markdown.EndFence < markdown.Fence < markdown.Document
-141..142 markdown.Eol < markdown.Fence < markdown.Document
-142..147 markdown.Text < markdown.Paragraph < markdown.Document
-147..148 markdown.Eol < markdown.Paragraph < markdown.Document
+138..141 markdown.EndFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+141..142 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+142..147 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+147..148 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
 errors
 98..98 mermaid.MissingEnd
 138..138 mermaid.MissingClose
