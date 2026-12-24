@@ -64,9 +64,6 @@ impl TokenKind for JsonToken {
     fn is_error(self) -> bool {
         self as u16 >= Invalid as u16
     }
-    fn is_literal(self, _: &[u16]) -> bool {
-        !matches!(self, Key | String | Number | Whitespace | Invalid)
-    }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum JsonNode {
@@ -102,7 +99,6 @@ fn punct(b: &mut Input, c: u16, k: JsonToken) -> Parsed {
     b.token(k, 1);
     Ok(())
 }
-/// A key or a string value.
 fn string(b: &mut Input, kind: JsonToken) -> Parsed {
     let s = b.remaining();
     let start = b.position();
@@ -287,7 +283,7 @@ impl Grammar for Json {
     }
     fn restart(self, p: &Node, index: usize) -> Option<Entry> {
         match (p.kind(), p.child(index)?.1.kind()) {
-            (Kind::Node(Member), Kind::Token(Key)) => Some(Entry::Key),
+            (_, Kind::Token(Key)) => Some(Entry::Key),
             (
                 Kind::Node(Member | Root | Array),
                 Kind::Token(String | Number | True | False | Null),
