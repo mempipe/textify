@@ -5,44 +5,55 @@
 Proposed: awaiting operator approval.
 
 A line could open a branch at a level, or stay in the innermost one. So text
-after a fence would have landed in the fence. Now a line that opens no branch can
-also have a level. The branches at that level and deeper end before it.
+after a fence would have landed in the fence. Now `Language::place` gives one of
+three answers for a line:
+
+- `Stays`: it is in the innermost branch.
+- `Opens(level)`: the branches at that level and deeper end, and a new one opens.
+- `Ends(level)`: those branches end, and none opens.
+
+A language whose lines only stay or open can keep implementing `Parser::branch`,
+as Mermaid and YAML do. `place` uses it unless the language says otherwise.
 
 In Markdown:
 
-| Line | Level |
+| Line | Place |
 | --- | --- |
-| Heading | 1 to 6, its number of `#`. Opens a branch |
-| Opening fence | 7. Opens a branch |
-| Text and blank lines outside fences | 7 |
-| Closing fence | 8 |
-| A diagram's topics and sections | 8 and up. Each opens a branch |
+| Heading | Opens 1 to 6, its number of `#` |
+| Opening fence | Opens 7 |
+| Text and blank lines outside fences and frontmatter | Ends 7 |
+| Closing fence | Ends 8 |
+| A diagram's topics and sections | Opens 8 and up |
 
-A line in a fence without a level stays where it would in a diagram of its own.
+Every other line stays.
 
 The tree still follows from the lines alone, so an edit doesn't have to remember
-which branches have ended. One rule comes with it: after a line that has a level
-but opens nothing, the next line must be at that level or a lower one. When
-unchanged lines are put back after an edit, the engine finds their place with a
-binary search, which needs levels that never go up between siblings. Debug builds
-check the rule.
+which branches have ended. One rule comes with it: after a line that ends
+branches, the next line can't stay, and its level can't be higher. When unchanged
+lines are put back after an edit, the engine finds their place with a binary
+search, which needs levels that never go up between siblings. Debug builds check
+the rule among the lines they parse. So a language that breaks it fails on a
+fresh parse, but an edit doesn't check the unchanged lines beside it.
 
-Two other ways were rejected:
+Three other ways were rejected:
 
 - **The closing fence ends the group itself.** The lines after it would have no
   level, which breaks that search. An edit right after a fence would also have to
   find out that the fence is closed.
 - **Every text line opens a branch.** This needs no change in the engine, but
   each line of text would then be in a group of its own.
+- **A second hook for the level of a line that opens nothing.** Two hooks would
+  answer one question, and could disagree.
 
-### D2 — The level can use the lexer's state before the line
+### D2 — A line's place can use the lexer's state before it
 
 Proposed: awaiting operator approval.
 
 A blank line in a code block has the same token as a blank line in text. One
-stays in the fence, and the other leaves it. The lexer knows which is which, and
-the engine already keeps its state before every line. So `Language::level`
-receives that state.
+stays in the fence, and the other leaves it. The opening and closing lines of a
+fence have the same line kind too. The lexer knows which is which, and the engine
+already keeps its state before every line. So `Language::place` receives that
+state.
 
 Nothing changes for applications, and nothing is stored twice. Two other ways
 were rejected:

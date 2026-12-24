@@ -1,6 +1,6 @@
 //! A green element has a width, with no parent or absolute position. A red
 //! occurrence adds a snapshot, parent path, index, and absolute start.
-use super::{Arc, Document, Language, Line, sequence::*};
+use super::{Arc, Document, Language, Line, Place, sequence::*};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind<K, N> {
     Document,
@@ -48,8 +48,8 @@ impl<L: Language> Green<L> {
     }
     fn branch_level(&self) -> Option<usize> {
         match &self.0 {
-            Data::Group(Group::Branch, s) => self_line(at(s.as_ref().unwrap(), 0).1).branch(),
-            Data::Single(row) => row.branch(),
+            Data::Group(Group::Branch, s) => self_line(at(s.as_ref().unwrap(), 0).1).level(),
+            Data::Single(row) => row.level(),
             _ => None,
         }
     }
@@ -335,11 +335,7 @@ fn substitute<L: Language>(
         n = next;
         pos -= offset;
     }
-    let row = self_line(&n);
-    if pos != 0
-        || width != n.width()
-        || (line.branch(), line.level()) != (row.branch(), row.level())
-    {
+    if pos != 0 || width != n.width() || line.place() != self_line(&n).place() {
         return None;
     }
     let mut g = Green(Data::Physical(line.clone()));
@@ -360,11 +356,11 @@ pub(crate) fn patch<L: Language>(
 ) -> Green<L> {
     // Grafting relies on this.
     debug_assert!(
-        lines.windows(2).all(|w| {
-            let level = w[0].level().filter(|_| w[0].branch().is_none());
-            level.is_none_or(|max| w[1].level().is_some_and(|next| next <= max))
+        lines.windows(2).all(|w| match w[0].place() {
+            Place::Ends(max) => w[1].level().is_some_and(|next| next <= max),
+            _ => true,
         }),
-        "a line's level is higher than the one before it allows"
+        "a line stays or is deeper after one that ended branches"
     );
     if from < to
         && lines.len() == 1
@@ -406,7 +402,7 @@ pub(crate) fn patch<L: Language>(
         if let Some(level) = row.level() {
             close(&mut stack, Some(level));
         }
-        if let Some(level) = row.branch() {
+        if let Place::Opens(level) = row.place() {
             if i + 1 == lines.len() && to == old.width()
                 || lines
                     .get(i + 1)

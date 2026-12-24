@@ -47,13 +47,15 @@ pub struct Line<L: Language> {
     after: Checkpoint<L>,
 }
 impl<L: Language> Line<L> {
-    fn branch(&self) -> Option<usize> {
-        self.language.parser().branch(&self.syntax)
+    fn place(&self) -> Place {
+        self.language.place(&self.syntax, self.before.0)
     }
     /// The branches at this level and deeper end before this line.
     fn level(&self) -> Option<usize> {
-        self.branch()
-            .or_else(|| self.language.level(&self.syntax, self.before.0))
+        match self.place() {
+            Place::Stays => None,
+            Place::Opens(level) | Place::Ends(level) => Some(level),
+        }
     }
     pub fn before(&self) -> Checkpoint<L> {
         self.before
