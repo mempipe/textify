@@ -134,17 +134,17 @@ fn an_edit_parses_the_lines_it_affects() {
     // An unfinished line elsewhere doesn't widen the work.
     let d = replace(&d, &mut text, 5..5, &u(" \"open"));
     let next = replace(&d, &mut text.clone(), value + 6..value + 7, &u("22"));
-    assert_eq!((next.rebuilt, next.lexed), (1, 1));
+    assert_eq!(next.rebuilt, 1);
     let next = replace(&d, &mut text.clone(), value + 6..value + 7, &u("\"2"));
-    assert_eq!((next.rebuilt, next.lexed), (1, 1));
+    assert_eq!(next.rebuilt, 1);
     // Opening a block scalar or a flow collection parses the lines it covers.
     let end = at + 6 + "k1000:".len();
     for open in [" |", " ["] {
         let opened = replace(&d, &mut text.clone(), end..end, &u(open));
-        assert_eq!((opened.rebuilt, opened.lexed), (6, 6), "{open}");
+        assert_eq!(opened.rebuilt, 6, "{open}");
         let mut text = text.clone();
         text.splice(end..end, u(open));
         let closed = replace(&opened, &mut text, end..end + 2, &[]);
-        assert_eq!((closed.rebuilt, closed.lexed), (6, 6), "{open}")
+        assert_eq!(closed.rebuilt, 6, "{open}")
     }
 }

@@ -53,8 +53,8 @@ export function openOutline(module, source) {
     return {from:occurrence.from,to:occurrence.to,insert}
   }
   function stats() {
-    return {version,width,lines:w.outline_stat(1),lexed:w.outline_stat(2),
-            parsed:w.outline_stat(3),suffix:w.outline_stat(4)}
+    return {version,width,lines:w.outline_stat(1),
+            parsed:w.outline_stat(2),suffix:w.outline_stat(3)}
   }
   return {pathAt,edit,replacement,stats}
 }

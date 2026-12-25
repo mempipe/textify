@@ -634,7 +634,6 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
 }
 
 impl Parser for MermaidParser {
-    type State = ();
     type Token = MermaidToken;
     type Kind = MermaidSyntax;
     fn branch(self, s: &Syntax<MermaidSyntax>) -> Option<usize> {
@@ -644,7 +643,7 @@ impl Parser for MermaidParser {
             _ => None,
         }
     }
-    fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>], _: &mut ()) -> Syntax<MermaidSyntax> {
+    fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>]) -> Syntax<MermaidSyntax> {
         self.classify(tokens.iter().copied())
     }
 }

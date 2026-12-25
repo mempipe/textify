@@ -166,7 +166,7 @@ fn a_frontmatter_edit_leaves_the_rest_alone() {
     for value in ["Notes", "Plan\n---\nmindmap"] {
         let at = source.find(value).unwrap();
         let next = replace(&d, &mut text.clone(), at..at + 1, &u("X"));
-        assert_eq!((next.rebuilt, next.lexed), (1, 1), "{value}");
+        assert_eq!(next.rebuilt, 1, "{value}");
         let line = d.line_index(at).unwrap();
         for i in (0..d.line_count()).filter(|&i| i != line) {
             assert!(Arc::ptr_eq(d.line(i).unwrap().1, next.line(i).unwrap().1))
@@ -186,7 +186,7 @@ fn a_heading_edit_parses_one_line() {
     let beside = replace(&d, &mut text, 0..0, &u("#"));
     let inside = replace(&beside, &mut text, 0..1, &[]);
     for next in [&beside, &inside] {
-        assert_eq!((next.rebuilt, next.lexed), (1, 1));
+        assert_eq!(next.rebuilt, 1);
     }
     let part = |d: &Document<Markdown>, path: &[usize]| {
         path.iter()
@@ -217,7 +217,7 @@ fn a_broken_diagram_leaves_the_rest_alone() {
     ] {
         let at = String::from_utf16(&text).unwrap().find(old).unwrap();
         d = replace(&d, &mut text, at..at + old.len(), &u(new));
-        assert_eq!((d.rebuilt, d.lexed), (1, 1), "{old} to {new}");
+        assert_eq!(d.rebuilt, 1, "{old} to {new}");
         assert_eq!(d.diagnostics().len(), errors, "{old} to {new}");
     }
     assert_eq!(text, u(source));

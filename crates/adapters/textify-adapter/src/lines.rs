@@ -51,11 +51,7 @@ impl OutlineWire for Document<Outline> {
         let mut out = vec![self.width() as u32, self.line_count() as u32];
         for i in 0..self.line_count() {
             let (start, row) = self.line(i).unwrap();
-            out.extend([
-                start as u32,
-                mode_id(row.before().0),
-                mode_id(row.after().0),
-            ]);
+            out.extend([start as u32, mode_id(row.before()), mode_id(row.after())]);
         }
         let mut stack = vec![(self.green().clone(), 0usize)];
         while let Some((g, start)) = stack.pop() {

@@ -382,7 +382,6 @@ impl Lexer for YamlLexer {
     }
 }
 impl Parser for YamlParser {
-    type State = ();
     type Token = YamlToken;
     type Kind = YamlSyntax;
     /// A sequence may sit at the indentation of its key, so an entry opens its
@@ -395,7 +394,7 @@ impl Parser for YamlParser {
             _ => None,
         }
     }
-    fn parse(self, _: &[u16], tokens: &[Token<YamlToken>], _: &mut ()) -> Syntax<YamlSyntax> {
+    fn parse(self, _: &[u16], tokens: &[Token<YamlToken>]) -> Syntax<YamlSyntax> {
         self.classify(tokens.iter().copied())
     }
 }

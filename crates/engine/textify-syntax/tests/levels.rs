@@ -23,28 +23,35 @@ enum Line {
 /// stays. After `)2`, a line that would be deeper is at 2 too.
 #[derive(Clone, Copy)]
 struct Levels;
+fn digit(c: u16) -> usize {
+    usize::from(c - 48)
+}
+fn below(level: usize, limit: Option<usize>) -> usize {
+    limit.map_or(level, |limit| level.min(limit))
+}
 impl Lexer for Levels {
     type Kind = Text;
-    type State = ();
-    fn lex(self, line: &[u16], _: &mut (), out: &mut TokenSink<Text>) {
+    /// The level that the line before ended.
+    type State = Option<usize>;
+    fn lex(self, line: &[u16], limit: &mut Option<usize>, out: &mut TokenSink<Text>) {
+        *limit = match line {
+            [41, c, ..] => Some(below(digit(*c), *limit)),
+            [120, ..] => *limit,
+            _ => None,
+        };
         out.emit(Text, line.len())
     }
 }
 impl Parser for Levels {
     type Token = Text;
     type Kind = Line;
-    type State = Option<usize>;
-    fn parse(self, line: &[u16], _: &[Token<Text>], limit: &mut Option<usize>) -> Syntax<Line> {
-        let digit = |c: u16| usize::from(c - 48);
-        let (kind, level) = match (line, *limit) {
-            ([41, c, ..], _) => (Line::Ends, digit(*c)),
-            ([120, ..], Some(level)) => (Line::Ends, level),
-            ([120, ..], None) => (Line::Stays, 0),
-            ([c, ..], _) => (Line::Opens, digit(*c)),
+    fn parse(self, line: &[u16], _: &[Token<Text>]) -> Syntax<Line> {
+        let (kind, level) = match line {
+            [41, c, ..] => (Line::Ends, digit(*c)),
+            [120, ..] => (Line::Stays, 0),
+            [c, ..] => (Line::Opens, digit(*c)),
             _ => unreachable!(),
         };
-        let level = limit.map_or(level, |limit| level.min(limit));
-        *limit = (kind == Line::Ends).then_some(level);
         Syntax { kind, level }
     }
 }
@@ -59,11 +66,11 @@ impl Language for Levels {
     fn parser(self) -> Levels {
         self
     }
-    fn place(self, s: &Syntax<Line>, _: ()) -> Place {
+    fn place(self, s: &Syntax<Line>, limit: Option<usize>) -> Place {
         match s.kind {
-            Line::Opens => Place::Opens(s.level),
-            Line::Ends => Place::Ends(s.level),
-            Line::Stays => Place::Stays,
+            Line::Opens => Place::Opens(below(s.level, limit)),
+            Line::Ends => Place::Ends(below(s.level, limit)),
+            Line::Stays => limit.map_or(Place::Stays, Place::Ends),
         }
     }
 }

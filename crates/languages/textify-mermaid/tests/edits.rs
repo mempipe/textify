@@ -186,7 +186,7 @@ fn a_frontmatter_edit_leaves_the_diagram_alone() {
     let lines = d.line_count();
     let value = source.find("dark").unwrap();
     let next = replace(&d, &mut text.clone(), value..value + 4, &u("forest"));
-    assert_eq!((next.rebuilt, next.lexed), (1, 1));
+    assert_eq!(next.rebuilt, 1);
     for i in 5..lines {
         assert!(Arc::ptr_eq(d.line(i).unwrap().1, next.line(i).unwrap().1))
     }
@@ -197,16 +197,16 @@ fn a_frontmatter_edit_leaves_the_diagram_alone() {
         value + 5..value + 5,
         &u("  look: classic\n"),
     );
-    assert_eq!((next.rebuilt, next.lexed), (1, 1));
+    assert_eq!(next.rebuilt, 1);
     // Opening a block scalar parses the frontmatter under it, and stops after the closing line.
     let key = source.find("config:").unwrap() + 7;
     let next = replace(&d, &mut text.clone(), key..key, &u(" |"));
     let under = if cfg!(feature = "yaml") { 3 } else { 1 };
-    assert_eq!((next.rebuilt, next.lexed), (under, under));
+    assert_eq!(next.rebuilt, under);
     // Without its closing line, the frontmatter takes the rest of the document.
     let close = source.find("---\nmindmap").unwrap();
     let open = replace(&d, &mut text, close..close + 4, &[]);
-    assert_eq!((open.rebuilt, open.lexed), (lines - 5, lines - 5));
+    assert_eq!(open.rebuilt, lines - 5);
     assert_eq!(open.line_count(), lines - 1);
     // Without its opening line, its first line is the header of a diagram
     // Textify doesn't read, so every line below it is text.
@@ -267,7 +267,7 @@ fn shared(
     rebuilt: usize,
 ) -> Document<Mermaid> {
     let next = replace(d, text, range, &u(insert));
-    assert_eq!((next.rebuilt, next.lexed), (rebuilt, rebuilt), "{insert:?}");
+    assert_eq!(next.rebuilt, rebuilt, "{insert:?}");
     let old: Vec<_> = (0..d.line_count()).map(|i| d.line(i).unwrap().1).collect();
     let shared = (0..next.line_count())
         .filter(|&i| {

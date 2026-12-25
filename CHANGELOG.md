@@ -31,6 +31,12 @@ The `textify` crate is now `textify-syntax`. Depend on the new name, and replace
 
 A key in JSON is now a `Key` token, not a `String`. Code that looked for `String` to find keys must look for `Key` instead. String values are still `String`.
 
+A line language's `Parser` no longer has a `State`, and `parse` takes only the line and its tokens. This only affects Rust code that implements `Parser`, or reads what this changes:
+
+- State that carries over from one line to the next belongs in the lexer.
+- `Line::before` and `Line::after` return the lexer's state alone.
+- `Document::lexed` is gone, and so is `lexed` in `stats()` of `openOutline`. They would always equal `rebuilt` and `parsed`.
+
 A grammar for `textify_syntax::nested` has a new contract. This only affects Rust code that implements `Grammar` itself.
 
 - An edit parses the document from its start, without the list items it doesn't touch. Call `Builder::reuse` wherever an item may start, and tell the engine which children are items with `item`. This replaces `window`, and `restart` is now for single tokens only.

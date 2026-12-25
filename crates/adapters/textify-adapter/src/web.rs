@@ -122,9 +122,8 @@ mod lines {
             match i {
                 0 => d.width(),
                 1 => d.line_count(),
-                2 => d.lexed,
-                3 => d.rebuilt,
-                4 => d.suffix,
+                2 => d.rebuilt,
+                3 => d.suffix,
                 _ => usize::MAX,
             }
         })

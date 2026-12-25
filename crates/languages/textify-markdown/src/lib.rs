@@ -275,8 +275,7 @@ impl Lexer for MarkdownLexer {
 impl Parser for MarkdownParser {
     type Token = MarkdownToken;
     type Kind = MarkdownSyntax;
-    type State = ();
-    fn parse(self, _: &[u16], t: &[Token<MarkdownToken>], _: &mut ()) -> Syntax<MarkdownSyntax> {
+    fn parse(self, _: &[u16], t: &[Token<MarkdownToken>]) -> Syntax<MarkdownSyntax> {
         use MarkdownSyntax as N;
         // A closing fence may carry a missing guest token at its start.
         let first = t.iter().find(|t| t.width > 0).unwrap();

@@ -126,9 +126,9 @@ fn reparent_and_restore() {
     assert_eq!(new.range().start, old.range().start + 2);
     assert_eq!(nested.rebuilt, 1);
     let added = d.edit(p..p, &units("    added\n")).unwrap();
-    assert_eq!(added.lexed, 1);
+    assert_eq!(added.rebuilt, 1);
     let restored = added.edit(p..p + 10, &[]).unwrap();
-    assert_eq!(restored.lexed, 0);
+    assert_eq!(restored.rebuilt, 0);
     assert_eq!(restored.dump(), d.dump());
     let same = d.edit(0..s.len(), &s).unwrap();
     assert_eq!(same.line_at(s.len()).unwrap().0, d.line_count() - 1);
@@ -195,7 +195,7 @@ fn layouts_and_checkpoints() {
     // A broken header names a diagram Textify doesn't read, so each line
     // below it is lexed again as text.
     let broken = d.edit(0..1, &[88]).unwrap();
-    assert_eq!((broken.lexed, broken.rebuilt), (3, 3));
+    assert_eq!(broken.rebuilt, 3);
 }
 
 #[test]
