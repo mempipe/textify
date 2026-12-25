@@ -2,8 +2,6 @@
 
 ### D1 — A line can end branches without opening one
 
-Proposed: awaiting operator approval.
-
 A line could open a branch at a level, or stay in the innermost one. So text
 after a fence would have landed in the fence. Now `Language::place` gives one of
 three answers for a line:
@@ -46,8 +44,6 @@ Three other ways were rejected:
   answer one question, and could disagree.
 
 ### D2 — A line's place can use the lexer's state before it
-
-Proposed: awaiting operator approval.
 
 A blank line in a code block has the same token as a blank line in text. One
 stays in the fence, and the other leaves it. The opening and closing lines of a
