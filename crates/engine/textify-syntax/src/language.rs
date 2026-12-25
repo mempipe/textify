@@ -58,7 +58,7 @@ pub struct Syntax<N> {
 }
 
 /// Reused for every scanned line. Zero-length optional pieces are omitted.
-pub struct TokenSink<K>(pub(crate) Vec<Token<K>>, usize);
+pub struct TokenSink<K>(Vec<Token<K>>, usize);
 impl<K> Default for TokenSink<K> {
     fn default() -> Self {
         Self(Vec::with_capacity(8), 0)
