@@ -9,10 +9,8 @@
 //!   Unexpected text is an error token with a width, from [`TokenSink::emit`].
 //! - The line keeps its own kind, so a line with a missing part is still
 //!   recognized.
-//! - Errors come from the lexer. When only the parser's state changes, a line
-//!   keeps its tokens, and its errors with them.
-//! - Each line is read alone from its checkpoint, so an error can depend only
-//!   on the line and the state the checkpoint holds.
+//! - Errors come from the lexer, which reads each line alone. So an error can
+//!   depend only on the line and the lexer's state before it.
 //! - [`Lexer::end`] can report one additional error at the document width.
 //!   It belongs to the snapshot and has no token in the tree. A host can
 //!   emit it as a missing token where it closes an embedded language.
@@ -43,12 +41,12 @@ pub struct Line<L: Language> {
     pub tokens: Arc<Layout<L::Token>>,
     pub syntax: Syntax<L::Syntax>,
     language: L,
-    before: Checkpoint<L>,
-    after: Checkpoint<L>,
+    before: LexState<L>,
+    after: LexState<L>,
 }
 impl<L: Language> Line<L> {
     fn place(&self) -> Place {
-        self.language.place(&self.syntax, self.before.0)
+        self.language.place(&self.syntax, self.before)
     }
     /// The branches at this level and deeper end before this line.
     fn level(&self) -> Option<usize> {
@@ -57,10 +55,10 @@ impl<L: Language> Line<L> {
             Place::Opens(level) | Place::Ends(level) => Some(level),
         }
     }
-    pub fn before(&self) -> Checkpoint<L> {
+    pub fn before(&self) -> LexState<L> {
         self.before
     }
-    pub fn after(&self) -> Checkpoint<L> {
+    pub fn after(&self) -> LexState<L> {
         self.after
     }
 }
@@ -89,7 +87,6 @@ pub struct Document<L: Language> {
     green: Green<L>,
     cache: Arc<Mutex<Cache<L::Token>>>,
     pub rebuilt: usize,
-    pub lexed: usize,
     pub suffix: usize,
     /// The lines the last edit parsed again, as a range of this text. Every
     /// token outside it is as before.
@@ -98,29 +95,17 @@ pub struct Document<L: Language> {
 fn scan<L: Language>(
     lang: L,
     (line, source): (&[u16], Text),
-    state: &mut Checkpoint<L>,
+    state: &mut LexState<L>,
     cache: &mut Cache<L::Token>,
     temp: &mut TokenSink<L::Token>,
-    cached: Option<&Line<L>>,
 ) -> Arc<Line<L>> {
     temp.clear();
     let before = *state;
-    let (syntax, tokens) = if let Some(row) = cached {
-        state.0 = row.after.0;
-        temp.0.extend(row.tokens.iter());
-        (
-            lang.parser().parse(line, temp.tokens(), &mut state.1),
-            row.tokens.clone(),
-        )
-    } else {
-        lang.lexer().lex(line, &mut state.0, temp);
-        let syntax = lang.parser().parse(line, temp.tokens(), &mut state.1);
-        (syntax, cache.pack(line, temp.tokens()))
-    };
+    lang.lexer().lex(line, state, temp);
     Arc::new(Line {
         source,
-        tokens,
-        syntax,
+        tokens: cache.pack(line, temp.tokens()),
+        syntax: lang.parser().parse(line, temp.tokens()),
         language: lang,
         before,
         after: *state,
@@ -140,7 +125,6 @@ impl<L: Language> Document<L> {
                 &mut state,
                 &mut cache,
                 &mut temp,
-                None,
             ))
         }
         pack.finish_lines();
@@ -151,7 +135,6 @@ impl<L: Language> Document<L> {
             green,
             cache: Arc::new(Mutex::new(cache)),
             rebuilt: lines.len(),
-            lexed: lines.len(),
             suffix: 0,
             changed: 0..source.len(),
         }
@@ -211,7 +194,7 @@ impl<L: Language> Document<L> {
         let end = self.width();
         if range.end == end {
             let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
-            let state = last.map_or_else(Default::default, |(_, row)| row.after.0);
+            let state = last.map_or_else(Default::default, |(_, row)| row.after);
             if let Some(kind) = self.language.lexer().end(state) {
                 assert!(kind.is_error(), "only an error can take no width");
                 f(kind, end..end)
@@ -296,28 +279,19 @@ impl<L: Language> Document<L> {
                 &mut state,
                 &mut cache,
                 &mut temp,
-                None,
             ))
         }
         pack.finish_lines();
-        let mut lexed = changed.len();
         while let Some((_, row)) = self.line(end) {
             if state == row.before {
                 break;
             }
-            let cached = if state.0 == row.before.0 {
-                Some(&**row)
-            } else {
-                lexed += 1;
-                None
-            };
             changed.push(scan(
                 self.language,
                 (&row.source, row.source.clone()),
                 &mut state,
                 &mut cache,
                 &mut temp,
-                cached,
             ));
             end += 1
         }
@@ -340,7 +314,6 @@ impl<L: Language> Document<L> {
             green,
             cache: self.cache.clone(),
             rebuilt: changed.len(),
-            lexed,
             suffix: count - end,
             changed: start..size - (self.width() - past),
         })

@@ -509,8 +509,7 @@ mod tests {
     impl Parser for Row {
         type Token = Row;
         type Kind = ();
-        type State = ();
-        fn parse(self, s: &[u16], _: &[Token<Row>], _: &mut ()) -> Syntax<()> {
+        fn parse(self, s: &[u16], _: &[Token<Row>]) -> Syntax<()> {
             Syntax {
                 kind: (),
                 level: usize::from(s[0] == 32),

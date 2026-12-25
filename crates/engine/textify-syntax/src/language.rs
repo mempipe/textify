@@ -1,5 +1,5 @@
 //! All state needed to restart at a physical line must be present in the
-//! checkpoints. Lexers and parsers operate in UTF-16 units including line ends.
+//! lexer's state. Lexers and parsers operate in UTF-16 units including line ends.
 use std::{fmt::Debug, ops::Range};
 
 pub trait TokenKind: Copy + Debug + Eq + 'static {
@@ -58,7 +58,7 @@ pub struct Syntax<N> {
 }
 
 /// Reused for every scanned line. Zero-length optional pieces are omitted.
-pub struct TokenSink<K>(pub(crate) Vec<Token<K>>, usize);
+pub struct TokenSink<K>(Vec<Token<K>>, usize);
 impl<K> Default for TokenSink<K> {
     fn default() -> Self {
         Self(Vec::with_capacity(8), 0)
@@ -100,13 +100,9 @@ pub trait Lexer: Copy {
 pub trait Parser: Copy {
     type Token: TokenKind;
     type Kind: Copy + Debug + Eq;
-    type State: Copy + Default + Eq;
-    fn parse(
-        self,
-        line: &[u16],
-        tokens: &[Token<Self::Token>],
-        state: &mut Self::State,
-    ) -> Syntax<Self::Kind>;
+    /// What a line is depends only on its own text and tokens. What depends on
+    /// the lines before it belongs in the lexer's state.
+    fn parse(self, line: &[u16], tokens: &[Token<Self::Token>]) -> Syntax<Self::Kind>;
     /// Return a nesting level to open an indentation branch. None attaches
     /// this physical line to the current group. The default produces flat rows.
     /// A language that needs more than this implements [`Language::place`].
@@ -116,8 +112,6 @@ pub trait Parser: Copy {
 }
 
 pub type LexState<L> = <<L as Language>::Lexer as Lexer>::State;
-pub type ParseState<L> = <<L as Language>::Parser as Parser>::State;
-pub type Checkpoint<L> = (LexState<L>, ParseState<L>);
 
 /// Where a line goes among the branches that are open before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

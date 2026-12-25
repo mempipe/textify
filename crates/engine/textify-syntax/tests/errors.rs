@@ -96,8 +96,7 @@ impl Lexer for Fields {
 impl Parser for Fields {
     type Token = Part;
     type Kind = Line;
-    type State = ();
-    fn parse(self, _: &[u16], tokens: &[Token<Part>], _: &mut ()) -> Syntax<Line> {
+    fn parse(self, _: &[u16], tokens: &[Token<Part>]) -> Syntax<Line> {
         let kind = match tokens.first().map(|t| t.kind) {
             Some(Key) => Line::Field,
             Some(Value | Quote) => Line::Text,
@@ -188,7 +187,7 @@ fn an_error_moves_with_its_line() {
     let next = d.edit(0..0, &u("x=y\n")).unwrap();
     assert_eq!(next.diagnostics(), [error(MissingValue, 6..6)]);
     // The line keeps its tokens, and with them its error.
-    assert_eq!((next.lexed, next.rebuilt), (1, 1));
+    assert_eq!(next.rebuilt, 1);
     let (old, new) = (d.line(0).unwrap().1, next.line(1).unwrap().1);
     assert!(Arc::ptr_eq(old, new));
 }

@@ -53,8 +53,7 @@ struct RecordParser;
 impl Parser for RecordParser {
     type Token = Part;
     type Kind = Record;
-    type State = ();
-    fn parse(self, _: &[u16], tokens: &[Token<Part>], _: &mut ()) -> Syntax<Record> {
+    fn parse(self, _: &[u16], tokens: &[Token<Part>]) -> Syntax<Record> {
         let mut kinds = tokens.iter().map(|t| t.kind);
         let kind = match (kinds.next(), kinds.next()) {
             (Some(Part::Key), Some(Part::Equals)) => Record::Pair,
@@ -86,7 +85,7 @@ fn main() {
     let after = before
         .replace(&value, &"Stan Chang".encode_utf16().collect::<Vec<_>>())
         .unwrap();
-    assert_eq!((after.lexed, after.rebuilt, after.suffix), (1, 1, 1));
+    assert_eq!((after.rebuilt, after.suffix), (1, 1));
     assert!(
         before
             .red()
