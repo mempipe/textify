@@ -109,6 +109,7 @@ pub trait Parser: Copy {
     ) -> Syntax<Self::Kind>;
     /// Return a nesting level to open an indentation branch. None attaches
     /// this physical line to the current group. The default produces flat rows.
+    /// A language that needs more than this implements [`Language::place`].
     fn branch(self, _: &Syntax<Self::Kind>) -> Option<usize> {
         None
     }
@@ -118,6 +119,18 @@ pub type LexState<L> = <<L as Language>::Lexer as Lexer>::State;
 pub type ParseState<L> = <<L as Language>::Parser as Parser>::State;
 pub type Checkpoint<L> = (LexState<L>, ParseState<L>);
 
+/// Where a line goes among the branches that are open before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// In the innermost branch.
+    Stays,
+    /// First in a new branch at this level. Those at this level and deeper end.
+    Opens(usize),
+    /// After the branches at this level and deeper, which end. The next line
+    /// can't stay, and its level can't be higher.
+    Ends(usize),
+}
+
 pub trait Language: Copy {
     type Token: TokenKind;
     type Syntax: Copy + Debug + Eq;
@@ -125,4 +138,9 @@ pub trait Language: Copy {
     type Parser: Parser<Token = Self::Token, Kind = Self::Syntax>;
     fn lexer(self) -> Self::Lexer;
     fn parser(self) -> Self::Parser;
+    /// Where a line goes, given the lexer's state before it. The default opens
+    /// the branches that [`Parser::branch`] does.
+    fn place(self, s: &Syntax<Self::Syntax>, _before: LexState<Self>) -> Place {
+        self.parser().branch(s).map_or(Place::Stays, Place::Opens)
+    }
 }

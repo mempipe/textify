@@ -4,7 +4,7 @@ import {Decoration, ViewPlugin, WidgetType} from '@codemirror/view'
 import {openEditor} from '@mempipe/textify'
 
 const classes = {
-  Label: 'label', Name: 'label', Value: 'label', Scalar: 'label', Quoted: 'label', String: 'label',
+  Header: 'label', Label: 'label', Name: 'label', Value: 'label', Scalar: 'label', Quoted: 'label', String: 'label',
   Keyword: 'keyword', Section: 'keyword', Tag: 'keyword', Key: 'keyword',
   Id: 'name', Reference: 'name', True: 'name', False: 'name', Null: 'name',
   Start: 'value', End: 'value', Number: 'value',

@@ -4,7 +4,7 @@
 //! feature its lines are lexed as YAML. Without it they are `Code`.
 #[cfg(feature = "mermaid")]
 use textify_mermaid::{MermaidLexer, MermaidParser, MermaidSyntax, MermaidToken as M};
-use textify_syntax::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
+use textify_syntax::{Language, Lexer, Parser, Place, Syntax, Token, TokenKind, TokenSink};
 #[cfg(feature = "yaml")]
 use textify_yaml::{YamlLexer, YamlParser, YamlSyntax, YamlToken as Y};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,7 +156,30 @@ impl Language for Markdown {
     fn parser(self) -> MarkdownParser {
         MarkdownParser
     }
+    fn place(self, s: &Syntax<MarkdownSyntax>, before: Mode) -> Place {
+        use MarkdownSyntax as N;
+        // The same line can mean something else in a fence or in frontmatter.
+        let prose = matches!(before, Mode::Start | Mode::Prose);
+        match s.kind {
+            N::Heading => Place::Opens(s.level),
+            N::Fence if prose => Place::Opens(FENCE),
+            N::Fence => Place::Ends(INSIDE),
+            N::Paragraph | N::Trivia if prose => Place::Ends(FENCE),
+            #[cfg(feature = "mermaid")]
+            N::Guest(kind) => {
+                let level = s.level;
+                MermaidParser
+                    .branch(&Syntax { kind, level })
+                    .map_or(Place::Stays, |level| Place::Opens(INSIDE + level))
+            }
+            _ => Place::Stays,
+        }
+    }
 }
+// A heading's level is its number of `#`, up to 6. An opening fence is below
+// them, and its closing fence and a diagram's own levels are inside it.
+const FENCE: usize = 7;
+const INSIDE: usize = 8;
 /// A guest's error with no width is syntax it is missing.
 #[cfg(any(feature = "mermaid", feature = "yaml"))]
 fn forward(out: &mut TokenSink<MarkdownToken>, kind: MarkdownToken, width: usize) {
@@ -252,26 +275,15 @@ impl Lexer for MarkdownLexer {
 impl Parser for MarkdownParser {
     type Token = MarkdownToken;
     type Kind = MarkdownSyntax;
-    type State = bool; // guest header consumed
-    fn parse(
-        self,
-        _: &[u16],
-        t: &[Token<MarkdownToken>],
-        state: &mut bool,
-    ) -> Syntax<MarkdownSyntax> {
+    type State = ();
+    fn parse(self, _: &[u16], t: &[Token<MarkdownToken>], _: &mut ()) -> Syntax<MarkdownSyntax> {
         use MarkdownSyntax as N;
         // A closing fence may carry a missing guest token at its start.
         let first = t.iter().find(|t| t.width > 0).unwrap();
         let kind = match first.kind {
-            CodeFence | EndFence => {
-                *state = false;
-                N::Fence
-            }
+            CodeFence | EndFence => N::Fence,
             #[cfg(feature = "mermaid")]
-            MermaidFence => {
-                *state = false;
-                N::Fence
-            }
+            MermaidFence => N::Fence,
             #[cfg(feature = "mermaid")]
             Guest(_) => {
                 let mapped = t.iter().map(|t| {
@@ -283,7 +295,7 @@ impl Parser for MarkdownParser {
                         width: t.width,
                     }
                 });
-                let guest = MermaidParser.classify(mapped, state);
+                let guest = MermaidParser.classify(mapped);
                 return Syntax {
                     kind: N::Guest(guest.kind),
                     level: guest.level,

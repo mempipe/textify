@@ -41,7 +41,7 @@
 100..101 mermaid.Eol < mermaid.Trivia < mermaid.Document
 101..122 mermaid.Comment < mermaid.Trivia < mermaid.Document
 122..123 mermaid.Eol < mermaid.Trivia < mermaid.Document
-123..128 mermaid.Label < mermaid.Header < mermaid.Document
+123..128 mermaid.Header < mermaid.Header < mermaid.Document
 128..129 mermaid.Eol < mermaid.Header < mermaid.Document
 129..131 mermaid.Indent < mermaid.Directive < mermaid.Document
 131..136 mermaid.Keyword < mermaid.Directive < mermaid.Document

@@ -52,6 +52,7 @@ const SOURCES: &[&str] = &[
     "---\r\ntitle: \"open\r\n# Plan\r\n```mermaid\r\n---\r\nmindmap\r\n  root\r\n~~~\r\n---\r\n```\r\n---\r\n",
     "# Plan\n```\n---\ncode\n```\n```mermaid\nmindmap\n---\n  root\n```\n",
     "# Plan\n```mermaid\ngantt\n  section S\n  T :a1, 2026-12-01, 3d\n  U :after a1, 1d\n  weekday monday\n```\n",
+    "a\n# A\n\n### B\nb\n```js\n# c\n\nd\n```\n\n## C\n```mermaid\nmindmap\n\n  r\n    s\n```\n# D\n```\n\ne\n",
 ];
 /// Characters that open, close or move a construct.
 const PIECES: &[&str] = &[
@@ -70,6 +71,7 @@ const PIECES: &[&str] = &[
     "~~~\n",
     "#",
     "# ",
+    "\n## ",
     ": ",
     ":",
     ",",
@@ -170,6 +172,28 @@ fn a_frontmatter_edit_leaves_the_rest_alone() {
             assert!(Arc::ptr_eq(d.line(i).unwrap().1, next.line(i).unwrap().1))
         }
     }
+}
+
+#[test]
+fn a_heading_edit_parses_one_line() {
+    let mut source = String::from("# Plan\n");
+    for i in 0..5_000 {
+        source += &format!("## Part {i}\ntext\n```\ncode\n\n```\n")
+    }
+    let mut text = u(&source);
+    let d = Document::new(Markdown, &text);
+    // The parts are inside `# Plan`, then beside it, then inside it again.
+    let beside = replace(&d, &mut text, 0..0, &u("#"));
+    let inside = replace(&beside, &mut text, 0..1, &[]);
+    for next in [&beside, &inside] {
+        assert_eq!((next.rebuilt, next.lexed), (1, 1));
+    }
+    let part = |d: &Document<Markdown>, path: &[usize]| {
+        path.iter()
+            .fold(d.green().clone(), |g, &i| g.child(i).unwrap().1)
+    };
+    assert!(part(&d, &[0, 4_000]).shares(&part(&beside, &[4_000])));
+    assert!(part(&d, &[0, 4_000]).shares(&part(&inside, &[0, 4_000])));
 }
 
 #[cfg(feature = "mermaid")]

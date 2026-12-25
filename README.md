@@ -175,10 +175,10 @@ console.log(chart.diagnostics(6, 29))
 
 - **Missing syntax has `from` equal to `to`**, and is found at either end of a range too. An error with text, such as `Unexpected`, covers that text.
 - **A token has a `language`** as well as a `kind`. In a Markdown note, a fenced diagram's tokens are `mermaid` and frontmatter's are `yaml`. An `Item` is a topic in Mermaid and a list entry in YAML. The names are in [`kinds.mjs`](packages/textify-wasm/src/kinds.mjs).
-- **A diagram in a Markdown fence has no branches.** Its path goes from the line to the note, so a topic's parents aren't in it.
+- **In a Markdown note, a path goes on** from a topic's parents to its fence and its headings.
 - **To change what you read, pass the version you read it from:** `doc.apply(changes, {base: version})`. If the text has changed since, that throws.
 
-`tree()` returns the document. Each line or group has `children`, and a token doesn't. In a mindmap or Gantt chart, a `Branch` is a line, then everything inside it:
+`tree()` returns the document. Each line or group has `children`, and a token doesn't. In Mermaid and Markdown, a `Branch` is a line, then everything inside it. That line is a topic, a section, a heading or an opening fence:
 
 ```js
 const text = 'mindmap\n  Plan\n    Docs\n    Demo\n'
@@ -196,7 +196,8 @@ console.log(JSON.stringify(topics(openEditor(module, text, 'mermaid').tree())))
 ```
 
 - **Read it again after an edit.** It takes about 0.1 ms for a mindmap of 100 topics, and 2 to 5 ms for 100,000 units.
-- **Markdown and frontmatter have no branches.** Their lines are all directly under the document, and so are the lines of a diagram in a fence.
+- **A fence is one branch**, up to its closing line. A diagram inside it has the same branches as in a file of its own.
+- **Frontmatter has no branches.** Its lines are all directly under the document, or under the fence of its diagram.
 - **An error for what a diagram never closes isn't in the tree**, such as a quoted label without its last quote. `diagnostics()` has it.
 
 An application that keeps tokens for the whole text, such as a list of errors, can update only what an edit changed:
@@ -211,7 +212,7 @@ You then have the tokens of the new text. After `openEditor`, the one range is t
 - **Keep only what you show, such as names and not spaces.** Moving a token costs about as much as reading one. If you keep every token and do little with each, reading them all again can be as fast. For 100,000 units of Mermaid or Markdown, both take 1 to 2 ms.
 - **A range can hold tokens that stayed the same.** It covers whatever was parsed again, such as a line.
 - **An edit can change syntax far away.** Without its first `[`, a JSON list also has a wrong `]` at its end. The two ranges are separate.
-- **What encloses a token can change without a range for it.** When you indent a mindmap topic, the topics below it can get another parent. Read `tree()` again if you need the nesting.
+- **What encloses a token can change without a range for it.** When you indent a mindmap topic or change a heading's level, what is below it can get another parent. Read `tree()` again if you need the nesting.
 - **JSON's list of errors stops at 128.** Look for errors among the tokens instead if you keep all of them.
 
 In Rust, `textify-session` has the same queries, and `apply_to` takes the version.

@@ -1,6 +1,6 @@
 //! A green element has a width, with no parent or absolute position. A red
 //! occurrence adds a snapshot, parent path, index, and absolute start.
-use super::{Arc, Document, Language, Line, sequence::*};
+use super::{Arc, Document, Language, Line, Place, sequence::*};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind<K, N> {
     Document,
@@ -51,6 +51,12 @@ impl<L: Language> Green<L> {
             Data::Group(Group::Branch, s) => self_line(at(s.as_ref().unwrap(), 0).1).level(),
             Data::Single(row) => row.level(),
             _ => None,
+        }
+    }
+    fn level(&self) -> Option<usize> {
+        match &self.0 {
+            Data::Physical(row) => row.level(),
+            _ => self.branch_level(),
         }
     }
     pub fn width(&self) -> usize {
@@ -329,7 +335,7 @@ fn substitute<L: Language>(
         n = next;
         pos -= offset;
     }
-    if pos != 0 || width != n.width() || line.level() != self_line(&n).level() {
+    if pos != 0 || width != n.width() || line.place() != self_line(&n).place() {
         return None;
     }
     let mut g = Green(Data::Physical(line.clone()));
@@ -348,6 +354,14 @@ pub(crate) fn patch<L: Language>(
     to: usize,
     lines: &[Arc<Line<L>>],
 ) -> Green<L> {
+    // Grafting relies on this.
+    debug_assert!(
+        lines.windows(2).all(|w| match w[0].place() {
+            Place::Ends(max) => w[1].level().is_some_and(|next| next <= max),
+            _ => true,
+        }),
+        "a line stays or is deeper after one that ended branches"
+    );
     if from < to
         && lines.len() == 1
         && let Some(g) = substitute(old, from, to - from, &lines[0])
@@ -387,6 +401,8 @@ pub(crate) fn patch<L: Language>(
     for (i, row) in lines.iter().enumerate() {
         if let Some(level) = row.level() {
             close(&mut stack, Some(level));
+        }
+        if let Place::Opens(level) = row.place() {
             if i + 1 == lines.len() && to == old.width()
                 || lines
                     .get(i + 1)
@@ -408,7 +424,7 @@ pub(crate) fn patch<L: Language>(
             .pending
             .push(Green(Data::Physical(row.clone())));
     }
-    // Expose only boundary paths. Indentation is nonincreasing in each
+    // Expose only boundary paths. Levels are nonincreasing in each
     // sibling run, so binary search can graft whole unaffected sequences.
     let mut tails = vec![];
     let mut n = old.clone();
@@ -428,14 +444,14 @@ pub(crate) fn patch<L: Language>(
     for tail in tails.into_iter().rev() {
         let mut rest = tail;
         while let Some(t) = rest {
-            if let Some(level) = at(&t, 0).1.branch_level() {
+            if let Some(level) = at(&t, 0).1.level() {
                 close(&mut stack, Some(level))
             }
             let f = stack.last_mut().unwrap();
             let fits = |i| {
                 at(&t, i)
                     .1
-                    .branch_level()
+                    .level()
                     .is_none_or(|level| Some(level) > f.level)
             };
             let mut hi = t.count;

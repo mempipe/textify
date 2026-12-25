@@ -86,7 +86,7 @@ fn a_line_of_text_is_one_token() {
     assert_eq!(
         tokens("flowchart LR\n  A[x] :a1, 3d\n\n%% c\n"),
         [
-            "Label(flowchart LR)",
+            "Header(flowchart LR)",
             "Literal(  A[x] :a1, 3d)",
             "",
             "Literal(%% c)"

@@ -55,8 +55,6 @@ impl OutlineWire for Document<Outline> {
                 start as u32,
                 mode_id(row.before().0),
                 mode_id(row.after().0),
-                row.before().1 as u32,
-                row.after().1 as u32,
             ]);
         }
         let mut stack = vec![(self.green().clone(), 0usize)];

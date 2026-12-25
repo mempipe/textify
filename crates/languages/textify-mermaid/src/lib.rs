@@ -55,11 +55,13 @@ pub enum MermaidToken {
     MissingClose,
     MissingLabel,
     MissingDelimiter,
+    /// The line that says which diagram this is.
+    Header,
     #[cfg(feature = "yaml")]
     Yaml(YamlToken),
 }
 use MermaidToken::*;
-const OWN: [MermaidToken; 34] = [
+const OWN: [MermaidToken; 35] = [
     Label,
     Id,
     Open,
@@ -94,6 +96,7 @@ const OWN: [MermaidToken; 34] = [
     MissingClose,
     MissingLabel,
     MissingDelimiter,
+    Header,
 ];
 #[cfg(feature = "yaml")]
 const KINDS: [MermaidToken; OWN.len() + YamlToken::ALL.len()] = {
@@ -149,6 +152,7 @@ impl TokenKind for MermaidToken {
             MissingClose => 31,
             MissingLabel => 32,
             MissingDelimiter => 33,
+            Header => 34,
             #[cfg(feature = "yaml")]
             Yaml(k) => OWN.len() as u16 + k.id(),
         }
@@ -597,7 +601,7 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
                 emit(Comment, width);
                 return Content(Mode::Head);
             }
-            emit(Label, width);
+            emit(Header, width);
             if eq(text, MINDMAP) {
                 Content(Mode::Body)
             } else if text.get(..GANTT.len()).is_some_and(|w| eq(w, GANTT))
@@ -630,7 +634,7 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
 }
 
 impl Parser for MermaidParser {
-    type State = bool;
+    type State = ();
     type Token = MermaidToken;
     type Kind = MermaidSyntax;
     fn branch(self, s: &Syntax<MermaidSyntax>) -> Option<usize> {
@@ -640,13 +644,8 @@ impl Parser for MermaidParser {
             _ => None,
         }
     }
-    fn parse(
-        self,
-        _: &[u16],
-        tokens: &[Token<MermaidToken>],
-        ready: &mut bool,
-    ) -> Syntax<MermaidSyntax> {
-        self.classify(tokens.iter().copied(), ready)
+    fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>], _: &mut ()) -> Syntax<MermaidSyntax> {
+        self.classify(tokens.iter().copied())
     }
 }
 impl MermaidParser {
@@ -654,7 +653,6 @@ impl MermaidParser {
     pub fn classify(
         self,
         tokens: impl Iterator<Item = Token<MermaidToken>>,
-        ready: &mut bool,
     ) -> Syntax<MermaidSyntax> {
         let mut tokens = tokens.peekable();
         #[cfg(feature = "yaml")]
@@ -691,12 +689,7 @@ impl MermaidParser {
         let kind = match first {
             None | Some(Comment | Literal | Fence | Close) => MermaidSyntax::Trivia,
             Some(Dashes) => MermaidSyntax::Delimiter,
-            // The lexer reads the first line with content as the header,
-            // whatever diagram it names.
-            _ if !*ready => {
-                *ready = true;
-                MermaidSyntax::Header
-            }
+            Some(Header) => MermaidSyntax::Header,
             Some(Unexpected) => MermaidSyntax::Error,
             Some(Section) => MermaidSyntax::Section,
             Some(Keyword) => MermaidSyntax::Directive,

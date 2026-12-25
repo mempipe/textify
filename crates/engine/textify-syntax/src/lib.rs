@@ -42,13 +42,20 @@ pub struct Line<L: Language> {
     pub source: Text,
     pub tokens: Arc<Layout<L::Token>>,
     pub syntax: Syntax<L::Syntax>,
-    parser: L::Parser,
+    language: L,
     before: Checkpoint<L>,
     after: Checkpoint<L>,
 }
 impl<L: Language> Line<L> {
+    fn place(&self) -> Place {
+        self.language.place(&self.syntax, self.before.0)
+    }
+    /// The branches at this level and deeper end before this line.
     fn level(&self) -> Option<usize> {
-        self.parser.branch(&self.syntax)
+        match self.place() {
+            Place::Stays => None,
+            Place::Opens(level) | Place::Ends(level) => Some(level),
+        }
     }
     pub fn before(&self) -> Checkpoint<L> {
         self.before
@@ -114,7 +121,7 @@ fn scan<L: Language>(
         source,
         tokens,
         syntax,
-        parser: lang.parser(),
+        language: lang,
         before,
         after: *state,
     })
