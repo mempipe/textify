@@ -149,7 +149,6 @@ Each function takes a compiled module:
 - **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`. It can also [say what the text is](#read-the-syntax).
 - **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
 - **`openOutline`** does the same for a Mermaid mindmap or Gantt chart. It uses `lines.wasm` or `syntax.wasm`.
-- **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`. It only finds fences that start with exactly three marks, at the start of a line.
 - **`openVersions`** is `openEditor` for a host whose own state never changes, such as CodeMirror's. See [Keep older versions](#keep-older-versions).
 
 ### Read the syntax
