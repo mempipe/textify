@@ -26,8 +26,8 @@ enum Record {
 }
 
 #[derive(Copy, Clone)]
-struct RecordLexer;
-impl Lexer for RecordLexer {
+struct Records;
+impl Lexer for Records {
     type Kind = Part;
     type State = ();
     fn lex(self, line: &[u16], _: &mut (), out: &mut TokenSink<Part>) {
@@ -46,14 +46,12 @@ impl Lexer for RecordLexer {
     }
 }
 
-#[derive(Copy, Clone)]
-struct Records;
 impl Language for Records {
     type Token = Part;
     type Syntax = Record;
-    type Lexer = RecordLexer;
-    fn lexer(self) -> RecordLexer {
-        RecordLexer
+    type Lexer = Self;
+    fn lexer(self) -> Self {
+        self
     }
     fn parse(self, _: &[u16], tokens: &[Token<Part>]) -> Syntax<Record> {
         let mut kinds = tokens.iter().map(|t| t.kind);

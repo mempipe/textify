@@ -35,7 +35,7 @@ A line language no longer has a `Parser`. It implements `Lexer` and `Language`.
 
 - In Rust, move `parse` to `Language`, and remove `type Parser` and `parser()`. `parse` takes only the line and its tokens. State that carries over from one line to the next belongs in the lexer.
 - In Rust, `Language::place` replaces `Parser::branch`. Return `Place::Opens(level)` for `Some(level)`, and `Place::Stays` for `None`. A language without nesting can leave `place` out.
-- In Rust, `MarkdownParser`, `MermaidParser` and `YamlParser` are gone. `classify` is now on `Mermaid` and `Yaml`.
+- In Rust, `Markdown`, `Mermaid` and `Yaml` replace their separate lexer and parser types, such as `MermaidLexer` and `MermaidParser`. For example, call `Mermaid.scan` and `Mermaid.classify`.
 - In Rust, `Line::before` and `Line::after` return the lexer's state alone, as a `LexState`. `Checkpoint` and `ParseState` are gone.
 - In Rust, `Document::lexed` is gone. Use `rebuilt`, which it would always equal.
 - In JavaScript, `stats()` of `openOutline` has no `lexed`. Use `parsed`, which it would always equal.

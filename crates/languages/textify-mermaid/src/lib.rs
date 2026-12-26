@@ -7,7 +7,7 @@
 //! and not in the tree.
 use textify_syntax::{Language, Lexer, Place, Syntax, Token, TokenKind, TokenSink};
 #[cfg(feature = "yaml")]
-use textify_yaml::{YamlLexer, YamlSyntax, YamlToken};
+use textify_yaml::{YamlSyntax, YamlToken};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MermaidToken {
     Label,
@@ -266,8 +266,6 @@ mod mindmap;
 use gantt::GANTT;
 #[derive(Clone, Copy)]
 pub struct Mermaid;
-#[derive(Clone, Copy)]
-pub struct MermaidLexer;
 type Sink = TokenSink<MermaidToken>;
 
 const MINDMAP: &[u8] = b"mindmap";
@@ -448,9 +446,9 @@ fn delimiter(line: &[u16]) -> bool {
 impl Language for Mermaid {
     type Token = MermaidToken;
     type Syntax = MermaidSyntax;
-    type Lexer = MermaidLexer;
-    fn lexer(self) -> MermaidLexer {
-        MermaidLexer
+    type Lexer = Self;
+    fn lexer(self) -> Self {
+        self
     }
     fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>]) -> Syntax<MermaidSyntax> {
         self.classify(tokens.iter().copied())
@@ -463,7 +461,7 @@ impl Language for Mermaid {
         }
     }
 }
-impl Lexer for MermaidLexer {
+impl Lexer for Mermaid {
     type State = LexerState;
     type Kind = MermaidToken;
     fn end(self, state: LexerState) -> Option<MermaidToken> {
@@ -487,7 +485,7 @@ impl Lexer for MermaidLexer {
         })
     }
 }
-impl MermaidLexer {
+impl Mermaid {
     /// Map guest tokens directly into a host sink. Optional pieces may have
     /// width zero. An error with width zero is missing syntax.
     pub fn scan(
@@ -520,7 +518,7 @@ impl MermaidLexer {
             }
             #[cfg(feature = "yaml")]
             Front(mut yaml) => {
-                YamlLexer.scan(src, &mut yaml, &mut |k, w| emit(Yaml(k), w));
+                textify_yaml::Yaml.scan(src, &mut yaml, &mut |k, w| emit(Yaml(k), w));
                 *state = Front(yaml);
                 return;
             }

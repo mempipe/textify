@@ -87,8 +87,6 @@ fn small(n: usize) -> u8 {
 }
 #[derive(Clone, Copy)]
 pub struct Yaml;
-#[derive(Clone, Copy)]
-pub struct YamlLexer;
 
 const BOM: u16 = 0xfeff;
 fn is(c: u16, set: &[u8]) -> bool {
@@ -334,7 +332,7 @@ impl<'a> Scan<'a> {
         depth
     }
 }
-impl YamlLexer {
+impl Yaml {
     /// Lex one line for a language that embeds this one, which maps each token
     /// into its own kind.
     pub fn scan(self, src: &[u16], mode: &mut Mode, emit: &mut dyn FnMut(YamlToken, usize)) {
@@ -372,7 +370,7 @@ impl YamlLexer {
         (scan.emit)(Eol, src.len() - line.len())
     }
 }
-impl Lexer for YamlLexer {
+impl Lexer for Yaml {
     type State = Mode;
     type Kind = YamlToken;
     fn lex(self, src: &[u16], mode: &mut Mode, tokens: &mut TokenSink<YamlToken>) {
@@ -381,7 +379,7 @@ impl Lexer for YamlLexer {
 }
 impl Yaml {
     /// Name the line that a language embedding this one has lexed with
-    /// [`YamlLexer::scan`].
+    /// [`Yaml::scan`].
     pub fn classify(self, tokens: impl Iterator<Item = Token<YamlToken>>) -> Syntax<YamlSyntax> {
         let mut tokens = tokens.peekable();
         let level = match tokens.peek() {
@@ -409,9 +407,9 @@ impl Yaml {
 impl Language for Yaml {
     type Token = YamlToken;
     type Syntax = YamlSyntax;
-    type Lexer = YamlLexer;
-    fn lexer(self) -> YamlLexer {
-        YamlLexer
+    type Lexer = Self;
+    fn lexer(self) -> Self {
+        self
     }
     fn parse(self, _: &[u16], tokens: &[Token<YamlToken>]) -> Syntax<YamlSyntax> {
         self.classify(tokens.iter().copied())
