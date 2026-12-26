@@ -10,8 +10,8 @@ three answers for a line:
 - `Opens(level)`: the branches at that level and deeper end, and a new one opens.
 - `Ends(level)`: those branches end, and none opens.
 
-A language whose lines only stay or open can keep implementing `Parser::branch`,
-as Mermaid and YAML do. `place` uses it unless the language says otherwise.
+`place` is the only way for a language to say how its lines nest. By default
+every line stays.
 
 In Markdown:
 

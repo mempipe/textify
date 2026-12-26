@@ -3,10 +3,10 @@
 //! A file may start with frontmatter, between two `---` lines. With the `yaml`
 //! feature its lines are lexed as YAML. Without it they are `Code`.
 #[cfg(feature = "mermaid")]
-use textify_mermaid::{MermaidLexer, MermaidParser, MermaidSyntax, MermaidToken as M};
-use textify_syntax::{Language, Lexer, Parser, Place, Syntax, Token, TokenKind, TokenSink};
+use textify_mermaid::{Mermaid, MermaidLexer, MermaidSyntax, MermaidToken as M};
+use textify_syntax::{Language, Lexer, Place, Syntax, Token, TokenKind, TokenSink};
 #[cfg(feature = "yaml")]
-use textify_yaml::{YamlLexer, YamlParser, YamlSyntax, YamlToken as Y};
+use textify_yaml::{YamlLexer, YamlSyntax, YamlToken as Y};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkdownToken {
     Text,
@@ -143,18 +143,66 @@ pub enum Mode {
 pub struct Markdown;
 #[derive(Clone, Copy)]
 pub struct MarkdownLexer;
-#[derive(Clone, Copy)]
-pub struct MarkdownParser;
 impl Language for Markdown {
     type Token = MarkdownToken;
     type Syntax = MarkdownSyntax;
     type Lexer = MarkdownLexer;
-    type Parser = MarkdownParser;
     fn lexer(self) -> MarkdownLexer {
         MarkdownLexer
     }
-    fn parser(self) -> MarkdownParser {
-        MarkdownParser
+    fn parse(self, _: &[u16], t: &[Token<MarkdownToken>]) -> Syntax<MarkdownSyntax> {
+        use MarkdownSyntax as N;
+        // A closing fence may carry a missing guest token at its start.
+        let first = t.iter().find(|t| t.width > 0).unwrap();
+        let kind = match first.kind {
+            CodeFence | EndFence => N::Fence,
+            #[cfg(feature = "mermaid")]
+            MermaidFence => N::Fence,
+            #[cfg(feature = "mermaid")]
+            Guest(_) => {
+                let mapped = t.iter().map(|t| {
+                    let Guest(kind) = t.kind else {
+                        unreachable!("guest line mixed with host tokens")
+                    };
+                    Token {
+                        kind,
+                        width: t.width,
+                    }
+                });
+                let guest = Mermaid.classify(mapped);
+                return Syntax {
+                    kind: N::Guest(guest.kind),
+                    level: guest.level,
+                };
+            }
+            #[cfg(feature = "yaml")]
+            Yaml(_) => {
+                let guest = textify_yaml::Yaml.classify(t.iter().map(|t| {
+                    let Yaml(kind) = t.kind else {
+                        unreachable!("frontmatter line mixed with host tokens")
+                    };
+                    Token {
+                        kind,
+                        width: t.width,
+                    }
+                }));
+                return Syntax {
+                    kind: N::Yaml(guest.kind),
+                    level: guest.level,
+                };
+            }
+            Hashes => {
+                return Syntax {
+                    kind: N::Heading,
+                    level: t[0].width,
+                };
+            }
+            Dashes => N::Delimiter,
+            Code => N::Code,
+            Eol => N::Trivia,
+            Text => N::Paragraph,
+        };
+        Syntax { kind, level: 0 }
     }
     fn place(self, s: &Syntax<MarkdownSyntax>, before: Mode) -> Place {
         use MarkdownSyntax as N;
@@ -167,10 +215,15 @@ impl Language for Markdown {
             N::Paragraph | N::Trivia if prose => Place::Ends(FENCE),
             #[cfg(feature = "mermaid")]
             N::Guest(kind) => {
+                let Mode::Mermaid(guest) = before else {
+                    unreachable!("guest line outside a diagram")
+                };
                 let level = s.level;
-                MermaidParser
-                    .branch(&Syntax { kind, level })
-                    .map_or(Place::Stays, |level| Place::Opens(INSIDE + level))
+                match Mermaid.place(&Syntax { kind, level }, guest) {
+                    Place::Stays => Place::Stays,
+                    Place::Opens(level) => Place::Opens(INSIDE + level),
+                    Place::Ends(level) => Place::Ends(INSIDE + level),
+                }
             }
             _ => Place::Stays,
         }
@@ -270,64 +323,6 @@ impl Lexer for MarkdownLexer {
             }
         }
         out.emit(Eol, src.len() - s.len())
-    }
-}
-impl Parser for MarkdownParser {
-    type Token = MarkdownToken;
-    type Kind = MarkdownSyntax;
-    fn parse(self, _: &[u16], t: &[Token<MarkdownToken>]) -> Syntax<MarkdownSyntax> {
-        use MarkdownSyntax as N;
-        // A closing fence may carry a missing guest token at its start.
-        let first = t.iter().find(|t| t.width > 0).unwrap();
-        let kind = match first.kind {
-            CodeFence | EndFence => N::Fence,
-            #[cfg(feature = "mermaid")]
-            MermaidFence => N::Fence,
-            #[cfg(feature = "mermaid")]
-            Guest(_) => {
-                let mapped = t.iter().map(|t| {
-                    let Guest(kind) = t.kind else {
-                        unreachable!("guest line mixed with host tokens")
-                    };
-                    Token {
-                        kind,
-                        width: t.width,
-                    }
-                });
-                let guest = MermaidParser.classify(mapped);
-                return Syntax {
-                    kind: N::Guest(guest.kind),
-                    level: guest.level,
-                };
-            }
-            #[cfg(feature = "yaml")]
-            Yaml(_) => {
-                let guest = YamlParser.classify(t.iter().map(|t| {
-                    let Yaml(kind) = t.kind else {
-                        unreachable!("frontmatter line mixed with host tokens")
-                    };
-                    Token {
-                        kind,
-                        width: t.width,
-                    }
-                }));
-                return Syntax {
-                    kind: N::Yaml(guest.kind),
-                    level: guest.level,
-                };
-            }
-            Hashes => {
-                return Syntax {
-                    kind: N::Heading,
-                    level: t[0].width,
-                };
-            }
-            Dashes => N::Delimiter,
-            Code => N::Code,
-            Eol => N::Trivia,
-            Text => N::Paragraph,
-        };
-        Syntax { kind, level: 0 }
     }
 }
 

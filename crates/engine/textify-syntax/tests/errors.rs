@@ -4,7 +4,7 @@
 //! quote and right inside one.
 use std::sync::Arc;
 use textify_syntax::{
-    Diagnostic, Document, Green, Kind, Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink,
+    Diagnostic, Document, Green, Kind, Language, Lexer, Syntax, Token, TokenKind, TokenSink,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,9 +93,13 @@ impl Lexer for Fields {
         out.emit(End, end)
     }
 }
-impl Parser for Fields {
+impl Language for Fields {
     type Token = Part;
-    type Kind = Line;
+    type Syntax = Line;
+    type Lexer = Fields;
+    fn lexer(self) -> Fields {
+        self
+    }
     fn parse(self, _: &[u16], tokens: &[Token<Part>]) -> Syntax<Line> {
         let kind = match tokens.first().map(|t| t.kind) {
             Some(Key) => Line::Field,
@@ -103,18 +107,6 @@ impl Parser for Fields {
             _ => Line::Other,
         };
         Syntax { kind, level: 0 }
-    }
-}
-impl Language for Fields {
-    type Token = Part;
-    type Syntax = Line;
-    type Lexer = Fields;
-    type Parser = Fields;
-    fn lexer(self) -> Fields {
-        self
-    }
-    fn parser(self) -> Fields {
-        self
     }
 }
 
@@ -211,12 +203,11 @@ fn a_lexer_that_never_advances_is_stopped() {
         type Token = Part;
         type Syntax = Line;
         type Lexer = Stuck;
-        type Parser = Fields;
         fn lexer(self) -> Stuck {
             self
         }
-        fn parser(self) -> Fields {
-            Fields
+        fn parse(self, line: &[u16], tokens: &[Token<Part>]) -> Syntax<Line> {
+            Fields.parse(line, tokens)
         }
     }
     Document::new(Stuck, &u("1"));
@@ -238,12 +229,11 @@ fn a_missing_token_is_an_error() {
         type Token = Part;
         type Syntax = Line;
         type Lexer = Empty;
-        type Parser = Fields;
         fn lexer(self) -> Empty {
             self
         }
-        fn parser(self) -> Fields {
-            Fields
+        fn parse(self, line: &[u16], tokens: &[Token<Part>]) -> Syntax<Line> {
+            Fields.parse(line, tokens)
         }
     }
     Document::new(Empty, &u("a"));

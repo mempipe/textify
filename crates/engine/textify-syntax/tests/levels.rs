@@ -2,7 +2,7 @@
 //! edit, the tree must equal a fresh parse's.
 use std::ops::Range;
 use textify_syntax::{
-    Document, ElementKind, Language, Lexer, Parser, Place, Syntax, Token, TokenKind, TokenSink,
+    Document, ElementKind, Language, Lexer, Place, Syntax, Token, TokenKind, TokenSink,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,9 +42,13 @@ impl Lexer for Levels {
         out.emit(Text, line.len())
     }
 }
-impl Parser for Levels {
+impl Language for Levels {
     type Token = Text;
-    type Kind = Line;
+    type Syntax = Line;
+    type Lexer = Levels;
+    fn lexer(self) -> Levels {
+        self
+    }
     fn parse(self, line: &[u16], _: &[Token<Text>]) -> Syntax<Line> {
         let (kind, level) = match line {
             [41, c, ..] => (Line::Ends, digit(*c)),
@@ -53,18 +57,6 @@ impl Parser for Levels {
             _ => unreachable!(),
         };
         Syntax { kind, level }
-    }
-}
-impl Language for Levels {
-    type Token = Text;
-    type Syntax = Line;
-    type Lexer = Levels;
-    type Parser = Levels;
-    fn lexer(self) -> Levels {
-        self
-    }
-    fn parser(self) -> Levels {
-        self
     }
     fn place(self, s: &Syntax<Line>, limit: Option<usize>) -> Place {
         match s.kind {

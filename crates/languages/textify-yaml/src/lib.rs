@@ -4,7 +4,7 @@
 //! document marker each open a branch, and the lines that belong to them are
 //! inside it. In `- key: value` the entries on the lines below are children of
 //! the `-` line, though YAML makes them siblings of `key`.
-use textify_syntax::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
+use textify_syntax::{Language, Lexer, Place, Syntax, Token, TokenKind, TokenSink};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
@@ -89,8 +89,6 @@ fn small(n: usize) -> u8 {
 pub struct Yaml;
 #[derive(Clone, Copy)]
 pub struct YamlLexer;
-#[derive(Clone, Copy)]
-pub struct YamlParser;
 
 const BOM: u16 = 0xfeff;
 fn is(c: u16, set: &[u8]) -> bool {
@@ -381,24 +379,7 @@ impl Lexer for YamlLexer {
         self.scan(src, mode, &mut |k, w| tokens.emit(k, w))
     }
 }
-impl Parser for YamlParser {
-    type Token = YamlToken;
-    type Kind = YamlSyntax;
-    /// A sequence may sit at the indentation of its key, so an entry opens its
-    /// branch one level above a dash at the same indentation.
-    fn branch(self, s: &Syntax<YamlSyntax>) -> Option<usize> {
-        match s.kind {
-            YamlSyntax::Marker => Some(0),
-            YamlSyntax::Entry => Some(2 * s.level + 1),
-            YamlSyntax::Item => Some(2 * s.level + 2),
-            _ => None,
-        }
-    }
-    fn parse(self, _: &[u16], tokens: &[Token<YamlToken>]) -> Syntax<YamlSyntax> {
-        self.classify(tokens.iter().copied())
-    }
-}
-impl YamlParser {
+impl Yaml {
     /// Name the line that a language embedding this one has lexed with
     /// [`YamlLexer::scan`].
     pub fn classify(self, tokens: impl Iterator<Item = Token<YamlToken>>) -> Syntax<YamlSyntax> {
@@ -429,11 +410,20 @@ impl Language for Yaml {
     type Token = YamlToken;
     type Syntax = YamlSyntax;
     type Lexer = YamlLexer;
-    type Parser = YamlParser;
     fn lexer(self) -> YamlLexer {
         YamlLexer
     }
-    fn parser(self) -> YamlParser {
-        YamlParser
+    fn parse(self, _: &[u16], tokens: &[Token<YamlToken>]) -> Syntax<YamlSyntax> {
+        self.classify(tokens.iter().copied())
+    }
+    /// A sequence may sit at the indentation of its key, so an entry opens its
+    /// branch one level above a dash at the same indentation.
+    fn place(self, s: &Syntax<YamlSyntax>, _: Mode) -> Place {
+        match s.kind {
+            YamlSyntax::Marker => Place::Opens(0),
+            YamlSyntax::Entry => Place::Opens(2 * s.level + 1),
+            YamlSyntax::Item => Place::Opens(2 * s.level + 2),
+            _ => Place::Stays,
+        }
     }
 }

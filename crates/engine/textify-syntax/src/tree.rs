@@ -475,7 +475,7 @@ pub(crate) fn empty<L: Language>() -> Green<L> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
+    use crate::{Lexer, Syntax, Token, TokenKind, TokenSink};
 
     // No language crate dependency. A single token forms a row, with the
     // first code unit deciding whether the row is a child or a root.
@@ -491,12 +491,17 @@ mod tests {
         type Token = Row;
         type Syntax = ();
         type Lexer = Row;
-        type Parser = Row;
         fn lexer(self) -> Row {
             self
         }
-        fn parser(self) -> Row {
-            self
+        fn parse(self, s: &[u16], _: &[Token<Row>]) -> Syntax<()> {
+            Syntax {
+                kind: (),
+                level: usize::from(s[0] == 32),
+            }
+        }
+        fn place(self, s: &Syntax<()>, _: ()) -> Place {
+            Place::Opens(s.level)
         }
     }
     impl Lexer for Row {
@@ -504,19 +509,6 @@ mod tests {
         type State = ();
         fn lex(self, s: &[u16], _: &mut (), out: &mut TokenSink<Row>) {
             out.emit(Row, s.len())
-        }
-    }
-    impl Parser for Row {
-        type Token = Row;
-        type Kind = ();
-        fn parse(self, s: &[u16], _: &[Token<Row>]) -> Syntax<()> {
-            Syntax {
-                kind: (),
-                level: usize::from(s[0] == 32),
-            }
-        }
-        fn branch(self, s: &Syntax<()>) -> Option<usize> {
-            Some(s.level)
         }
     }
     fn parse(s: &str) -> Document<Row> {
