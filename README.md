@@ -242,7 +242,7 @@ An element holds all of its text, with its marks and its line break. So a paragr
 
 These differ from CommonMark:
 
-- **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]`, `[^1]` and the inside of `[[a]]`.
+- **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]`, `[^1]` and the inside of `[[a]]`. A link can't hold another, so in `[see a[0]](address)` only `[0]` is one.
 - **At most 64 quotes and list items can be open at once.** Deeper marks are text.
 - **A tab belongs to one element.** When it is partly the space after an item's mark, all of it goes there.
 - **`&name;` is an `Entity` with any name.** Textify has no list of the names that exist.
