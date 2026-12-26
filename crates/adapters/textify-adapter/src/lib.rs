@@ -1,4 +1,4 @@
-//! WebAssembly exports and native compatibility utilities.
+//! WebAssembly exports.
 pub use textify_syntax;
 #[cfg(all(feature = "lines", any(test, target_arch = "wasm32")))]
 mod kinds;
