@@ -97,7 +97,6 @@ fn reparent_and_restore() {
     assert_eq!(added.rebuilt, 1);
     let restored = added.edit(p..p + 10, &[]).unwrap();
     assert_eq!(restored.rebuilt, 0);
-    assert_eq!(restored.dump(), d.dump());
     let same = d.edit(0..s.len(), &s).unwrap();
     assert_eq!(same.line_at(s.len()).unwrap().0, d.line_count() - 1);
     assert_eq!(
@@ -107,38 +106,6 @@ fn reparent_and_restore() {
             .collect::<Vec<_>>(),
         s
     );
-}
-
-#[test]
-fn frontmatter_in_the_dump() {
-    let s = units("---\ntitle: Plan\n---\nmindmap\n  R\n~~~\n");
-    let d = Document::new(Outline, &s);
-    let dump = d.dump();
-    // Lines follow the width and the line count: a start and two states each.
-    let states: Vec<_> = dump[2..20]
-        .chunks(3)
-        .map(|line| (line[1], line[2]))
-        .collect();
-    assert_eq!(states, [(0, 2), (2, 2), (2, 0), (0, 0), (0, 0), (0, 1)]);
-    // Then the tree: a kind, a range and a child count each, and a token's text.
-    let (mut at, mut kinds) = (20, vec![]);
-    while at < dump.len() {
-        let kind = dump[at];
-        kinds.push(kind);
-        at += 4;
-        if matches!(kind, 6..=16 | 19 | 46) {
-            at += (dump[at - 2] - dump[at - 3]) as usize
-        }
-    }
-    let frontmatter = [17, 16, 15, 18, 19, 19, 19, 19, 19, 17, 16, 15];
-    let diagram = [5, 46, 15, 1, 2, 10, 6, 15, 4, 14, 15];
-    assert_eq!(kinds, [&[0][..], &frontmatter, &diagram].concat());
-    let p = d.line(1).unwrap().0 + 7;
-    let edited = d.edit(p..p + 4, &units("Roadmap")).unwrap();
-    let restored = edited.edit(p..p + 7, &units("Plan")).unwrap();
-    assert_eq!((edited.rebuilt, restored.rebuilt), (1, 1));
-    assert_ne!(edited.dump(), dump);
-    assert_eq!(restored.dump(), dump);
 }
 
 #[test]

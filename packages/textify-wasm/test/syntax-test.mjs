@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {setFlagsFromString} from 'node:v8'
 import {runInNewContext} from 'node:vm'
-import {openVersions,openEditor,openJson} from '@mempipe/textify'
+import {openVersions,openEditor,openJson,openOutline} from '@mempipe/textify'
 const load=name=>new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`@mempipe/textify/${name}.wasm`))))
 const module=load('editor')
 const samples=new URL('../../../crates/adapters/textify-session/tests/syntax/',import.meta.url)
@@ -130,6 +130,19 @@ test('a change from an older read is refused',()=>{
   doc.apply([{from:10,to:14,insert:'Guides'}],{base})
   assert.throws(()=>doc.apply([{...demo,insert:''}],{base}),/Stale/)
   assert.equal(doc.slice(),'mindmap\n  Guides\n  Demo\n')
+})
+test('an outline has the same names as the editor',()=>{
+  const lines=load('lines')
+  const token={Header:'HeaderText',Section:'SectionKeyword'}
+  for(const source of [
+    '---\ntitle: Plan\n---\nmindmap\n  r((R))\n    s[S]:::x\n    ::icon(a)\n  a] b\n  %% note\n~~~\nliteral\n~~~\n',
+    'gantt\n  title X\n  %%{init: {}}%%\n  section S\n  Task :crit, a1, after a0, 3d\n  T :2d; U :1d, x\n  weekday monday\n  accDescription C\n',
+  ]){
+    const doc=openEditor(module,source,'mermaid'),outline=openOutline(lines,source)
+    for(let at=0;at<source.length;at++)
+      assert.deepEqual(outline.pathAt(at).map(e=>e.kind),doc.pathAt(at).map(({kind,language},i)=>
+        language==='yaml'?(i?'Frontmatter':'Yaml'):i?kind:token[kind]??kind),`${at}`)
+  }
 })
 test('both JSON openers name the same errors',()=>{
   const json=load('json')
