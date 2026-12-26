@@ -21,7 +21,9 @@ pub extern "C" fn dump_len() -> usize {
 #[cfg(feature = "lines")]
 mod lines {
     use super::*;
-    use crate::{Document, Outline, kinds::kind_id};
+    use crate::{Document, Outline};
+    use textify_mermaid::{MermaidSyntax, MermaidToken};
+    use textify_syntax::{Kind, TokenKind};
     thread_local! {
      static OUTLINE:RefCell<Document<Outline>>=RefCell::new(Document::new(Outline,&[]));
     }
@@ -64,6 +66,29 @@ mod lines {
         })
     }
 
+    /// The numbers that `openOutline` turns into names. Frontmatter came after the
+    /// first tokens, so it follows them, with one number for every YAML line and
+    /// one for every YAML token. Gantt charts came next: their lines, then their
+    /// tokens.
+    fn kind_id(k: Kind<MermaidToken, MermaidSyntax>) -> usize {
+        let gantt = MermaidToken::Name.id() as usize;
+        match k {
+            Kind::Document => 0,
+            Kind::Branch => 1,
+            Kind::Node(MermaidSyntax::Item) => 2,
+            Kind::Node(MermaidSyntax::Error) => 3,
+            Kind::Node(MermaidSyntax::Trivia) => 4,
+            Kind::Node(MermaidSyntax::Header) => 5,
+            Kind::Node(MermaidSyntax::Delimiter) => 17,
+            Kind::Node(MermaidSyntax::Yaml(_)) => 18,
+            Kind::Token(MermaidToken::Yaml(_)) => 19,
+            Kind::Node(MermaidSyntax::Section) => 20,
+            Kind::Node(MermaidSyntax::Task) => 21,
+            Kind::Node(MermaidSyntax::Directive) => 22,
+            Kind::Token(t) if (t.id() as usize) < gantt => 6 + t.id() as usize,
+            Kind::Token(t) => 23 + t.id() as usize - gantt,
+        }
+    }
     // Return a path, starting at the token and ending at the document, in the
     // transfer buffer. Read before the next export or edit.
     #[unsafe(no_mangle)]
