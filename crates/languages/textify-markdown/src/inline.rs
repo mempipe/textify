@@ -157,7 +157,7 @@ fn address(s: &[u16], mut at: usize) -> Option<usize> {
             match s.get(at)? {
                 62 => return Some(at + 1),
                 10 | 60 => return None,
-                92 => at += 1,
+                92 if s.get(at + 1).is_some_and(|&c| ascii_punctuation(c)) => at += 1,
                 _ => {}
             }
         }

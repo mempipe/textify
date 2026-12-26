@@ -178,12 +178,15 @@ fn a_task_starts_its_item() {
 fn a_list_or_html_starts_as_the_specification_says() {
     assert!(show("p\n01. x\n").contains("OrderedList"));
     assert!(!show("p\n10. x\n").contains("OrderedList"));
-    for html in ["</pre>\n*a*\n", "<?>\n", "<!-->\n"] {
+    for html in ["</pre>\n*a*\n", "<style-a>\n*a*\n", "<?>\n", "<!-->\n"] {
         let shown = show(&format!("{html}\n# b\n"));
         assert!(shown.starts_with(&format!("HtmlBlock {html:?}")), "{shown}");
         assert!(shown.contains("Heading"), "{shown}");
     }
     assert!(show("<script/>\n*a*\n").contains("Emphasis"));
+    // An address ends with its line, also after a backslash.
+    assert_eq!(show("[ ](<a\\\nb>)\n").matches("Link").count(), 0);
+    assert_eq!(show("[ ](<a\\>b>)\n").matches("Link").count(), 1);
 }
 #[test]
 fn a_token_leaves_out_the_marks_of_later_lines() {

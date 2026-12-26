@@ -238,7 +238,7 @@ console.log(note.pathAt(6).map(e => e.kind).join(' < '))
 // EmphasisMark < Strong < Paragraph < Item < List < Quote < Document
 ```
 
-An element holds all of its text, with its marks and its line break. So a paragraph in a quote also holds the `>` of its later lines. A token never does: a link's title over two lines is a `Title` on each.
+An element holds all of its text, with its marks and its line break. So a paragraph in a quote also holds the `>` of its later lines. A token never does, so a `Title`, a `Label` or an `Html` that such a mark or some indentation cuts is several tokens. Put their texts together to get the whole.
 
 These differ from CommonMark:
 

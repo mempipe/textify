@@ -106,7 +106,8 @@ impl HtmlEnd {
         let name: String = s[1 + usize::from(closing)..]
             .iter()
             .take(11)
-            .map_while(|&c| u8::try_from(c).ok().filter(u8::is_ascii_alphanumeric))
+            .map_while(|&c| u8::try_from(c).ok())
+            .take_while(|&c| c.is_ascii_alphanumeric() || c == b'-')
             .map(|c| char::from(c.to_ascii_lowercase()))
             .collect();
         let rest = &s[1 + usize::from(closing) + name.len()..];
