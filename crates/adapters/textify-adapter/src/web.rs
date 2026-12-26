@@ -1,4 +1,4 @@
-//! One outline, one Markdown and one JSON snapshot per Wasm instance. UTF-16, including unpaired surrogates.
+//! One outline and one JSON snapshot per Wasm instance. UTF-16, including unpaired surrogates.
 //! No raw pointer dereferences or JavaScript-specific dependencies.
 use std::cell::RefCell;
 thread_local! {
@@ -26,55 +26,8 @@ pub extern "C" fn live_bytes() -> usize {
 #[cfg(feature = "lines")]
 mod lines {
     use super::*;
-    use crate::lines::{
-        Document, Markdown, MermaidSyntax, MermaidToken, Outline, OutlineWire, kind_id,
-    };
-    use textify_markdown::MarkdownSyntax as Md;
+    use crate::lines::{Document, MermaidToken, Outline, OutlineWire, kind_id};
     use textify_syntax::Kind;
-    thread_local! {
-        static DOC:RefCell<Document<Markdown>>=RefCell::new(Document::new(Markdown,&[]));
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn apply(from: usize, to: usize) -> usize {
-        DOC.with(|d| {
-            INPUT.with(|s| {
-                let mut doc = d.borrow_mut();
-                let Some(next) = doc.edit(from..to, &s.borrow()) else {
-                    return usize::MAX;
-                };
-                let n = next.rebuilt;
-                *doc = next;
-                n
-            })
-        })
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn lines() -> usize {
-        DOC.with(|d| d.borrow().line_count())
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn start(i: usize) -> usize {
-        DOC.with(|d| d.borrow().line(i).map_or(usize::MAX, |x| x.0))
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn kind(i: usize) -> usize {
-        DOC.with(|d| {
-            d.borrow()
-                .line(i)
-                .map_or(0, |(_, row)| match row.syntax.kind {
-                    Md::Heading => 1,
-                    // One in a quote or an item can end without a closing line.
-                    Md::Fence if row.after().stack.open().is_empty() => 2,
-                    Md::Guest(MermaidSyntax::Header) => 3,
-                    Md::Guest(MermaidSyntax::Item) => 4,
-                    Md::Code => 5,
-                    Md::Paragraph => 6,
-                    Md::Trivia | Md::Guest(MermaidSyntax::Trivia) => 7,
-                    _ => 8,
-                })
-        })
-    }
-
     thread_local! {
      static OUTLINE:RefCell<Document<Outline>>=RefCell::new(Document::new(Outline,&[]));
     }

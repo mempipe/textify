@@ -94,3 +94,17 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
         }
     }
 }
+/// Without its name, a diagram is code. What follows the fence is the same.
+#[test]
+fn another_fence_leaves_the_rest_alone() {
+    let d = Document::new(Markdown, &u("# a\n```mermaid\nmindmap\n  b\n```\nc\n"));
+    let next = d.edit(7..14, &u("text")).unwrap();
+    let kind = |d: &Document<_>| d.line(3).unwrap().1.syntax.kind;
+    assert!(matches!(kind(&d), MarkdownSyntax::Guest(_)));
+    assert_eq!(kind(&next), MarkdownSyntax::Code);
+    assert_eq!(next.rebuilt, 4);
+    assert!(std::sync::Arc::ptr_eq(
+        d.line(5).unwrap().1,
+        next.line(5).unwrap().1
+    ));
+}

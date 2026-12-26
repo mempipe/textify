@@ -1,8 +1,6 @@
 use std::sync::Arc;
 use textify_adapter::*;
-use textify_markdown::MarkdownSyntax as Md;
 use textify_mermaid::MermaidSyntax;
-use textify_syntax::Language;
 fn units(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
@@ -23,23 +21,8 @@ fn sharing_and_local_positions() {
     assert!(after.edit(0..after.width() + 1, &[]).is_none());
 }
 #[test]
-fn embedded() {
-    let text = units("# Test\n```mermaid\nmindmap\n  Root\n    Item\n```\nAfter");
-    let d = Document::new(Markdown, &text);
-    let pos = d.line(1).unwrap().0 + 3;
-    let changed = d.edit(pos..pos + 7, &units("text")).unwrap();
-    assert_eq!(
-        d.line(4).unwrap().1.syntax.kind,
-        Md::Guest(MermaidSyntax::Item)
-    );
-    assert_eq!(changed.line(4).unwrap().1.syntax.kind, Md::Code);
-    assert_eq!(changed.rebuilt, 5);
-    assert!(Arc::ptr_eq(
-        d.line(6).unwrap().1,
-        changed.line(6).unwrap().1
-    ));
-}
-fn differential<L: Language>(grammar: L, src: &str) {
+fn outline_edits() {
+    let src = "mindmap\n  root((Mempipe))\n    label[🔥]\n    second\n";
     let mut seed = 5454u32;
     let mut random = |n: usize| {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -64,14 +47,14 @@ fn differential<L: Language>(grammar: L, src: &str) {
     ];
     for _ in 0..50 {
         let mut text = units(src);
-        let mut tree = Document::new(grammar, &text);
+        let mut tree = Document::new(Outline, &text);
         for _ in 0..100 {
             let at = random(text.len() + 1);
             let end = at + random((text.len() - at + 1).min(10));
             let payload = units(inputs[random(inputs.len())]);
             tree = tree.edit(at..end, &payload).unwrap();
             text.splice(at..end, payload);
-            let full = Document::new(grammar, &text);
+            let full = Document::new(Outline, &text);
             assert_eq!(tree.line_count(), full.line_count());
             assert_eq!(tree.width(), text.len());
             let mut pos = 0;
@@ -91,21 +74,6 @@ fn differential<L: Language>(grammar: L, src: &str) {
         }
     }
 }
-#[test]
-fn outline_edits() {
-    differential(
-        Outline,
-        "mindmap\n  root((Mempipe))\n    label[🔥]\n    second\n",
-    )
-}
-#[test]
-fn markdown_edits() {
-    differential(
-        Markdown,
-        "# Notes\n```mermaid\nmindmap\n  R\n```\n## Next\n",
-    )
-}
-
 #[test]
 fn reparent_and_restore() {
     let s = units("mindmap\n  R\n    A\n      a\n    B\n      b\n    C\n      c\n");

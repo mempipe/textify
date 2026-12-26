@@ -1,5 +1,4 @@
 //! Compatibility layer for the v4 fixture protocol and JavaScript adapter.
-pub use textify_markdown::Markdown;
 pub use textify_mermaid::Mermaid as Outline;
 use textify_mermaid::{LexerState, Mode};
 pub(crate) use textify_mermaid::{MermaidSyntax, MermaidToken};
