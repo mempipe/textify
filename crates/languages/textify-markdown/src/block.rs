@@ -218,7 +218,9 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
         match *container {
             Container::Quote if n < 4 && rest.first() == Some(&62) => quote(&mut at, n, emit),
             Container::Quote => break,
-            Container::Item { .. } if rest.is_empty() => {}
+            Container::Item { width, .. } if rest.is_empty() => {
+                emit(Lead::Token(Indent), at.take(n.min(usize::from(width))))
+            }
             Container::Item { width, .. } => {
                 let width = usize::from(width);
                 if n < width || mode == Mode::Gone && i + 1 == open.len() {

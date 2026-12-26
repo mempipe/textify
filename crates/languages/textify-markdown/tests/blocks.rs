@@ -93,6 +93,33 @@ fn a_fence_and_a_list_in_an_item() {
     );
 }
 #[test]
+fn blank_lines_strip_list_indentation_from_fenced_code_and_html() {
+    for (source, name, expected) in [
+        ("- ```\n \n  \n    \n  ```\n", "'Code", vec!["  "]),
+        (
+            "> 1. - ```\n>     \n>        \n>      ```\n",
+            "'Code",
+            vec!["  "],
+        ),
+        (
+            "- <pre>\n  \n    \n  </pre>\n",
+            "'Html",
+            vec!["<pre>", "  ", "</pre>"],
+        ),
+    ] {
+        let text = u(source);
+        let document = Document::new(Markdown, &text);
+        let tokens = tree(&document, 0..text.len());
+        check_shape(&tokens, text.len());
+        let actual: Vec<_> = tokens
+            .into_iter()
+            .filter(|(kind, _, _)| kind == name)
+            .map(|(_, range, _)| String::from_utf16(&text[range]).unwrap())
+            .collect();
+        assert_eq!(actual, expected, "{source:?}");
+    }
+}
+#[test]
 fn the_next_line_makes_a_heading_or_a_table() {
     assert_eq!(
         show("a\nTitle\n===\nb\n"),
