@@ -6,8 +6,6 @@ gets a pipeline of its own, and can choose again. The measurements are in
 
 ### D1 — A line gives a list of the groups it opens
 
-Proposed: awaiting operator approval.
-
 > 1. How does a line open several groups?
 
 `Language::place` still says where a line goes. A new hook, `Language::group`,
@@ -31,8 +29,6 @@ measurements:
 
 ### D2 — The lexer's state holds the open quotes and items, at most 64
 
-Proposed: awaiting operator approval.
-
 > 2. What does the lexer's state have to remember about the open groups, and is a
 >    limit on the depth acceptable?
 
@@ -52,8 +48,6 @@ this is a difference from it, though not one that a written note should reach.
 
 ### D3 — A block's first line is named again once its last line is known
 
-Proposed: awaiting operator approval.
-
 > 3. How does the engine decide about a line that depends on the next one? Can
 >    inline syntax be parsed for a whole paragraph after its lines are known?
 
@@ -70,8 +64,6 @@ Yes, inline syntax can be parsed for a whole paragraph. D4 says when.
 
 ### D4 — Inline syntax is parsed when it is read, and isn't kept
 
-Proposed: awaiting operator approval.
-
 `**bold**` and links are parsed when an editor asks for the syntax of a range. The
 language gets all lines of a block, through `Language::inside`. An edit doesn't
 parse them, and they take no memory.
@@ -87,8 +79,6 @@ would make scrolling cheaper, but typing in that paragraph would cost the same.
 
 ### D5 — An edit costs the lines whose state changes, and the lines of its block
 
-Proposed: awaiting operator approval.
-
 > 4. What does an edit cost?
 
 - **Typing in a line** reads that line again. The engine also steps over the other
@@ -102,8 +92,6 @@ took at most 0.18 ms, and removing a `>` 0.33 ms (95th percentile). Both are wel
 under the intent's targets.
 
 ### D6 — Languages that don't use this skip it, and pay a little
-
-Proposed: awaiting operator approval.
 
 > 5. Do languages that don't use this pay for it in time, memory or module size?
 
@@ -119,8 +107,6 @@ The step that looks for blocks is behind a constant, `Language::BLOCKS`. The
 compiler removes it for the other languages.
 
 ### D7 — An editor asks for the tree of a range
-
-Proposed: awaiting operator approval.
 
 > 6. What does an editor need to ask for?
 
@@ -143,8 +129,6 @@ range, which 00011 D1 feared, turned out to be short. That decision doesn't chan
 here. A real build would have to overturn it.
 
 ### D8 — Each editor state holds its own version of the document
-
-Proposed: awaiting operator approval.
 
 > 7. How does an editor read an older version?
 
