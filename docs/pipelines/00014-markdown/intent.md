@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Read Markdown for a text editor
