@@ -29,6 +29,14 @@ Options go after `--`:
 
 Benchmarks never run as part of `moon check` or CI. Those only lint the code and check that the documents haven't changed.
 
+## Compare two builds
+
+This times two builds of the editor module side by side, in Mermaid, JSON, Markdown and YAML. It takes turns, so it finds smaller differences than two separate runs:
+
+```bash
+node benchmarks/builds.mjs path/to/another/editor.wasm
+```
+
 ## Edits that break JSON
 
 The documents above are valid, so they hide Textify's slowest edits. This measures those:

@@ -26,9 +26,15 @@ lazy text is still in the quote
    \`\`\`
 2. The next item
 
+- [x] ~~Name it~~, see [the notes]
+- [ ] Write to <team@example.com>
+
+This table is right below its text.
 | Task | Days |
 | --- | --- |
 | **Design** | 3 |
+
+[the notes]: https://example.com/notes "Notes"
 `,
   mermaid: `---
 title: Launch plan
