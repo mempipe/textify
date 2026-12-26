@@ -22,7 +22,8 @@ export function decorate(version, doc, ranges) {
       const name = text[n.kind]
       if (name && n.from < n.to) marks.push(Decoration.mark({class: `md-${name}`}).range(n.from, n.to))
       const line = n.children && lines[n.kind]
-      if (line) {
+      // The tree also has what only touches the range.
+      if (line && n.from < to && from < n.to) {
         for (let at = doc.lineAt(Math.max(n.from, from)); ; at = doc.line(at.number + 1)) {
           marks.push(Decoration.line({class: `md-${line}`}).range(at.from))
           // An element ends with its line break.

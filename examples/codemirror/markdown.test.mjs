@@ -24,6 +24,10 @@ test('highlights quotes, lists and what is inside a paragraph', () => {
     [10, 10, 'md-quote'], [10, 11, 'md-mark'], [15, 17, 'md-mark'],
   ])
 })
+test('a block above the visible text is not highlighted', () => {
+  const [state, syntax] = open('# a\nb\n')
+  assert.equal(decorate(state.field(syntax), state.doc, [{from: 4, to: 6}]).size, 0)
+})
 test('undo, redo and a state that is never shown', () => {
   let [state, syntax] = open('> a\n> b\n\n| a |\n| - |\n')
   const start = state
