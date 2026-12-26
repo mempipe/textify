@@ -116,7 +116,7 @@ The first six documents, and every edit, sample count and check, are the ones fr
 
 - **p50 and p95** are calculated in each round. The report shows the median of the rounds. Variants take turns going first.
 - **Relative times** divide the current engine by the older one. Below 1 is faster.
-- **Wasm is built as it is shipped,** with link-time optimization. Results recorded before 27 December 2026 were built without it. On that day, turning it on made typing 6 to 14% faster and opening 1 to 8% faster, and added about 7 MB of resident memory to a Node process, however many documents were open.
+- **Wasm is built as it is shipped,** with link-time optimization. Results recorded before 27 December 2026 were built without it.
 - **The clock ticks every 41 ns on Apple silicon.** For a read that takes 0.13 µs, one tick is a third of the result.
 - **Placement in the binary matters.** Building the same source in another directory has moved a p95 by about 25%. Before you call a gap a regression, build both engines again from other directories and see whether it stays with the source.
 
