@@ -55,8 +55,10 @@ fn marker(s: &[u16]) -> Option<(usize, u8, bool)> {
 }
 /// The number of cells in a row, or 0 without a `|`.
 fn cells(s: &[u16]) -> u16 {
-    let mut count = 0;
-    let any = inline::cells(s, &mut |_, _, divider| count += u16::from(!divider));
+    let mut count = 0u16;
+    let any = inline::cells(s, &mut |_, _, divider| {
+        count = count.saturating_add(u16::from(!divider))
+    });
     if any { count } else { 0 }
 }
 fn delimiters(s: &[u16]) -> u16 {
@@ -387,7 +389,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
             give(Info, info.len() - gap);
             Some(Mode::Code {
                 tilde: c == 126,
-                len: len.min(255) as u8,
+                len: len.try_into().unwrap_or(u16::MAX),
             })
         })
         .flatten()

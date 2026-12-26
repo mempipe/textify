@@ -11,8 +11,9 @@
 //! - An element starts and ends between two units. So a tab that is partly the
 //!   space of an item's mark is all of it.
 //! - `&name;` is an entity with any name.
-//! - An underline makes a heading of definitions if one of them is longer than
-//!   a line.
+//! - An underline below a definition that is longer than a line is part of it,
+//!   and opens a branch as a heading does.
+//! - Only `\n` ends a line, also after a `\r`.
 //!
 //! A file may start with frontmatter, between two `---` lines. With the `yaml`
 //! feature its lines are lexed as YAML. Without it they are `Code`.
@@ -297,7 +298,7 @@ pub enum Mode {
     Table,
     Code {
         tilde: bool,
-        len: u8,
+        len: u16,
     },
     Html(HtmlEnd),
     #[cfg(feature = "mermaid")]
@@ -338,7 +339,8 @@ pub struct State {
     pub mode: Mode,
     pub stack: Stack,
 }
-/// What the block reader gives: a token, or the end of a diagram.
+/// What the block reader gives: a token, or the end of a diagram. The error for
+/// what a diagram never closes has no width, and can come before a line's marks.
 enum Lead {
     Token(MarkdownToken),
     #[cfg_attr(not(feature = "mermaid"), allow(unused))]
@@ -355,7 +357,6 @@ impl Language for Markdown {
     }
     fn parse(self, line: &[u16], t: &[Token<MarkdownToken>]) -> Syntax<MarkdownSyntax> {
         use MarkdownSyntax as N;
-        // A closing fence may carry a missing guest token at its start.
         let mut items = 0;
         let mut at = 0;
         let mut first = Eol;
@@ -505,7 +506,7 @@ impl Language for Markdown {
         let mark = |n| {
             let mut pos = 0;
             let mut marks = 0;
-            for t in line.tokens.iter() {
+            for t in line.tokens.iter().filter(|t| t.width > 0) {
                 match t.kind {
                     QuoteMark | ListMark if marks == n => break,
                     QuoteMark | ListMark => marks += 1,
@@ -613,7 +614,7 @@ impl Language for Markdown {
 fn margin(line: &Line<Markdown>) -> usize {
     line.tokens
         .iter()
-        .take_while(|t| matches!(t.kind, QuoteMark | ListMark | Indent))
+        .take_while(|t| t.width == 0 || matches!(t.kind, QuoteMark | ListMark | Indent))
         .map(|t| t.width)
         .sum()
 }

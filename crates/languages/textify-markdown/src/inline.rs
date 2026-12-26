@@ -1,7 +1,8 @@
 //! The blocks in some lines of text and the inline syntax in them, read again
 //! each time they are asked for.
 use crate::{
-    Markdown, MarkdownSyntax as N, MarkdownToken as T, MarkdownToken::*, punctuation::punctuation,
+    Container, Markdown, MarkdownSyntax as N, MarkdownToken as T, MarkdownToken::*, Mode, Opened,
+    punctuation::punctuation,
 };
 use std::ops::Range;
 use textify_syntax::{ElementKind, Kind, Line};
@@ -427,8 +428,8 @@ fn scan(s: &[u16], out: &mut Out) {
     let mut brackets: Vec<(usize, bool, usize)> = vec![];
     // A link can't hold another, so a `[` before one is only text.
     let mut dead = 0;
-    // The last run of backticks of each length, up to 63.
-    let mut ticks: Option<[usize; 64]> = None;
+    // The last run of backticks of each length.
+    let mut ticks: Option<Vec<usize>> = None;
     // Which of the long sorts of HTML have no more ends.
     let mut endless = [false; LONG.len()];
     let mut at = 0;
@@ -490,18 +491,19 @@ fn scan(s: &[u16], out: &mut Out) {
                 }
                 let n = at - from;
                 let last = ticks.get_or_insert_with(|| {
-                    let mut last = [0; 64];
+                    let mut last = vec![];
                     let mut i = from;
                     while i < s.len() {
                         let n = s[i..].iter().take_while(|&&c| c == 96).count();
-                        if (1..64).contains(&n) {
-                            last[n] = i
+                        if n >= last.len() {
+                            last.resize(n + 1, 0)
                         }
+                        last[n] = i;
                         i += n.max(1)
                     }
                     last
                 });
-                if n < 64 && last[n] > from {
+                if last[n] > from {
                     let mut i = at;
                     while i < s.len() {
                         let m = s[i..].iter().take_while(|&&c| c == 96).count();
@@ -631,6 +633,9 @@ impl Row<'_> {
     fn end(&self) -> usize {
         self.at + self.line.source.len()
     }
+    fn touches(&self, range: &Range<usize>) -> bool {
+        self.at <= range.end && range.start <= self.end()
+    }
     /// The line's tokens, with where each starts.
     fn tokens(&self) -> impl Iterator<Item = (T, usize, &[u16])> {
         let mut at = 0;
@@ -677,7 +682,7 @@ pub(crate) fn inside(
     if let [first, .., last] = table {
         out.push((Kind::Node(N::Table), first.at + first.skip..last.end()));
         for (i, row) in table.iter().enumerate() {
-            cut(i, row, &mut out)
+            cut(i, row, range, &mut out)
         }
     }
     finish(&rows, range, out, f);
@@ -723,11 +728,11 @@ fn prose(kind: N, start: usize, rows: &[Row], out: &mut Out) {
     };
     out.push((Kind::Node(kind), start..end));
     let text = &content.text[from..];
-    if let [91, 32 | 88 | 120, 93, after, ..] = text
+    if let [91, 9 | 32 | 88 | 120, 93, after, ..] = text
         && from == 0
         && kind == N::Paragraph
         && space(*after)
-        && in_item(&rows[0])
+        && starts_item(rows[0].line)
     {
         let at = content.place(0);
         mark(out, TaskMark, at..at + 3);
@@ -737,17 +742,18 @@ fn prose(kind: N, start: usize, rows: &[Row], out: &mut Out) {
         content.read(from, out)
     }
 }
-/// Whether an item's mark is right before the text of a line.
-fn in_item(row: &Row) -> bool {
-    let mut at = 0;
-    let before = row.line.tokens.iter().take_while(|t| {
-        at += t.width;
-        at <= row.skip
-    });
-    before
-        .filter(|t| t.kind != Indent)
-        .last()
-        .is_some_and(|t| t.kind == ListMark)
+/// Whether a line's block is the first in an item, on the line of its mark or
+/// on the next.
+fn starts_item(line: &Line<Markdown>) -> bool {
+    let at = Opened::new(&line.syntax, line.before(), line.after());
+    if at.new {
+        matches!(
+            line.after().stack.open().last(),
+            Some(Container::Item { .. })
+        )
+    } else {
+        !at.ended && line.before().mode == Mode::Empty
+    }
 }
 /// Take the `#` that close a heading out of its text, and the space at its end.
 fn heading(content: &mut Content, out: &mut Out) {
@@ -768,14 +774,17 @@ fn heading(content: &mut Content, out: &mut Out) {
         trim(s)
     }
 }
-/// A table's row.
-fn cut(i: usize, row: &Row, out: &mut Out) {
+/// A table's row, with its cells if it touches the range.
+fn cut(i: usize, row: &Row, range: &Range<usize>, out: &mut Out) {
     let kind = match i {
         0 => N::TableHeader,
         1 => return,
         _ => N::TableRow,
     };
     out.push((Kind::Node(kind), row.at + row.skip..row.end()));
+    if !row.touches(range) {
+        return;
+    }
     let text = |part: &(T, _, _)| matches!(part.0, Text | More | Cells);
     for (_, at, text) in row.own().filter(text) {
         cells(text, &mut |a, b, divider| {
@@ -827,7 +836,7 @@ fn finish(
     taken.sort_unstable_by_key(|r| r.start);
     let (mut cut, mut take) = (0, 0);
     for row in rows {
-        if row.end() < range.start || row.at > range.end {
+        if !row.touches(range) {
             continue;
         }
         // What comes before the block isn't part of it.
@@ -838,6 +847,9 @@ fn finish(
             } else {
                 kind
             };
+            if text.is_empty() {
+                out.push((Kind::Token(kind), start..start))
+            }
             let (mut from, end) = (start, start + text.len());
             while from < end {
                 cut += cuts[cut..].iter().take_while(|&&c| c <= from).count();

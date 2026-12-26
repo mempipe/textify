@@ -164,6 +164,46 @@ fn any_text_in_brackets_is_a_link() {
     );
 }
 
+#[test]
+fn a_task_starts_its_item() {
+    let tasks = |s| {
+        let text = u(s);
+        let tree = tree(&Document::new(Markdown, &text), 0..text.len());
+        tree.iter().filter(|e| e.0 == "'TaskMark").count()
+    };
+    assert_eq!(tasks("- [\t] a\n-\n  [x] b\n> -\n>   [ ] c\n"), 3);
+    assert_eq!(tasks("- a\n\n  [x] b\n-\n[x] c\n- > [x] d\n[x] e\n"), 0);
+}
+#[test]
+fn long_marks_are_whole() {
+    let line = |n, text: &str| format!("{}{text}", "`".repeat(n));
+    let code = [line(256, "\n"), line(255, "\n"), line(256, "")].concat();
+    assert_eq!(show(&code).matches("Fence ").count(), 2);
+    let span = line(64, "a") + &line(64, "");
+    assert_eq!(show(&span).matches("CodeSpan").count(), 1);
+    let table = ["|a", "|-", "|b"]
+        .map(|cell| cell.repeat(70_000))
+        .join("\n");
+    assert_eq!(show(&table).matches("TableRow").count(), 1);
+}
+/// A diagram that its quote ends has its error before the next line's marks.
+#[cfg(feature = "mermaid")]
+#[test]
+fn what_a_diagram_never_closes_is_before_the_next_block() {
+    for (next, found) in [
+        ("- [ ] a\n", "TaskMark"),
+        ("a *b*\n", "Emphasis"),
+        ("> *b*\n", "Emphasis"),
+    ] {
+        let text = u(&format!("> > ```mermaid\n> > mindmap\n> >   r[\"a\n{next}"));
+        let tree = tree(&Document::new(Markdown, &text), 0..text.len());
+        assert!(tree.iter().any(|e| e.0.ends_with(found)), "{next:?}");
+        let missing: Vec<_> = tree.iter().filter(|e| e.1.is_empty()).collect();
+        assert_eq!(missing.len(), 1, "{next:?}");
+        assert_eq!(missing[0].0, "'Guest(MissingClose)");
+    }
+}
+
 fn same_tree(a: &Green<Markdown>, b: &Green<Markdown>) {
     assert_eq!((a.kind(), a.width()), (b.kind(), b.width()));
     assert_eq!(a.child_count(), b.child_count());
@@ -186,6 +226,12 @@ fn verify(d: &Document<Markdown>, source: &[u16]) -> Tree {
     let whole = tree(d, 0..source.len());
     check_shape(&whole, source.len());
     assert_eq!(whole, tree(&fresh, 0..source.len()));
+    // Only the end of the text can have an error that no line holds.
+    for error in d.diagnostics() {
+        let name = format!("'{:?}", error.kind);
+        let found = |e: &(String, Range, usize)| e.0 == name && e.1 == error.range;
+        assert!(error.range.start == source.len() || whole.iter().any(found))
+    }
     whole
 }
 
@@ -194,6 +240,7 @@ const SOURCES: &[&str] = &[
     "Title\n===\n\na\nb\n---\n| a | b |\n| - | - |\n| 1 | **2** |\nx\n\n1. a\n2. b\n   > c\n   d\n",
     "a **b\nc** [d](e\n) `f\ng` *h _i*_\n> # j\n> k\n> ===\n\n-\n\n  l\n-\n  m\n",
     "# A\n- ## B\n  c\n\n  ## D\n- e\n\n```mermaid\nmindmap\n  r\n    s\n```\n> ```mermaid\n> mindmap\n>   r[a\n>     s\n> ```\n\n    f\n",
+    "> ```mermaid\n> mindmap\n>   r[\"a\n- [ ] b\n\n- ```mermaid\n  gantt\n  accDescr { a\nc\n",
     "[a]: <b c> 'd\n e'\n[f]:\n/g\n> [a] ![b][a] [c][]\n> x\n> | a \\| b |\n> | - |\n> c\n\n<div>\n*a*\n\n<!-- b\n\nc --> d\ne <b\nc=d> &amp;\n",
     "- [ ] a ~~b~~  \n  c\\\n  d\n- [x] <https://a.b> <a@b.c>\n\n\t- e\n\n\t\tf\n\n### g ##\n<pre>\n\n</pre>\n~~~ js\n\t h\n~~~\n",
 ];
