@@ -7,6 +7,8 @@ use textify_syntax::{Kind, TokenKind};
 #[derive(Default)]
 struct Host {
     doc: Option<Session>,
+    /// Older versions that the host still has.
+    kept: Vec<Option<Session>>,
     map: Option<ChangeSet>,
     text: Vec<u16>,
     header: Vec<u32>,
@@ -135,6 +137,25 @@ fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
                 MarkdownSyntax::Fence => 5,
                 MarkdownSyntax::Trivia => 6,
                 MarkdownSyntax::Delimiter => 7,
+                MarkdownSyntax::Quote => 8,
+                MarkdownSyntax::List => 9,
+                MarkdownSyntax::OrderedList => 10,
+                MarkdownSyntax::Item => 11,
+                MarkdownSyntax::Text => 12,
+                MarkdownSyntax::SetextHeading => 13,
+                MarkdownSyntax::Underline => 14,
+                MarkdownSyntax::Table => 15,
+                MarkdownSyntax::TableDelimiter => 16,
+                MarkdownSyntax::TableRow => 17,
+                MarkdownSyntax::Rule => 18,
+                MarkdownSyntax::Indented => 19,
+                MarkdownSyntax::Emphasis => 20,
+                MarkdownSyntax::Strong => 21,
+                MarkdownSyntax::CodeSpan => 22,
+                MarkdownSyntax::Link => 23,
+                MarkdownSyntax::Image => 24,
+                MarkdownSyntax::TableHeader => 25,
+                MarkdownSyntax::Cell => 26,
                 MarkdownSyntax::Guest(k) => return number(Kind::Node(k.into()), host),
                 MarkdownSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
             };
@@ -196,8 +217,38 @@ pub extern "C" fn syntax(what: usize, from: usize, to: usize) -> *const u32 {
 /// their count. Null for plain text.
 #[unsafe(no_mangle)]
 pub extern "C" fn tree() -> *const u32 {
+    elements(Session::tree)
+}
+/// The part of the tree in a range, in the same form.
+#[unsafe(no_mangle)]
+pub extern "C" fn nodes(from: usize, to: usize) -> *const u32 {
+    elements(|d| d.nodes(from..to))
+}
+/// Keep the current version, and give its number.
+#[unsafe(no_mangle)]
+pub extern "C" fn keep() -> usize {
     HOST.with_borrow_mut(|h| {
-        let Some((d, found)) = h.doc.as_ref().and_then(|d| Some((d, d.tree()?))) else {
+        let free = h.kept.iter().position(Option::is_none);
+        let i = free.unwrap_or_else(|| {
+            h.kept.push(None);
+            h.kept.len() - 1
+        });
+        h.kept[i] = h.doc.clone();
+        i
+    })
+}
+/// Make a kept version the current one. It stays kept.
+#[unsafe(no_mangle)]
+pub extern "C" fn restore(i: usize) {
+    HOST.with_borrow_mut(|h| h.doc = h.kept[i].clone())
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn release(i: usize) {
+    HOST.with_borrow_mut(|h| h.kept[i] = None)
+}
+fn elements(read: impl FnOnce(&Session) -> Option<Vec<(usize, Element)>>) -> *const u32 {
+    HOST.with_borrow_mut(|h| {
+        let Some((d, found)) = h.doc.as_ref().and_then(|d| Some((d, read(d)?))) else {
             return std::ptr::null();
         };
         let host = host(d);

@@ -453,7 +453,7 @@ impl Language for Mermaid {
     fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>]) -> Syntax<MermaidSyntax> {
         self.classify(tokens.iter().copied())
     }
-    fn place(self, s: &Syntax<MermaidSyntax>, _: LexerState) -> Place {
+    fn place(self, s: &Syntax<MermaidSyntax>, _: &LexerState, _: &LexerState) -> Place {
         match s.kind {
             MermaidSyntax::Item => Place::Opens(s.level),
             MermaidSyntax::Section => Place::Opens(0),
@@ -464,7 +464,7 @@ impl Language for Mermaid {
 impl Lexer for Mermaid {
     type State = LexerState;
     type Kind = MermaidToken;
-    fn end(self, state: LexerState) -> Option<MermaidToken> {
+    fn end(self, &state: &LexerState) -> Option<MermaidToken> {
         use LexerState::*;
         match state {
             Front(_) => Some(MissingDelimiter),

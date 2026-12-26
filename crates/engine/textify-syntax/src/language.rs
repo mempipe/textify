@@ -1,5 +1,6 @@
 //! All state needed to restart at a physical line must be present in the
 //! lexer's state. Lexers and parsers operate in UTF-16 units including line ends.
+use crate::{ElementKind, Line};
 use std::{fmt::Debug, ops::Range};
 
 pub trait TokenKind: Copy + Debug + Eq + 'static {
@@ -88,11 +89,11 @@ impl<K> TokenSink<K> {
 
 pub trait Lexer: Copy {
     type Kind: TokenKind;
-    type State: Copy + Default + Eq;
+    type State: Clone + Default + Eq;
     fn lex(self, line: &[u16], state: &mut Self::State, out: &mut TokenSink<Self::Kind>);
     /// An error at the end of the input, if the final state requires one.
     /// The returned kind must satisfy [`TokenKind::is_error`].
-    fn end(self, _state: Self::State) -> Option<Self::Kind> {
+    fn end(self, _state: &Self::State) -> Option<Self::Kind> {
         None
     }
 }
@@ -111,7 +112,20 @@ pub enum Place {
     Ends(usize),
 }
 
+/// One of the branches that a line opens, from the outermost in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Group<N> {
+    pub level: usize,
+    /// Its name in the tree. Without one it is a plain branch.
+    pub kind: Option<N>,
+    /// How much of the line comes before it.
+    pub start: usize,
+}
+
 pub trait Language: Copy {
+    /// Whether lines can join the block of the line before them. Without this,
+    /// an edit doesn't look for blocks.
+    const BLOCKS: bool = false;
     type Token: TokenKind;
     type Syntax: Copy + Debug + Eq;
     type Lexer: Lexer<Kind = Self::Token>;
@@ -119,9 +133,61 @@ pub trait Language: Copy {
     /// What a line is depends only on its own text and tokens. What depends on
     /// the lines before it belongs in the lexer's state.
     fn parse(self, line: &[u16], tokens: &[Token<Self::Token>]) -> Syntax<Self::Syntax>;
-    /// Where a line goes, given the lexer's state before it. By default every
+    /// Where a line goes, given the lexer's state before and after it. By default every
     /// line stays, which gives flat rows.
-    fn place(self, _syntax: &Syntax<Self::Syntax>, _before: LexState<Self>) -> Place {
+    fn place(
+        self,
+        _syntax: &Syntax<Self::Syntax>,
+        _before: &LexState<Self>,
+        _after: &LexState<Self>,
+    ) -> Place {
         Place::Stays
+    }
+    /// The branches this line opens, from the outermost in. The first is at the
+    /// level that [`Place::Opens`] gives, and each next one is at a higher level.
+    fn group(self, line: &Line<Self>, index: usize) -> Option<Group<Self::Syntax>> {
+        match line.place() {
+            Place::Opens(level) if index == 0 => Some(Group {
+                level,
+                kind: None,
+                start: 0,
+            }),
+            _ => None,
+        }
+    }
+    /// Whether a line belongs to the block of the line before it. Such a line
+    /// must stay in its place. Only asked with [`Self::BLOCKS`].
+    fn joins(self, _syntax: &Syntax<Self::Syntax>) -> bool {
+        false
+    }
+    /// What the first line of a block is, once its last line is known. That can
+    /// change the line's place. `first` may be the result of an earlier call.
+    fn settle(
+        self,
+        first: Syntax<Self::Syntax>,
+        _last: Option<&Syntax<Self::Syntax>>,
+    ) -> Syntax<Self::Syntax> {
+        first
+    }
+    /// Whether a line has no content, so that a group doesn't end with it.
+    fn blank(self, _syntax: &Syntax<Self::Syntax>) -> bool {
+        false
+    }
+    /// How much of a line comes before its own text, such as the mark of a quote
+    /// that it is in.
+    fn margin(self, _line: &Line<Self>) -> usize {
+        0
+    }
+    /// What is inside a block that its lines alone don't say, such as a link.
+    /// `rows` has all its lines with their positions, and `skip` is how much of
+    /// the first comes before the block. Gives every element in the block,
+    /// parents first, with its depth. False if the lines' tokens say it all.
+    fn inside(
+        self,
+        _rows: &[(usize, &Line<Self>)],
+        _skip: usize,
+        _f: &mut dyn FnMut(ElementKind<Self>, Range<usize>, usize),
+    ) -> bool {
+        false
     }
 }

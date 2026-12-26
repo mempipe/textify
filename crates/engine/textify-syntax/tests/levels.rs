@@ -58,7 +58,7 @@ impl Language for Levels {
         };
         Syntax { kind, level }
     }
-    fn place(self, s: &Syntax<Line>, limit: Option<usize>) -> Place {
+    fn place(self, s: &Syntax<Line>, &limit: &Option<usize>, _: &Option<usize>) -> Place {
         match s.kind {
             Line::Opens => Place::Opens(below(s.level, limit)),
             Line::Ends => Place::Ends(below(s.level, limit)),

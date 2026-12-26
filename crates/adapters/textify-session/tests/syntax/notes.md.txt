@@ -11,8 +11,8 @@
 19..24 markdown.Text < markdown.Heading < markdown.Branch < markdown.Document
 24..25 markdown.Eol < markdown.Heading < markdown.Branch < markdown.Document
 25..26 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
-26..35 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
-35..36 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
+26..35 markdown.Text < markdown.Paragraph < markdown.Paragraph < markdown.Branch < markdown.Document
+35..36 markdown.Eol < markdown.Paragraph < markdown.Paragraph < markdown.Branch < markdown.Document
 36..41 markdown.CodeFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 41..42 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 42..51 markdown.Code < markdown.Code < markdown.Branch < markdown.Branch < markdown.Document
@@ -51,8 +51,40 @@
 138..138 mermaid.MissingClose
 138..141 markdown.EndFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 141..142 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
-142..147 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
-147..148 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
+142..147 markdown.Text < markdown.Paragraph < markdown.Paragraph < markdown.Branch < markdown.Document
+147..148 markdown.Eol < markdown.Paragraph < markdown.Paragraph < markdown.Branch < markdown.Document
+148..166 markdown.More < markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+166..167 markdown.Eol < markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+167..168 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+168..173 markdown.Text < markdown.SetextHeading < markdown.SetextHeading < markdown.Branch < markdown.Document
+173..174 markdown.Eol < markdown.SetextHeading < markdown.SetextHeading < markdown.Branch < markdown.Document
+174..177 markdown.Underline < markdown.Underline < markdown.SetextHeading < markdown.Branch < markdown.Document
+177..178 markdown.Eol < markdown.Underline < markdown.SetextHeading < markdown.Branch < markdown.Document
+178..179 markdown.QuoteMark < markdown.Paragraph < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+179..180 markdown.Indent < markdown.Paragraph < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+180..181 markdown.ListMark < markdown.Paragraph < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+181..182 markdown.Indent < markdown.Paragraph < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+182..186 markdown.Text < markdown.Paragraph < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+186..187 markdown.Eol < markdown.Paragraph < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+187..188 markdown.QuoteMark < markdown.Text < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+188..189 markdown.Indent < markdown.Text < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+189..191 markdown.Indent < markdown.Text < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+191..195 markdown.More < markdown.Text < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+195..196 markdown.Eol < markdown.Text < markdown.Paragraph < markdown.Item < markdown.List < markdown.Quote < markdown.Branch < markdown.Document
+196..197 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+197..200 markdown.Rule < markdown.Rule < markdown.Branch < markdown.Document
+200..201 markdown.Eol < markdown.Rule < markdown.Branch < markdown.Document
+201..202 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+202..211 markdown.Text < markdown.Table < markdown.Table < markdown.Branch < markdown.Document
+211..212 markdown.Eol < markdown.Table < markdown.Table < markdown.Branch < markdown.Document
+212..221 markdown.Delimiters < markdown.TableDelimiter < markdown.Table < markdown.Branch < markdown.Document
+221..222 markdown.Eol < markdown.TableDelimiter < markdown.Table < markdown.Branch < markdown.Document
+222..231 markdown.Cells < markdown.TableRow < markdown.Table < markdown.Branch < markdown.Document
+231..232 markdown.Eol < markdown.TableRow < markdown.Table < markdown.Branch < markdown.Document
+232..233 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+233..237 markdown.Indent < markdown.Indented < markdown.Branch < markdown.Document
+237..245 markdown.Indented < markdown.Indented < markdown.Branch < markdown.Document
+245..246 markdown.Eol < markdown.Indented < markdown.Branch < markdown.Document
 errors
 98..98 mermaid.MissingEnd
 138..138 mermaid.MissingClose

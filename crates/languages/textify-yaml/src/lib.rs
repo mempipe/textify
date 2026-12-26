@@ -416,7 +416,7 @@ impl Language for Yaml {
     }
     /// A sequence may sit at the indentation of its key, so an entry opens its
     /// branch one level above a dash at the same indentation.
-    fn place(self, s: &Syntax<YamlSyntax>, _: Mode) -> Place {
+    fn place(self, s: &Syntax<YamlSyntax>, _: &Mode, _: &Mode) -> Place {
         match s.kind {
             YamlSyntax::Marker => Place::Opens(0),
             YamlSyntax::Entry => Place::Opens(2 * s.level + 1),

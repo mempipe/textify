@@ -175,6 +175,33 @@ impl Session {
         }
         Some(out)
     }
+    /// The part of the tree that overlaps a range or touches it, in the same form.
+    /// It also has what is inside a paragraph, such as a link. Each element
+    /// starts and ends with its own text, without the marks and line breaks
+    /// around it.
+    pub fn nodes(&self, range: Range<usize>) -> Option<Vec<(usize, Element)>> {
+        let mut out = Vec::new();
+        let mut add = |kind, range, depth| out.push((depth, Element { kind, range }));
+        match self {
+            Self::Plain(_) => None,
+            Self::Mermaid(s) => s
+                .syntax()
+                .visit_nodes(range, &mut |k, r, d| add(line(k), r, d)),
+            Self::Markdown(s) => s
+                .syntax()
+                .visit_nodes(range, &mut |k, r, d| add(line(k), r, d)),
+            // The prototype reads all of a JSON tree.
+            Self::Json(s) => {
+                s.syntax().visit_tree(&mut |k, r, d| {
+                    if r.start <= range.end && range.start <= r.end {
+                        add(json(k), r, d)
+                    }
+                });
+                Some(())
+            }
+        }?;
+        Some(out)
+    }
     /// The errors among [`Self::tokens`]. JSON lists only a document's first
     /// 128 errors, so a later range can miss some.
     pub fn diagnostics(&self, range: Range<usize>) -> Option<Vec<Element>> {

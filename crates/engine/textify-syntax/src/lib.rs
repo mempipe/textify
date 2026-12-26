@@ -45,8 +45,17 @@ pub struct Line<L: Language> {
     after: LexState<L>,
 }
 impl<L: Language> Line<L> {
-    fn place(&self) -> Place {
-        self.language.place(&self.syntax, self.before)
+    pub(crate) fn place(&self) -> Place {
+        self.language.place(&self.syntax, &self.before, &self.after)
+    }
+    fn group(&self, index: usize) -> Option<Group<L::Syntax>> {
+        self.language.group(self, index)
+    }
+    fn joins(&self) -> bool {
+        self.language.joins(&self.syntax)
+    }
+    fn settled(&self, last: Option<&Self>) -> Syntax<L::Syntax> {
+        self.language.settle(self.syntax, last.map(|l| &l.syntax))
     }
     /// The branches at this level and deeper end before this line.
     fn level(&self) -> Option<usize> {
@@ -55,11 +64,23 @@ impl<L: Language> Line<L> {
             Place::Opens(level) | Place::Ends(level) => Some(level),
         }
     }
-    pub fn before(&self) -> LexState<L> {
-        self.before
+    pub fn before(&self) -> &LexState<L> {
+        &self.before
     }
-    pub fn after(&self) -> LexState<L> {
-        self.after
+    pub fn after(&self) -> &LexState<L> {
+        &self.after
+    }
+}
+impl<L: Language> Line<L> {
+    fn with(&self, syntax: Syntax<L::Syntax>) -> Self {
+        Self {
+            source: self.source.clone(),
+            tokens: self.tokens.clone(),
+            syntax,
+            language: self.language,
+            before: self.before.clone(),
+            after: self.after.clone(),
+        }
     }
 }
 impl<L: Language> Piece for Arc<Line<L>> {
@@ -100,7 +121,7 @@ fn scan<L: Language>(
     temp: &mut TokenSink<L::Token>,
 ) -> Arc<Line<L>> {
     temp.clear();
-    let before = *state;
+    let before = state.clone();
     lang.lexer().lex(line, state, temp);
     Arc::new(Line {
         source,
@@ -108,8 +129,32 @@ fn scan<L: Language>(
         syntax: lang.parse(line, temp.tokens()),
         language: lang,
         before,
-        after: *state,
+        after: state.clone(),
     })
+}
+/// Tell the first line of each block how the block ends. `more` is the line that
+/// ends the last one, if that isn't among these.
+fn settle<L: Language>(lines: &mut [Arc<Line<L>>], more: Option<&Line<L>>) {
+    if !L::BLOCKS {
+        return;
+    }
+    let mut end = lines.len();
+    for i in (0..lines.len()).rev() {
+        if lines[i].joins() {
+            continue;
+        }
+        let last = if end == lines.len() && more.is_some() {
+            more
+        } else {
+            (i + 1 < end).then(|| &*lines[end - 1])
+        };
+        let syntax = lines[i].settled(last);
+        if syntax != lines[i].syntax {
+            let line = lines[i].with(syntax);
+            lines[i] = Arc::new(line)
+        }
+        end = i
+    }
 }
 impl<L: Language> Document<L> {
     pub fn new(language: L, source: &[u16]) -> Self {
@@ -128,6 +173,7 @@ impl<L: Language> Document<L> {
             ))
         }
         pack.finish_lines();
+        settle(&mut lines, None);
         let green = tree::patch(&tree::empty(), 0, 0, &lines);
         Self {
             language,
@@ -169,6 +215,20 @@ impl<L: Language> Document<L> {
     pub fn visit_tree(&self, f: &mut dyn FnMut(ElementKind<L>, Range<usize>, usize)) {
         self.green.visit(f)
     }
+    /// Every element that overlaps a range or touches it, with its range and
+    /// depth, parents first. Unlike [`Self::visit_tree`], this has what is
+    /// inside a block, and an element starts and ends with its own text.
+    pub fn visit_nodes(
+        &self,
+        range: Range<usize>,
+        f: &mut dyn FnMut(ElementKind<L>, Range<usize>, usize),
+    ) -> Option<()> {
+        if range.start > range.end || range.end > self.width() {
+            return None;
+        }
+        self.green.visit_nodes(self.language, &range, f);
+        Some(())
+    }
     /// Most tokens aren't errors, so a list of errors drops them first.
     fn walk(
         &self,
@@ -194,8 +254,8 @@ impl<L: Language> Document<L> {
         let end = self.width();
         if range.end == end {
             let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
-            let state = last.map_or_else(Default::default, |(_, row)| row.after);
-            if let Some(kind) = self.language.lexer().end(state) {
+            let state = last.map_or_else(Default::default, |(_, row)| row.after.clone());
+            if let Some(kind) = self.language.lexer().end(&state) {
                 assert!(kind.is_error(), "only an error can take no width");
                 f(kind, end..end)
             }
@@ -251,7 +311,7 @@ impl<L: Language> Document<L> {
         let mut state = if first == 0 {
             Default::default()
         } else {
-            self.line(first - 1)?.1.after
+            self.line(first - 1)?.1.after.clone()
         };
         let mut middle = Vec::new();
         let start = if let Some((start, row)) = self.line(first) {
@@ -296,8 +356,50 @@ impl<L: Language> Document<L> {
             end += 1
         }
         drop(cache);
+        let (rebuilt, suffix) = (changed.len(), count - end);
+        // What the edit did to a block can show at both ends of it.
+        let (mut start, mut reach) = (start, 0);
+        if L::BLOCKS {
+            let joins = |i| self.line(i).is_some_and(|(_, row)| row.joins());
+            let mut last = end;
+            while joins(last) {
+                reach += self.line(last)?.1.source.len();
+                last += 1
+            }
+            let more = (last > end).then(|| &**self.line(last - 1).unwrap().1);
+            let mut head = first;
+            if changed.first().map_or(last > end, |row| row.joins()) || joins(first) {
+                while head > 0 {
+                    head -= 1;
+                    if !joins(head) {
+                        break;
+                    }
+                }
+            }
+            if head < first {
+                let row = self.line(head)?.1;
+                let tail = changed.iter().take_while(|row| row.joins()).count();
+                let end = if tail == changed.len() && more.is_some() {
+                    more
+                } else if tail > 0 {
+                    Some(&*changed[tail - 1])
+                } else {
+                    (first - 1 > head).then(|| &**self.line(first - 1).unwrap().1)
+                };
+                let syntax = row.settled(end);
+                start = self.line(head)?.0;
+                if syntax != row.syntax {
+                    let row = Arc::new(row.with(syntax));
+                    let kept = (head + 1..first).map(|i| self.line(i).unwrap().1.clone());
+                    changed = std::iter::once(row).chain(kept).chain(changed).collect();
+                    first = head
+                }
+            }
+            settle(&mut changed, more)
+        }
         let past = self.line(end).map_or(self.width(), |(pos, _)| pos);
-        let green = tree::patch(&self.green, start, past, &changed);
+        let from = self.line(first).map_or(self.width(), |(pos, _)| pos);
+        let green = tree::patch(&self.green, from, past, &changed);
         let root = if end == first + 1 && changed.len() == 1 {
             Some(replace(self.root.as_ref()?, first, changed[0].clone()))
         } else {
@@ -313,9 +415,9 @@ impl<L: Language> Document<L> {
             root,
             green,
             cache: self.cache.clone(),
-            rebuilt: changed.len(),
-            suffix: count - end,
-            changed: start..size - (self.width() - past),
+            rebuilt,
+            suffix,
+            changed: start..size - (self.width() - past) + reach,
         })
     }
 }

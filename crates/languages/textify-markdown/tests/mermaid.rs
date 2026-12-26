@@ -87,7 +87,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
             let depth = |kind| all.iter().rfind(|e| e.0 == Kind::Node(kind)).unwrap().2;
             assert_eq!(depth(MarkdownSyntax::Fence), 3);
             if !close.is_empty() {
-                assert_eq!(depth(MarkdownSyntax::Paragraph), 2);
+                assert_eq!(depth(MarkdownSyntax::Paragraph), 3);
             }
         }
     }

@@ -23,7 +23,9 @@ fn kinds(s: &str) -> Vec<MarkdownSyntax> {
         .map(|i| d.line(i).unwrap().1.syntax.kind)
         .collect()
 }
-use MarkdownSyntax::{Code, Delimiter, Fence, Heading, Paragraph, Trivia};
+use MarkdownSyntax::{
+    Code, Delimiter, Fence, Heading, Paragraph, Rule, SetextHeading, Trivia, Underline,
+};
 
 #[cfg(feature = "yaml")]
 #[test]
@@ -65,12 +67,20 @@ fn without_yaml_frontmatter_is_kept_as_written() {
 }
 #[test]
 fn frontmatter_opens_on_the_first_line_only() {
-    assert_eq!(kinds("text\n---\ntitle: Notes\n---\n"), [Paragraph; 4]);
-    assert_eq!(kinds("\n---\n# Heading\n"), [Trivia, Paragraph, Heading]);
-    for open in ["----", "--- a", " ---", "--"] {
+    assert_eq!(
+        kinds("text\n---\ntitle: Notes\n---\n"),
+        [SetextHeading, Underline, SetextHeading, Underline]
+    );
+    assert_eq!(kinds("\n---\n# Heading\n"), [Trivia, Rule, Heading]);
+    for (open, kind) in [
+        ("----", Rule),
+        ("--- a", Paragraph),
+        (" ---", Rule),
+        ("--", Paragraph),
+    ] {
         assert_eq!(
             kinds(&format!("{open}\n# Heading\n---\n")),
-            [Paragraph, Heading, Paragraph],
+            [kind, Heading, Rule],
             "{open:?}"
         );
     }
@@ -85,7 +95,7 @@ fn frontmatter_opens_on_the_first_line_only() {
 fn frontmatter_does_not_open_again() {
     assert_eq!(
         kinds("---\n---\n---\n# Heading\n---\n"),
-        [Delimiter, Delimiter, Paragraph, Heading, Paragraph]
+        [Delimiter, Delimiter, Rule, Heading, Rule]
     );
 }
 #[test]
@@ -115,7 +125,7 @@ fn a_mermaid_fence_reads_its_own_frontmatter() {
     assert_eq!(kinds[13], MarkdownSyntax::Guest(M::Delimiter));
     assert_eq!(kinds[16..18], [Fence, Fence]);
     assert_eq!(kinds[18..20], guest(&[M::Header, M::Item]));
-    assert_eq!(kinds[20..], [Fence, Paragraph]);
+    assert_eq!(kinds[20..], [Fence, Rule]);
     // What a diagram reads inside its frontmatter is up to `textify-mermaid`,
     // which has YAML whenever this crate does, and may have it without.
     #[cfg(feature = "yaml")]
@@ -163,7 +173,7 @@ fn every_kind_has_its_place_in_the_table() {
     #[cfg(not(feature = "mermaid"))]
     let mermaid = 0;
     let yaml = 16 * usize::from(cfg!(feature = "yaml"));
-    assert_eq!(MarkdownToken::ALL.len(), 7 + mermaid + yaml);
+    assert_eq!(MarkdownToken::ALL.len(), 21 + mermaid + yaml);
 }
 #[cfg(feature = "yaml")]
 #[test]
