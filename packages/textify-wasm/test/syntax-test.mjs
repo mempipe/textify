@@ -2,7 +2,7 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {openEditor,openJson} from '@mempipe/textify'
+import {openVersions,openEditor,openJson} from '@mempipe/textify'
 const load=name=>new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`@mempipe/textify/${name}.wasm`))))
 const module=load('editor')
 const samples=new URL('../../../crates/adapters/textify-session/tests/syntax/',import.meta.url)
@@ -90,7 +90,7 @@ test('an outline and charts of a note follow from the tree alone',()=>{
   const say=e=>text.slice(e.from,e.to)
   const find=(e,kind)=>e.children.find(c=>c.kind===kind)
   const read=e=>e.children.flatMap(c=>{
-    if(c.kind==='Paragraph')return [say(find(c,'Text'))]
+    if(c.kind==='Paragraph')return [say(find(c.children[0],'Text'))]
     if(c.kind==='Task')return [say(find(c,'Name'))]
     if(c.kind!=='Branch')return []
     const [first]=c.children
@@ -105,7 +105,14 @@ test('an outline and charts of a note follow from the tree alone',()=>{
   assert.deepEqual(doc.pathAt(text.indexOf('Docs')).map(e=>e.kind),
     ['Label','Item','Branch','Branch','Branch','Branch','Branch','Document'])
   assert.deepEqual(doc.pathAt(text.indexOf('After')).map(e=>e.kind),
-    ['Text','Paragraph','Branch','Branch','Document'])
+    ['Text','Paragraph','Paragraph','Branch','Branch','Document'])
+})
+test('a range has what is inside a paragraph',()=>{
+  const text='> a **b\n> c** [d](e)\n\nafter\n',doc=openEditor(module,text,'markdown')
+  const show=e=>e.children?[e.kind,...e.children.map(show)]:e.kind
+  assert.deepEqual(show(doc.nodes(12,14)),['Document',['Quote',['Paragraph',
+    ['Strong','EmphasisMark'],['Link','LinkMark']]]])
+  assert.equal(doc.nodes(0,text.length).children[0].to,20)
 })
 test('a change from an older read is refused',()=>{
   const doc=openEditor(module,'mindmap\n  Docs\n  Demo\n','mermaid')
@@ -164,4 +171,13 @@ test('reading the changed ranges is enough',()=>{
   const plain=openEditor(module,'mindmap')
   plain.apply([{from:0,to:1,insert:'x'}])
   assert.deepEqual(plain.changed(),[])
+})
+test('an older version can still be read and edited',()=>{
+  const first=openVersions(module,'- a\n','markdown')
+  const kinds=v=>v.nodes().children.map(e=>e.kind)
+  const second=first.apply([{from:0,to:2,insert:''}])
+  const third=first.apply([{from:0,to:0,insert:'> '}])
+  assert.deepEqual([first,second,third].map(kinds),[['List'],['Paragraph'],['Quote']])
+  assert.deepEqual([first,second,third].map(v=>v.slice()),['- a\n','a\n','> - a\n'])
+  assert.equal(second.apply([{from:0,to:0,insert:'- '}]).slice(),first.slice())
 })

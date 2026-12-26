@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Typing in CodeMirror</title>
+    <style>
+      body { margin: 1rem; font: 14px system-ui; }
+      .cm-editor { height: 500px; border: 1px solid #ccc; }
+      .md-strong { font-weight: 700; }
+      .md-emphasis { font-style: italic; }
+      .md-code { background: #f0f0f0; }
+      .md-link { color: #1a5fb4; }
+      .md-url { color: #6a6a6a; }
+      .md-mark { color: #b05a00; font-weight: 400; }
+      .md-heading { font-size: 1.3em; font-weight: 700; }
+      .md-quote { box-shadow: inset 3px 0 #1f7a3d; }
+      .md-block { background: #f6f6f6; }
+      .md-label { color: #1a5fb4; }
+    </style>
+  </head>
+  <body>
+    <pre id="out">Ready. Call run() to start.</pre>
+    <div id="editor"></div>
+    <script type="module" src="./editor.mjs"></script>
+  </body>
+</html>

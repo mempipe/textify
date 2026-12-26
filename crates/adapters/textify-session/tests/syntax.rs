@@ -85,7 +85,10 @@ fn every_token_is_recorded() {
     let names: HashSet<_> = recorded.split_whitespace().collect();
     let markdown = MarkdownToken::ALL.iter().map(|&k| Token::from(k));
     let json = JsonToken::ALL.iter().map(|&k| Token::from(k));
-    for kind in markdown.chain(json) {
+    // What is inside a paragraph isn't among its tokens. `nodes` has it.
+    use MarkdownToken::{CodeMark, EmphasisMark, Escape, LinkMark, Url};
+    let inline = [EmphasisMark, CodeMark, LinkMark, Url, Escape].map(Token::from);
+    for kind in markdown.chain(json).filter(|k| !inline.contains(k)) {
         let name = name(Kind::Token(kind), PLAIN);
         assert!(names.contains(&*name), "no file has {name}");
     }

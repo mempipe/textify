@@ -76,8 +76,8 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     const v=new Uint32Array(w.memory.buffer,p+4,3*n)
     return Array.from({length:n},(_,i)=>({from:v[3*i],to:v[3*i+1],...kindOf(v[3*i+2])}))
   }
-  function tree(){
-    const p=w.tree()
+  const tree=()=>nested(w.tree())
+  function nested(p){
     if(!p)return null
     const n=new Uint32Array(w.memory.buffer,p,1)[0]
     const v=new Uint32Array(w.memory.buffer,p+4,4*n)
@@ -125,6 +125,14 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     diagnostics:(from,to)=>syntax(2,...range(from,to))?.map(({from,to,kind})=>({from,to,kind}))??null,
     // The document, with all lines, groups and tokens in it. Each line or group
     // has its children, and a token has none. Null when the language has no syntax.
-    tree
+    tree,
+    // The part of the tree that overlaps a range or touches it. It also has what
+    // is inside a paragraph, such as a link.
+    nodes:(from,to)=>nested(w.nodes(...range(from,to))),
+    // An older version can be kept, and made the current one again. Edits to it
+    // don't change the versions made from it before. See `openVersions`.
+    keep:()=>({slot:w.keep(),length,version}),
+    restore(kept){w.restore(kept.slot);({length,version}=kept);prior=undefined},
+    release:slot=>w.release(slot)
   }
 }

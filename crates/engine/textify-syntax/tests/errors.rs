@@ -58,7 +58,7 @@ struct Fields;
 impl Lexer for Fields {
     type Kind = Part;
     type State = bool;
-    fn end(self, quoted: bool) -> Option<Part> {
+    fn end(self, &quoted: &bool) -> Option<Part> {
         quoted.then_some(MissingQuote)
     }
     fn lex(self, line: &[u16], quoted: &mut bool, out: &mut TokenSink<Part>) {

@@ -9,17 +9,23 @@ pub enum Kind<K, N> {
     Token(K),
 }
 pub type ElementKind<L> = Kind<<L as Language>::Token, <L as Language>::Syntax>;
+/// A branch, and which one it is among those that its first line opens.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Group {
-    Document,
-    Branch,
+struct Branch<N> {
+    level: u32,
+    index: u32,
+    kind: Option<N>,
 }
+type Group<L> = Option<Branch<<L as Language>::Syntax>>;
 #[derive(Clone)]
 pub struct Green<L: Language>(Data<L>);
 #[derive(Clone)]
 enum Data<L: Language> {
-    Group(Group, Seq<Green<L>>),
-    Single(Arc<Line<L>>),
+    /// Without a branch it is the document.
+    Group(Group<L>, Seq<Green<L>>),
+    /// A branch with one line, which opened it. The line can have opened more
+    /// inside it.
+    Single(Arc<Line<L>>, u32),
     Physical(Arc<Line<L>>),
     Token(Arc<Line<L>>, usize),
 }
@@ -30,47 +36,62 @@ impl<L: Language> Piece for Green<L> {
     }
 }
 impl<L: Language> Green<L> {
-    fn group(name: Group, children: Seq<Self>) -> Self {
-        if name == Group::Branch
+    fn group(name: Group<L>, children: Seq<Self>) -> Self {
+        if let Some(b) = name
             && len(&children) == 1
-            && let Data::Physical(row) = &at(children.as_ref().unwrap(), 0).1.0
         {
-            return Self(Data::Single(row.clone()));
+            match &at(children.as_ref().unwrap(), 0).1.0 {
+                Data::Physical(row) => return Self(Data::Single(row.clone(), b.index)),
+                Data::Single(row, i) if *i > 0 => {
+                    return Self(Data::Single(row.clone(), b.index));
+                }
+                _ => {}
+            }
         }
         Self(Data::Group(name, children))
+    }
+    /// The only thing in a branch with one line.
+    fn only(row: &Arc<Line<L>>, i: u32) -> Self {
+        Self(if row.group(i as usize + 1).is_some() {
+            Data::Single(row.clone(), i + 1)
+        } else {
+            Data::Physical(row.clone())
+        })
     }
     fn sequence(&self) -> Seq<Self> {
         match &self.0 {
             Data::Group(_, s) => s.clone(),
-            Data::Single(row) => bulk(&[Self(Data::Physical(row.clone()))]),
+            Data::Single(row, i) => bulk(&[Self::only(row, *i)]),
             _ => unreachable!(),
         }
     }
-    fn branch_level(&self) -> Option<usize> {
+    fn branch(&self) -> Group<L> {
         match &self.0 {
-            Data::Group(Group::Branch, s) => self_line(at(s.as_ref().unwrap(), 0).1).level(),
-            Data::Single(row) => row.level(),
+            Data::Group(b, _) => *b,
+            Data::Single(row, i) => branch(row, *i as usize),
             _ => None,
         }
     }
     fn level(&self) -> Option<usize> {
         match &self.0 {
             Data::Physical(row) => row.level(),
-            _ => self.branch_level(),
+            _ => self.branch().map(|b| b.level as usize),
         }
     }
     pub fn width(&self) -> usize {
         match &self.0 {
             Data::Group(_, s) => width(s),
-            Data::Single(r) | Data::Physical(r) => r.source.len(),
+            Data::Single(r, _) | Data::Physical(r) => r.source.len(),
             Data::Token(r, i) => r.tokens.iter().nth(*i).unwrap().width,
         }
     }
     pub fn kind(&self) -> ElementKind<L> {
         match &self.0 {
-            Data::Group(Group::Document, _) => Kind::Document,
-            Data::Group(Group::Branch, _) => Kind::Branch,
-            Data::Single(_) => Kind::Branch,
+            Data::Group(None, _) => Kind::Document,
+            Data::Group(..) | Data::Single(..) => {
+                let kind = self.branch().and_then(|b| b.kind);
+                kind.map_or(Kind::Branch, Kind::Node)
+            }
             Data::Physical(r) => Kind::Node(r.syntax.kind),
             Data::Token(r, i) => Kind::Token(r.tokens.iter().nth(*i).unwrap().kind),
         }
@@ -91,7 +112,7 @@ impl<L: Language> Green<L> {
     pub fn child_count(&self) -> usize {
         match &self.0 {
             Data::Group(_, s) => len(s),
-            Data::Single(_) => 1,
+            Data::Single(..) => 1,
             Data::Physical(r) => r.tokens.len(),
             Data::Token(..) => 0,
         }
@@ -105,7 +126,7 @@ impl<L: Language> Green<L> {
                 let (offset, g) = at(s.as_ref()?, i);
                 (offset, g.clone())
             }
-            Data::Single(r) => (0, Self(Data::Physical(r.clone()))),
+            Data::Single(r, i) => (0, Self::only(r, *i)),
             Data::Physical(r) => (
                 r.tokens.iter().take(i).map(|t| t.width).sum(),
                 Self(Data::Token(r.clone(), i)),
@@ -116,9 +137,8 @@ impl<L: Language> Green<L> {
     pub fn shares(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
             (Data::Group(k, Some(a)), Data::Group(j, Some(b))) => k == j && Arc::ptr_eq(a, b),
-            (Data::Single(a), Data::Single(b)) | (Data::Physical(a), Data::Physical(b)) => {
-                Arc::ptr_eq(a, b)
-            }
+            (Data::Physical(a), Data::Physical(b)) => Arc::ptr_eq(a, b),
+            (Data::Single(a, i), Data::Single(b, j)) => i == j && Arc::ptr_eq(a, b),
             (Data::Token(a, i), Data::Token(b, j)) => i == j && Arc::ptr_eq(a, b),
             _ => false,
         }
@@ -147,15 +167,144 @@ impl<L: Language> Green<L> {
             }
         }
     }
+    fn first_line(&self) -> &Arc<Line<L>> {
+        let mut g = self;
+        loop {
+            match &g.0 {
+                Data::Group(_, s) => g = at(s.as_ref().unwrap(), 0).1,
+                Data::Single(r, _) | Data::Physical(r) | Data::Token(r, _) => return r,
+            }
+        }
+    }
+    /// Where the text of an element that starts at `start` ends, without the
+    /// blank lines and the line break after it.
+    fn text_end(&self, start: usize) -> Option<usize> {
+        match &self.0 {
+            Data::Group(_, s) => {
+                let s = s.as_ref()?;
+                (0..s.count).rev().find_map(|i| {
+                    let (offset, g) = at(s, i);
+                    g.text_end(start + offset)
+                })
+            }
+            Data::Single(r, _) | Data::Physical(r) => {
+                let line = &r.source;
+                let line = line.strip_suffix(&[10]).unwrap_or(line);
+                let line = line.strip_suffix(&[13]).unwrap_or(line);
+                (!r.language.blank(&r.syntax)).then_some(start + line.len())
+            }
+            Data::Token(..) => unreachable!(),
+        }
+    }
+    pub(crate) fn visit_nodes(
+        &self,
+        language: L,
+        range: &std::ops::Range<usize>,
+        f: &mut dyn FnMut(ElementKind<L>, std::ops::Range<usize>, usize),
+    ) {
+        let touches = |r: &std::ops::Range<usize>| r.start <= range.end && range.start <= r.end;
+        f(Kind::Document, 0..self.width(), 0);
+        if let Data::Group(_, s) = &self.0 {
+            let mut f = |kind, r, depth| {
+                if touches(&r) {
+                    f(kind, r, depth)
+                }
+            };
+            children(s, 0, 0, 1, language, range, &mut f)
+        }
+    }
     fn hit(&self, offset: usize) -> (usize, usize, Self) {
         let i = match &self.0 {
             Data::Group(_, s) => locate(s.as_ref().unwrap(), offset),
-            Data::Single(_) => 0,
+            Data::Single(..) => 0,
             _ => unreachable!(),
         };
         let (p, g) = self.child(i).unwrap();
         (i, p, g)
     }
+}
+type Visit<'a, L> = &'a mut dyn FnMut(ElementKind<L>, std::ops::Range<usize>, usize);
+/// The tokens of a line between two offsets.
+fn tokens<L: Language>(
+    row: &Line<L>,
+    start: usize,
+    part: std::ops::Range<usize>,
+    depth: usize,
+    f: Visit<'_, L>,
+) {
+    let mut at = 0;
+    for t in row.tokens.iter() {
+        if part.contains(&at) {
+            f(Kind::Token(t.kind), start + at..start + at + t.width, depth)
+        }
+        at += t.width
+    }
+}
+/// What is in a branch, whose first line comes before it by `skip`.
+fn children<L: Language>(
+    s: &Seq<Green<L>>,
+    start: usize,
+    skip: usize,
+    depth: usize,
+    language: L,
+    range: &std::ops::Range<usize>,
+    f: Visit<'_, L>,
+) {
+    visit_touching(s, start, range, &mut |g, at| {
+        let skip = if at == start { skip } else { 0 };
+        let (row, index, inner) = match &g.0 {
+            Data::Physical(row) => {
+                let margin = language.margin(row).max(skip);
+                tokens(row, at, skip..margin, depth, f);
+                let skip = margin;
+                let end = g.text_end(at).unwrap_or(at + skip).max(at + skip);
+                f(Kind::Node(row.syntax.kind), at + skip..end, depth);
+                if !language.inside(&[(at, row)], skip, &mut |k, r, d| f(k, r, depth + 1 + d)) {
+                    tokens(row, at, skip..row.source.len() + 1, depth + 1, f)
+                }
+                return;
+            }
+            Data::Single(row, i) => (row, *i, bulk(&[Green::only(row, *i)])),
+            Data::Group(b, s) => (g.first_line(), b.unwrap().index, s.clone()),
+            Data::Token(..) => unreachable!(),
+        };
+        let opened = row.group(index as usize).unwrap();
+        tokens(row, at, skip..opened.start, depth, f);
+        let from = at + opened.start;
+        let end = g.text_end(at).unwrap_or(from).max(from);
+        f(
+            opened.kind.map_or(Kind::Branch, Kind::Node),
+            from..end,
+            depth,
+        );
+        // A block is read as a whole, and may be longer than the range.
+        if opened.kind.is_some() && row.group(index as usize + 1).is_none() {
+            let mut rows = vec![];
+            let mut pos = at;
+            visit(&inner, &mut |g| {
+                if let Data::Physical(row) = &g.0 {
+                    rows.push((pos, row.clone()));
+                    pos += row.source.len();
+                    return true;
+                }
+                false
+            });
+            if rows.len() == len(&inner) {
+                let rows: Vec<_> = rows.iter().map(|(at, row)| (*at, &**row)).collect();
+                if language.inside(&rows, opened.start, &mut |k, r, d| f(k, r, depth + 1 + d)) {
+                    return;
+                }
+            }
+        }
+        children(&inner, at, opened.start, depth + 1, language, range, f)
+    })
+}
+fn branch<L: Language>(row: &Line<L>, i: usize) -> Group<L> {
+    row.group(i).map(|g| Branch {
+        level: g.level as u32,
+        index: i as u32,
+        kind: g.kind,
+    })
 }
 fn self_line<L: Language>(g: &Green<L>) -> &Line<L> {
     if let Data::Physical(r) = &g.0 {
@@ -249,7 +398,7 @@ impl<'a, L: Language> Red<'a, L> {
             let p = pos - n.start;
             let i = match &n.g.0 {
                 Data::Group(_, s) => locate(s.as_ref()?, p),
-                Data::Single(_) => 0,
+                Data::Single(..) => 0,
                 Data::Physical(row) => {
                     let mut x = 0;
                     row.tokens.iter().position(|t| {
@@ -266,15 +415,18 @@ impl<'a, L: Language> Red<'a, L> {
 }
 
 struct Frame<L: Language> {
-    level: Option<usize>,
+    branch: Group<L>,
     left: Seq<Green<L>>,
     pending: Vec<Green<L>>,
     original: Option<Green<L>>,
 }
 impl<L: Language> Frame<L> {
-    fn new(level: Option<usize>) -> Self {
+    fn level(&self) -> Option<usize> {
+        self.branch.map(|b| b.level as usize)
+    }
+    fn new(branch: Group<L>) -> Self {
         Self {
-            level,
+            branch,
             left: None,
             pending: vec![],
             original: None,
@@ -292,21 +444,7 @@ impl<L: Language> Frame<L> {
         {
             return old;
         }
-        if self.level.is_some()
-            && n == 0
-            && self.pending.len() == 1
-            && let Data::Physical(r) = &self.pending[0].0
-        {
-            return Green(Data::Single(r.clone()));
-        }
-        Green::group(
-            if self.level.is_some() {
-                Group::Branch
-            } else {
-                Group::Document
-            },
-            join(self.left, bulk(&self.pending)),
-        )
+        Green::group(self.branch, join(self.left, bulk(&self.pending)))
     }
     fn extend(&mut self, seq: Seq<Green<L>>) {
         self.original = None;
@@ -315,10 +453,18 @@ impl<L: Language> Frame<L> {
     }
 }
 fn close<L: Language>(stack: &mut Vec<Frame<L>>, level: Option<usize>) {
-    while stack.len() > 1 && stack.last().unwrap().level >= level {
+    while stack.len() > 1 && stack.last().unwrap().level() >= level {
         let g = stack.pop().unwrap().seal();
         stack.last_mut().unwrap().pending.push(g);
     }
+}
+/// Whether two lines have the same role in the tree.
+fn same<L: Language>(a: &Line<L>, b: &Line<L>) -> bool {
+    a.place() == b.place()
+        && (0..)
+            .map(|i| (branch(a, i), branch(b, i)))
+            .find(|(x, y)| x != y || x.is_none())
+            .is_some_and(|(x, y)| x == y)
 }
 // Fast path for a physical line retaining its structural role.
 fn substitute<L: Language>(
@@ -335,13 +481,13 @@ fn substitute<L: Language>(
         n = next;
         pos -= offset;
     }
-    if pos != 0 || width != n.width() || line.place() != self_line(&n).place() {
+    if pos != 0 || width != n.width() || !same(line, self_line(&n)) {
         return None;
     }
     let mut g = Green(Data::Physical(line.clone()));
     for (parent, i) in path.into_iter().rev() {
         g = match parent.0 {
-            Data::Single(_) => Green(Data::Single(line.clone())),
+            Data::Single(_, i) => Green(Data::Single(line.clone(), i)),
             Data::Group(k, Some(s)) => Green(Data::Group(k, Some(replace(&s, i, g)))),
             _ => unreachable!(),
         }
@@ -374,7 +520,8 @@ pub(crate) fn patch<L: Language>(
     // Restore the open indentation stack at the left cut.
     while pos > 0 {
         let (i, offset, next) = n.hit(pos - 1);
-        let level = next.branch_level();
+        let group = next.branch();
+        let level = group.map(|b| b.level as usize);
         let f = stack.last_mut().unwrap();
         // If the first replacement already closes this complete branch, keep
         // it intact in the prefix instead of reopening and immediately sealing.
@@ -394,7 +541,7 @@ pub(crate) fn patch<L: Language>(
         if level.is_none() {
             break;
         }
-        stack.push(Frame::new(level));
+        stack.push(Frame::new(group));
         pos -= offset;
         n = next
     }
@@ -402,27 +549,20 @@ pub(crate) fn patch<L: Language>(
         if let Some(level) = row.level() {
             close(&mut stack, Some(level));
         }
-        if let Place::Opens(level) = row.place() {
-            if i + 1 == lines.len() && to == old.width()
-                || lines
-                    .get(i + 1)
-                    .and_then(|r| r.level())
-                    .is_some_and(|next| next <= level)
-            {
-                stack
-                    .last_mut()
-                    .unwrap()
-                    .pending
-                    .push(Green(Data::Single(row.clone())));
-                continue;
+        // The next line can close some of the branches right away.
+        let next = match lines.get(i + 1) {
+            Some(next) => next.level(),
+            None => (to == old.width()).then_some(0),
+        };
+        let mut whole = Data::Physical(row.clone());
+        for group in (0..).map_while(|i| branch(row, i)) {
+            if next.is_some_and(|next| next <= group.level as usize) {
+                whole = Data::Single(row.clone(), group.index);
+                break;
             }
-            stack.push(Frame::new(Some(level)))
+            stack.push(Frame::new(Some(group)))
         }
-        stack
-            .last_mut()
-            .unwrap()
-            .pending
-            .push(Green(Data::Physical(row.clone())));
+        stack.last_mut().unwrap().pending.push(Green(whole));
     }
     // Expose only boundary paths. Levels are nonincreasing in each
     // sibling run, so binary search can graft whole unaffected sequences.
@@ -452,7 +592,7 @@ pub(crate) fn patch<L: Language>(
                 at(&t, i)
                     .1
                     .level()
-                    .is_none_or(|level| Some(level) > f.level)
+                    .is_none_or(|level| Some(level) > f.level())
             };
             let mut hi = t.count;
             let mut lo = if fits(hi - 1) { hi } else { 1 };
@@ -469,7 +609,7 @@ pub(crate) fn patch<L: Language>(
     stack.pop().unwrap().seal()
 }
 pub(crate) fn empty<L: Language>() -> Green<L> {
-    Green::group(Group::Document, None)
+    Green::group(None, None)
 }
 
 #[cfg(test)]
@@ -500,7 +640,7 @@ mod tests {
                 level: usize::from(s[0] == 32),
             }
         }
-        fn place(self, s: &Syntax<()>, _: ()) -> Place {
+        fn place(self, s: &Syntax<()>, _: &(), _: &()) -> Place {
             Place::Opens(s.level)
         }
     }

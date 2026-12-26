@@ -13,6 +13,16 @@
       .tx-comment { color: #6a6a6a; font-style: italic; }
       .tx-error { text-decoration: underline wavy #c01c28; }
       .tx-missing { border-bottom: 2px solid #c01c28; padding-left: 0.6em; }
+      .md-strong { font-weight: 700; }
+      .md-emphasis { font-style: italic; }
+      .md-code { background: #f0f0f0; }
+      .md-link { color: #1a5fb4; }
+      .md-url { color: #6a6a6a; }
+      .md-mark { color: #b05a00; font-weight: 400; }
+      .md-heading { font-size: 1.3em; font-weight: 700; }
+      .md-quote { box-shadow: inset 3px 0 #1f7a3d; }
+      .md-block { background: #f6f6f6; }
+      .md-label { color: #1a5fb4; }
     </style>
   </head>
   <body>
@@ -20,6 +30,7 @@
     <p>
       <label>Language
         <select id="language">
+          <option value="markdown">Markdown</option>
           <option value="mermaid">Mermaid</option>
           <option value="json">JSON</option>
         </select>
