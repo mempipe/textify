@@ -22,7 +22,7 @@ fn verify(d: &Document<Mermaid>, source: &[u16]) {
     let mut text = vec![];
     for i in 0..d.line_count() {
         let ((p, x), (q, y)) = (d.line(i).unwrap(), fresh.line(i).unwrap());
-        assert_eq!(p, q);
+        assert_eq!((p, q), (text.len(), text.len()));
         assert_eq!(d.line_index(p), Some(i));
         assert_eq!(x.source[..], y.source[..]);
         assert_eq!(x.tokens, y.tokens);
