@@ -97,20 +97,6 @@ pub trait Lexer: Copy {
     }
 }
 
-pub trait Parser: Copy {
-    type Token: TokenKind;
-    type Kind: Copy + Debug + Eq;
-    /// What a line is depends only on its own text and tokens. What depends on
-    /// the lines before it belongs in the lexer's state.
-    fn parse(self, line: &[u16], tokens: &[Token<Self::Token>]) -> Syntax<Self::Kind>;
-    /// Return a nesting level to open an indentation branch. None attaches
-    /// this physical line to the current group. The default produces flat rows.
-    /// A language that needs more than this implements [`Language::place`].
-    fn branch(self, _: &Syntax<Self::Kind>) -> Option<usize> {
-        None
-    }
-}
-
 pub type LexState<L> = <<L as Language>::Lexer as Lexer>::State;
 
 /// Where a line goes among the branches that are open before it.
@@ -129,12 +115,13 @@ pub trait Language: Copy {
     type Token: TokenKind;
     type Syntax: Copy + Debug + Eq;
     type Lexer: Lexer<Kind = Self::Token>;
-    type Parser: Parser<Token = Self::Token, Kind = Self::Syntax>;
     fn lexer(self) -> Self::Lexer;
-    fn parser(self) -> Self::Parser;
-    /// Where a line goes, given the lexer's state before it. The default opens
-    /// the branches that [`Parser::branch`] does.
-    fn place(self, s: &Syntax<Self::Syntax>, _before: LexState<Self>) -> Place {
-        self.parser().branch(s).map_or(Place::Stays, Place::Opens)
+    /// What a line is depends only on its own text and tokens. What depends on
+    /// the lines before it belongs in the lexer's state.
+    fn parse(self, line: &[u16], tokens: &[Token<Self::Token>]) -> Syntax<Self::Syntax>;
+    /// Where a line goes, given the lexer's state before it. By default every
+    /// line stays, which gives flat rows.
+    fn place(self, _syntax: &Syntax<Self::Syntax>, _before: LexState<Self>) -> Place {
+        Place::Stays
     }
 }

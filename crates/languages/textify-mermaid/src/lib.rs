@@ -5,9 +5,9 @@
 //! `yaml` feature its lines are lexed as YAML. Without it they are `Literal`.
 //! Each one is a row of its own, so the YAML's nesting is in the rows' levels
 //! and not in the tree.
-use textify_syntax::{Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink};
+use textify_syntax::{Language, Lexer, Place, Syntax, Token, TokenKind, TokenSink};
 #[cfg(feature = "yaml")]
-use textify_yaml::{YamlLexer, YamlParser, YamlSyntax, YamlToken};
+use textify_yaml::{YamlSyntax, YamlToken};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MermaidToken {
     Label,
@@ -266,10 +266,6 @@ mod mindmap;
 use gantt::GANTT;
 #[derive(Clone, Copy)]
 pub struct Mermaid;
-#[derive(Clone, Copy)]
-pub struct MermaidLexer;
-#[derive(Clone, Copy)]
-pub struct MermaidParser;
 type Sink = TokenSink<MermaidToken>;
 
 const MINDMAP: &[u8] = b"mindmap";
@@ -450,16 +446,22 @@ fn delimiter(line: &[u16]) -> bool {
 impl Language for Mermaid {
     type Token = MermaidToken;
     type Syntax = MermaidSyntax;
-    type Lexer = MermaidLexer;
-    type Parser = MermaidParser;
-    fn lexer(self) -> MermaidLexer {
-        MermaidLexer
+    type Lexer = Self;
+    fn lexer(self) -> Self {
+        self
     }
-    fn parser(self) -> MermaidParser {
-        MermaidParser
+    fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>]) -> Syntax<MermaidSyntax> {
+        self.classify(tokens.iter().copied())
+    }
+    fn place(self, s: &Syntax<MermaidSyntax>, _: LexerState) -> Place {
+        match s.kind {
+            MermaidSyntax::Item => Place::Opens(s.level),
+            MermaidSyntax::Section => Place::Opens(0),
+            _ => Place::Stays,
+        }
     }
 }
-impl Lexer for MermaidLexer {
+impl Lexer for Mermaid {
     type State = LexerState;
     type Kind = MermaidToken;
     fn end(self, state: LexerState) -> Option<MermaidToken> {
@@ -483,7 +485,7 @@ impl Lexer for MermaidLexer {
         })
     }
 }
-impl MermaidLexer {
+impl Mermaid {
     /// Map guest tokens directly into a host sink. Optional pieces may have
     /// width zero. An error with width zero is missing syntax.
     pub fn scan(
@@ -516,7 +518,7 @@ impl MermaidLexer {
             }
             #[cfg(feature = "yaml")]
             Front(mut yaml) => {
-                YamlLexer.scan(src, &mut yaml, &mut |k, w| emit(Yaml(k), w));
+                textify_yaml::Yaml.scan(src, &mut yaml, &mut |k, w| emit(Yaml(k), w));
                 *state = Front(yaml);
                 return;
             }
@@ -633,21 +635,7 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
     }
 }
 
-impl Parser for MermaidParser {
-    type Token = MermaidToken;
-    type Kind = MermaidSyntax;
-    fn branch(self, s: &Syntax<MermaidSyntax>) -> Option<usize> {
-        match s.kind {
-            MermaidSyntax::Item => Some(s.level),
-            MermaidSyntax::Section => Some(0),
-            _ => None,
-        }
-    }
-    fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>]) -> Syntax<MermaidSyntax> {
-        self.classify(tokens.iter().copied())
-    }
-}
-impl MermaidParser {
+impl Mermaid {
     /// Allows host languages to reuse the guest parser over mapped token kinds.
     pub fn classify(
         self,
@@ -656,7 +644,7 @@ impl MermaidParser {
         let mut tokens = tokens.peekable();
         #[cfg(feature = "yaml")]
         if let Some(Yaml(_)) = tokens.peek().map(|t| t.kind) {
-            let guest = YamlParser.classify(tokens.map(|t| {
+            let guest = textify_yaml::Yaml.classify(tokens.map(|t| {
                 let Yaml(kind) = t.kind else {
                     unreachable!("frontmatter line mixed with diagram tokens")
                 };

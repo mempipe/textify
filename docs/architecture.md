@@ -10,7 +10,7 @@ The crates are grouped into directories by what they are responsible for. **The 
 
 `crates/engine` works with any text and any language.
 
-- **`textify-syntax`**: lexer and parser traits, syntax trees, and the text pages they share. It depends on nothing.
+- **`textify-syntax`**: lexer and language traits, syntax trees, and the text pages they share. It depends on nothing.
 - **`textify-editor`**: the text buffer, transactions and position maps. It uses `textify-syntax` through its `syntax` feature, which is on by default, and works on plain text without it.
 
 ### Languages

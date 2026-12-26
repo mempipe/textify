@@ -1,8 +1,6 @@
 //! A third language, using only the public core API.
 //! Each nonempty record consists of a key, an equals sign and a value.
-use textify_syntax::{
-    Document, Kind, Language, Lexer, Parser, Syntax, Token, TokenKind, TokenSink,
-};
+use textify_syntax::{Document, Kind, Language, Lexer, Syntax, Token, TokenKind, TokenSink};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Part {
@@ -28,8 +26,8 @@ enum Record {
 }
 
 #[derive(Copy, Clone)]
-struct RecordLexer;
-impl Lexer for RecordLexer {
+struct Records;
+impl Lexer for Records {
     type Kind = Part;
     type State = ();
     fn lex(self, line: &[u16], _: &mut (), out: &mut TokenSink<Part>) {
@@ -48,11 +46,13 @@ impl Lexer for RecordLexer {
     }
 }
 
-#[derive(Copy, Clone)]
-struct RecordParser;
-impl Parser for RecordParser {
+impl Language for Records {
     type Token = Part;
-    type Kind = Record;
+    type Syntax = Record;
+    type Lexer = Self;
+    fn lexer(self) -> Self {
+        self
+    }
     fn parse(self, _: &[u16], tokens: &[Token<Part>]) -> Syntax<Record> {
         let mut kinds = tokens.iter().map(|t| t.kind);
         let kind = match (kinds.next(), kinds.next()) {
@@ -61,20 +61,6 @@ impl Parser for RecordParser {
             _ => Record::Invalid,
         };
         Syntax { kind, level: 0 }
-    }
-}
-#[derive(Copy, Clone)]
-struct Records;
-impl Language for Records {
-    type Token = Part;
-    type Syntax = Record;
-    type Lexer = RecordLexer;
-    type Parser = RecordParser;
-    fn lexer(self) -> RecordLexer {
-        RecordLexer
-    }
-    fn parser(self) -> RecordParser {
-        RecordParser
     }
 }
 fn main() {

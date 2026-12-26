@@ -293,7 +293,7 @@ Text a parser doesn't understand is kept as written.
 Rust crates, grouped by responsibility in `crates/`:
 
 - **`engine/`**
-  - **`textify-syntax`**: lexer and parser traits, syntax trees and text pages.
+  - **`textify-syntax`**: lexer and language traits, syntax trees and text pages.
   - **`textify-editor`**: the text buffer, transactions and position maps. Syntax is optional.
 - **`languages/`**
   - **`textify-json`**: JSON.

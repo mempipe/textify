@@ -105,7 +105,7 @@ fn scan<L: Language>(
     Arc::new(Line {
         source,
         tokens: cache.pack(line, temp.tokens()),
-        syntax: lang.parser().parse(line, temp.tokens()),
+        syntax: lang.parse(line, temp.tokens()),
         language: lang,
         before,
         after: *state,
