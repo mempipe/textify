@@ -2,6 +2,8 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {setFlagsFromString} from 'node:v8'
+import {runInNewContext} from 'node:vm'
 import {openVersions,openEditor,openJson} from '@mempipe/textify'
 const load=name=>new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`@mempipe/textify/${name}.wasm`))))
 const module=load('editor')
@@ -187,4 +189,23 @@ test('an older version can still be read and edited',()=>{
   assert.deepEqual([first,second,third].map(kinds),[['List'],['Paragraph'],['Quote']])
   assert.deepEqual([first,second,third].map(v=>v.slice()),['- a\n','a\n','> - a\n'])
   assert.equal(second.apply([{from:0,to:0,insert:'- '}]).slice(),first.slice())
+})
+test('an edit can read another version while it is given',()=>{
+  const first=openVersions(module,'cat','markdown')
+  const bat=first.apply([{from:0,to:1,insert:'b'}])
+  const rat=first.apply([{from:0,to:1,insert:'r'}])
+  assert.equal(bat.apply([{from:2,to:3,get insert(){return rat.slice(2)}}]).slice(),'bat')
+})
+test('a method keeps its version',async()=>{
+  setFlagsFromString('--expose-gc')
+  const collect=runInNewContext('gc')
+  let first=openVersions(module,'- a','markdown'),last=first.apply([{from:0,to:3,insert:'b'}])
+  const {slice}=first
+  first=undefined
+  for(let i=0;i<5;i++){
+    await new Promise(done=>setTimeout(done))
+    collect()
+    last=last.apply([{from:0,to:1,insert:'c'}])
+  }
+  assert.equal(slice(),'- a')
 })

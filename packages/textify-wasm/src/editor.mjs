@@ -9,6 +9,11 @@ function index(p,max){
 }
 function checked(p){if(p===-1)throw RangeError('Invalid boundary or transaction');return p>>>0}
 function copy(s,v,p=0){for(let i=0;i<s.length;i++)v[p+i]=s.charCodeAt(i)}
+// Read each field once, before there are any views on Wasm memory.
+export function copyEdits(changes){
+  if(!Array.isArray(changes))throw TypeError('Invalid transaction')
+  return changes.map(({from,to,insert})=>({from,to,insert}))
+}
 export function openEditor(module,initial,language='plain',{storage='shared'}={}){
   if(!['shared','owned'].includes(storage))throw TypeError('Unknown storage mode')
   if(typeof initial!=='string'||!languages.includes(language))throw TypeError('Invalid editor options')
@@ -20,9 +25,8 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
   const query=(q,a=0,b=0)=>checked(w.query(q,a,b))
   function apply(changes,{base=version,origin='local'}={}){
     if(base!==version)throw Error('Stale transaction')
-    if(!Array.isArray(changes)||!origins.includes(origin))throw TypeError('Invalid transaction')
-    // Copy accessors before allocating any views on Wasm memory.
-    const edits=changes.map(({from,to,insert})=>({from,to,insert}))
+    if(!origins.includes(origin))throw TypeError('Invalid transaction')
+    const edits=copyEdits(changes)
     let end=0,total=0
     for(const {from,to,insert} of edits){
       index(from,length);index(to,length)
