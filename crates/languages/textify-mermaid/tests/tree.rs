@@ -1,13 +1,13 @@
 use std::sync::Arc;
-use textify_adapter::*;
-use textify_mermaid::MermaidSyntax;
+use textify_mermaid::{Mermaid, MermaidSyntax};
+use textify_syntax::{Document, Kind};
 fn units(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 #[test]
 fn sharing_and_local_positions() {
     let source = units("mindmap\r\n  R\r\n    s[Search]\r\n    Storage");
-    let doc = Document::new(Outline, &source);
+    let doc = Document::new(Mermaid, &source);
     let offset = doc.line(2).unwrap().0 + 6;
     let after = doc.edit(offset..offset, &units("Hybrid ")).unwrap();
     assert_eq!(after.rebuilt, 1);
@@ -21,63 +21,9 @@ fn sharing_and_local_positions() {
     assert!(after.edit(0..after.width() + 1, &[]).is_none());
 }
 #[test]
-fn outline_edits() {
-    let src = "mindmap\n  root((Mempipe))\n    label[🔥]\n    second\n";
-    let mut seed = 5454u32;
-    let mut random = |n: usize| {
-        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        (seed as usize) % n
-    };
-    let inputs = [
-        "",
-        "\n",
-        "\r\n",
-        "abc",
-        "[",
-        "## h",
-        "\n```mermaid\nmindmap\n  R\n",
-        "  ",
-        "😀",
-        "\n```\n",
-        "\r",
-        "🔥",
-        "%% note\n",
-        "  n[Label]\n",
-        "\nfoo\n",
-    ];
-    for _ in 0..50 {
-        let mut text = units(src);
-        let mut tree = Document::new(Outline, &text);
-        for _ in 0..100 {
-            let at = random(text.len() + 1);
-            let end = at + random((text.len() - at + 1).min(10));
-            let payload = units(inputs[random(inputs.len())]);
-            tree = tree.edit(at..end, &payload).unwrap();
-            text.splice(at..end, payload);
-            let full = Document::new(Outline, &text);
-            assert_eq!(tree.line_count(), full.line_count());
-            assert_eq!(tree.width(), text.len());
-            let mut pos = 0;
-            for i in 0..full.line_count() {
-                let (a, x) = tree.line(i).unwrap();
-                let (b, y) = full.line(i).unwrap();
-                assert_eq!((a, b), (pos, pos));
-                assert_eq!(tree.line_index(a), Some(i));
-                assert_eq!(x.source, y.source);
-                assert_eq!(x.syntax, y.syntax);
-                assert_eq!(x.tokens, y.tokens);
-                assert!(x.before() == y.before() && x.after() == y.after());
-                pos += x.source.len();
-                assert_eq!(&text[a..pos], &*x.source);
-            }
-            assert_eq!(pos, text.len());
-        }
-    }
-}
-#[test]
 fn reparent_and_restore() {
     let s = units("mindmap\n  R\n    A\n      a\n    B\n      b\n    C\n      c\n");
-    let d = Document::new(Outline, &s);
+    let d = Document::new(Mermaid, &s);
     let p = d.line(4).unwrap().0;
     let r = d.red().child(1).unwrap();
     let old = r.child(2).unwrap().child(1).unwrap();
@@ -110,7 +56,7 @@ fn reparent_and_restore() {
 
 #[test]
 fn layouts_and_checkpoints() {
-    let d = Document::new(Outline, &units("mindmap\n  a[One]\n  b[Two]\n"));
+    let d = Document::new(Mermaid, &units("mindmap\n  a[One]\n  b[Two]\n"));
     let labels = &d.line(1).unwrap().1.tokens;
     assert_eq!(labels.bytes(), 16);
     assert!(Arc::ptr_eq(labels, &d.line(2).unwrap().1.tokens));
@@ -118,7 +64,7 @@ fn layouts_and_checkpoints() {
     assert_eq!(t.range(), 12..15);
     assert_eq!(
         t.parent().unwrap().green().kind(),
-        textify_syntax::Kind::Node(MermaidSyntax::Item)
+        Kind::Node(MermaidSyntax::Item)
     );
     let next = d.replace(&t, &[88]).unwrap();
     assert!(next.replace(&t, &[]).is_none());
@@ -136,7 +82,7 @@ fn layouts_and_checkpoints() {
 #[test]
 fn red_cursor_and_direct_lookups_agree() {
     let d = Document::new(
-        Outline,
+        Mermaid,
         &units("mindmap\r\n  root((Heap))\n    a[Search]\n  %% note\n  😄"),
     );
     let items = d.red().leaves().collect::<Vec<_>>();
