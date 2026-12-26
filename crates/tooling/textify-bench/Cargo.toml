@@ -9,7 +9,6 @@ publish.workspace = true
 
 # The measured code only. benchmarks/ builds and runs it.
 [lib]
-crate-type = ["rlib", "cdylib"]
 test = false
 doctest = false
 

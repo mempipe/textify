@@ -16,8 +16,11 @@ const modules = {
 // Cargo reports where it wrote the module, so this follows CARGO_TARGET_DIR
 // and any other way of moving the target directory.
 function build([crate, ...features]) {
+  // The module type is asked for here and not in textify-session's manifest,
+  // because Rust code links that crate too. Cargo turns off link-time
+  // optimization for a crate that it builds as both.
   const messages = execFileSync('cargo', [
-    'build', '--locked', '--lib', '--release', '--target', 'wasm32-unknown-unknown',
+    'rustc', '--locked', '--lib', '--crate-type', 'cdylib', '--release', '--target', 'wasm32-unknown-unknown',
     '--message-format', 'json-render-diagnostics', '--package', crate, ...features,
   ], {cwd: root, encoding: 'utf8', maxBuffer: 2 ** 26, stdio: ['ignore', 'pipe', 'inherit']})
   const files = messages.split('\n').filter(Boolean).map(line => JSON.parse(line))
