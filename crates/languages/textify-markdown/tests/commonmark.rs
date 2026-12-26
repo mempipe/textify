@@ -582,20 +582,16 @@ fn all(d: &Document<Markdown>) -> Vec<(ElementKind<Markdown>, Range<usize>, usiz
     out
 }
 #[test]
-fn a_byte_order_mark_changes_nothing_but_positions() {
+fn a_byte_order_mark_only_moves_the_tree() {
     for (number, _, markdown, _) in examples(COMMONMARK) {
         let mut text: Vec<u16> = markdown.encode_utf16().collect();
-        let plain = all(&Document::new(Markdown, &text));
-        text.insert(0, 0xfeff);
-        let mut marked = all(&Document::new(Markdown, &text));
-        let mark = marked
-            .iter()
-            .position(|(kind, range, _)| *kind == Kind::Token(T::Indent) && *range == (0..1));
-        marked.remove(mark.unwrap_or_else(|| panic!("{number} has no token for the mark")));
-        for (_, range, _) in &mut marked {
-            *range = range.start.saturating_sub(1)..range.end - 1
+        let mut moved = all(&Document::new(Markdown, &text));
+        for (kind, range, _) in &mut moved {
+            *range = range.start + usize::from(*kind != Kind::Document)..range.end + 1
         }
-        assert_eq!(marked, plain, "{number}")
+        moved.insert(1, (Kind::Token(T::Indent), 0..1, 1));
+        text.insert(0, 0xfeff);
+        assert_eq!(all(&Document::new(Markdown, &text)), moved, "{number}")
     }
 }
 /// Taking out any unit and putting it back gives the same tree as a new parse.
