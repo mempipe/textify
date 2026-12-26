@@ -21,17 +21,16 @@ pub extern "C" fn dump_len() -> usize {
 #[cfg(feature = "lines")]
 mod lines {
     use super::*;
-    use crate::{Document, Outline};
-    use textify_mermaid::{MermaidSyntax, MermaidToken};
-    use textify_syntax::{Kind, TokenKind};
+    use textify_mermaid::{Mermaid, MermaidSyntax, MermaidToken};
+    use textify_syntax::{Document, Kind, TokenKind};
     thread_local! {
-     static OUTLINE:RefCell<Document<Outline>>=RefCell::new(Document::new(Outline,&[]));
+     static OUTLINE:RefCell<Document<Mermaid>>=RefCell::new(Document::new(Mermaid,&[]));
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn open_outline() -> usize {
         OUTLINE.with(|d| {
             INPUT.with(|s| {
-                let doc = Document::new(Outline, &s.borrow());
+                let doc = Document::new(Mermaid, &s.borrow());
                 let width = doc.width();
                 *d.borrow_mut() = doc;
                 width
@@ -57,7 +56,6 @@ mod lines {
         OUTLINE.with(|d| {
             let d = d.borrow();
             match i {
-                0 => d.width(),
                 1 => d.line_count(),
                 2 => d.rebuilt,
                 3 => d.suffix,
@@ -119,7 +117,7 @@ mod lines {
 #[cfg(feature = "json")]
 mod json_api {
     use super::*;
-    use crate::json;
+    use textify_json as json;
     use textify_syntax::TokenKind;
     thread_local! {
         static JSON:RefCell<json::Document>=RefCell::new(json::Document::new(json::Json,&[]));
@@ -155,7 +153,6 @@ mod json_api {
             let doc = d.borrow();
             let w = doc.work();
             match i {
-                0 => doc.width(),
                 1 => doc.diagnostics().len(),
                 2 => w.mode as usize,
                 3 => w.submitted,

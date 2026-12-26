@@ -23,6 +23,7 @@ fn verify(d: &Document<Mermaid>, source: &[u16]) {
     for i in 0..d.line_count() {
         let ((p, x), (q, y)) = (d.line(i).unwrap(), fresh.line(i).unwrap());
         assert_eq!(p, q);
+        assert_eq!(d.line_index(p), Some(i));
         assert_eq!(x.source[..], y.source[..]);
         assert_eq!(x.tokens, y.tokens);
         assert_eq!(x.syntax, y.syntax);
@@ -66,6 +67,7 @@ const PIECES: &[&str] = &[
     " ",
     "\n",
     "\r\n",
+    "\r",
     "-",
     "---",
     "---\n",
@@ -92,6 +94,7 @@ const PIECES: &[&str] = &[
     "\t",
     "x",
     "é",
+    "🔥",
     "  ",
     ",",
     ";",

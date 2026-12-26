@@ -22,7 +22,7 @@ Textify keeps unpaired surrogates, byte order marks and line endings exactly as 
 
 ### Moving from 0.4
 
-The `textify` crate is now `textify-syntax`. Depend on the new name, and replace `textify::` with `textify_syntax::` in your code. `textify-adapter` re-exports it under the new name too. Only the name changed.
+The `textify` crate is now `textify-syntax`. Depend on the new name, and replace `textify::` with `textify_syntax::` in your code. Only the name changed.
 
 `Line.source` is now a `textify_syntax::Text` instead of a `Box<[u16]>`. This only affects Rust code that names the old type.
 
@@ -44,8 +44,8 @@ A line language no longer has a `Parser`. It implements `Lexer` and `Language`.
 Markdown has another tree. Quotes, lists, items, paragraphs, tables and what is inside them are elements, and `---` or `===` under text makes it a heading. Code that reads Markdown's lines or names must be checked.
 
 - In JavaScript, `openFencedMarkdown` is gone. `openEditor` reads a diagram in a fence that opens with exactly ` ```mermaid `. Read any other block yourself, also a diagram whose fence opens in another way. In the tree, its fence is a `Branch`. The language is the first word of the `Info` token, and the text is the `Code` and `Eol` tokens outside the `Fence` elements.
-- In Rust, `textify-adapter` no longer has `Markdown`. Use `textify-markdown`.
-- The modules of `textify-adapter` no longer export `replace_label`, `dump_ptr` and `walk`. Use `openOutline` to edit a label, and `tree()` of `openEditor` to read the whole tree. In Rust, `OutlineWire` and the `measure` feature are gone.
+- In Rust, `textify-adapter` has only WebAssembly exports now. Use `textify-syntax` and the language crates. `OutlineWire` and the `measure` feature are gone.
+- The modules of `textify-adapter` no longer export `replace_label`, `dump_ptr` and `walk`. Use `openOutline` to edit a label, and `tree()` of `openEditor` to read the whole tree.
 - In Rust, `Language::place` also gets the lexer's state after the line.
 - In Rust, `Document::visit_tree` takes a range. It gives what overlaps the range or touches it.
 
