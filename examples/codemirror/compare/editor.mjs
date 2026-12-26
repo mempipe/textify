@@ -25,13 +25,12 @@ window.run = async (count = 200) => {
       const view = new EditorView({state, parent: document.querySelector('#editor')})
       view.dispatch({effects: EditorView.scrollIntoView(plan.at ?? 0, {y: 'center'})})
       for (let i = 0; i < 40; i++) await frame()
-      const key = [], shown = []
+      const key = []
       for (const {from, to, insert} of steps(plan, count)) {
         const start = performance.now()
         view.dispatch({changes: {from, to, insert}, userEvent: 'input.type'})
         key.push(performance.now() - start)
         await frame()
-        shown.push(performance.now() - start)
       }
       rows.push({name, mode, key: at(key.slice(10), 0.5), slow: at(key.slice(10), 0.95), worst: Math.max(...key.slice(10)), keys: key.length})
       view.destroy()

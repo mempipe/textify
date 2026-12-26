@@ -1,6 +1,7 @@
 // Shows how much WebAssembly memory older versions take, when each is dropped
 // after the next edit and when all are kept.
 //   node compare/memory.mjs
+import {readFileSync} from 'node:fs'
 import {cases, steps} from './notes.mjs'
 
 let memory
@@ -11,7 +12,8 @@ WebAssembly.Instance = class extends WebAssembly.Instance {
   }
 }
 const {openVersions} = await import('@mempipe/textify')
-const {module} = await import('./lezer.mjs')
+const wasm = new URL(import.meta.resolve('@mempipe/textify/editor.wasm'))
+const module = new WebAssembly.Module(readFileSync(wasm))
 const size = () => memory.buffer.byteLength / 2 ** 20
 const rows = []
 for (const [name, plan] of Object.entries(cases)) {
