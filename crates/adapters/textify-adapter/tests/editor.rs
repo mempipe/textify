@@ -1,8 +1,24 @@
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 use textify_adapter::*;
 use textify_mermaid::MermaidSyntax;
+use textify_syntax::{ElementKind, Kind, Red};
 fn units(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
+}
+type Element = (ElementKind<Outline>, Range<usize>, Option<Vec<u16>>);
+/// Every element in order, with its kind, its range and a token's text.
+fn elements(d: &Document<Outline>) -> Vec<Element> {
+    fn add(e: &Red<Outline>, out: &mut Vec<Element>) {
+        let g = e.green();
+        let text = g.is_token().then(|| g.text().unwrap().to_vec());
+        out.push((g.kind(), e.range(), text));
+        for i in 0..g.child_count() {
+            add(&e.child(i).unwrap(), out)
+        }
+    }
+    let mut out = vec![];
+    add(&d.red(), &mut out);
+    out
 }
 #[test]
 fn sharing_and_local_positions() {
@@ -97,7 +113,7 @@ fn reparent_and_restore() {
     assert_eq!(added.rebuilt, 1);
     let restored = added.edit(p..p + 10, &[]).unwrap();
     assert_eq!(restored.rebuilt, 0);
-    assert_eq!(restored.dump(), d.dump());
+    assert_eq!(elements(&restored), elements(&d));
     let same = d.edit(0..s.len(), &s).unwrap();
     assert_eq!(same.line_at(s.len()).unwrap().0, d.line_count() - 1);
     assert_eq!(
@@ -110,35 +126,35 @@ fn reparent_and_restore() {
 }
 
 #[test]
-fn frontmatter_in_the_dump() {
+fn frontmatter_in_the_tree() {
     let s = units("---\ntitle: Plan\n---\nmindmap\n  R\n~~~\n");
     let d = Document::new(Outline, &s);
-    let dump = d.dump();
-    // Lines follow the width and the line count: a start and two states each.
-    let states: Vec<_> = dump[2..20]
-        .chunks(3)
-        .map(|line| (line[1], line[2]))
+    let tree = elements(&d);
+    let lines: Vec<_> = tree
+        .iter()
+        .filter_map(|(kind, range, _)| match kind {
+            Kind::Node(line) => Some((*line, range.start)),
+            _ => None,
+        })
         .collect();
-    assert_eq!(states, [(0, 2), (2, 2), (2, 0), (0, 0), (0, 0), (0, 1)]);
-    // Then the tree: a kind, a range and a child count each, and a token's text.
-    let (mut at, mut kinds) = (20, vec![]);
-    while at < dump.len() {
-        let kind = dump[at];
-        kinds.push(kind);
-        at += 4;
-        if matches!(kind, 6..=16 | 19 | 46) {
-            at += (dump[at - 2] - dump[at - 3]) as usize
-        }
-    }
-    let frontmatter = [17, 16, 15, 18, 19, 19, 19, 19, 19, 17, 16, 15];
-    let diagram = [5, 46, 15, 1, 2, 10, 6, 15, 4, 14, 15];
-    assert_eq!(kinds, [&[0][..], &frontmatter, &diagram].concat());
+    use MermaidSyntax::{Delimiter, Header, Item, Trivia, Yaml};
+    assert!(matches!(
+        lines[..],
+        [
+            (Delimiter, 0),
+            (Yaml(_), 4),
+            (Delimiter, 16),
+            (Header, 20),
+            (Item, 28),
+            (Trivia, 32)
+        ]
+    ));
     let p = d.line(1).unwrap().0 + 7;
     let edited = d.edit(p..p + 4, &units("Roadmap")).unwrap();
     let restored = edited.edit(p..p + 7, &units("Plan")).unwrap();
     assert_eq!((edited.rebuilt, restored.rebuilt), (1, 1));
-    assert_ne!(edited.dump(), dump);
-    assert_eq!(restored.dump(), dump);
+    assert_ne!(elements(&edited), tree);
+    assert_eq!(elements(&restored), tree);
 }
 
 #[test]
@@ -151,7 +167,7 @@ fn layouts_and_checkpoints() {
     assert_eq!(t.range(), 12..15);
     assert_eq!(
         t.parent().unwrap().green().kind(),
-        textify_syntax::Kind::Node(MermaidSyntax::Item)
+        Kind::Node(MermaidSyntax::Item)
     );
     let next = d.replace(&t, &[88]).unwrap();
     assert!(next.replace(&t, &[]).is_none());

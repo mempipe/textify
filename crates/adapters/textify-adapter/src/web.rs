@@ -21,7 +21,7 @@ pub extern "C" fn dump_len() -> usize {
 #[cfg(feature = "lines")]
 mod lines {
     use super::*;
-    use crate::lines::{Document, Outline, kind_id};
+    use crate::{Document, Outline, kinds::kind_id};
     thread_local! {
      static OUTLINE:RefCell<Document<Outline>>=RefCell::new(Document::new(Outline,&[]));
     }

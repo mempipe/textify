@@ -45,7 +45,7 @@ Markdown has another tree. Quotes, lists, items, paragraphs, tables and what is 
 
 - In JavaScript, `openFencedMarkdown` is gone. `openEditor` reads a diagram in a fence that opens with exactly ` ```mermaid `. Read any other block yourself, also a diagram whose fence opens in another way. In the tree, its fence is a `Branch`. The language is the first word of the `Info` token, and the text is the `Code` and `Eol` tokens outside the `Fence` elements.
 - In Rust, `textify-adapter` no longer has `Markdown`. Use `textify-markdown`.
-- The modules of `textify-adapter` no longer export `replace_label`, `dump_ptr` and `walk`. Use `openOutline`. In Rust, `OutlineWire::walk` and the `measure` feature are gone.
+- The modules of `textify-adapter` no longer export `replace_label`, `dump_ptr` and `walk`. Use `openOutline`. In Rust, `OutlineWire` and the `measure` feature are gone.
 - In Rust, `Language::place` also gets the lexer's state after the line.
 - In Rust, `Document::visit_tree` takes a range. It gives what overlaps the range or touches it.
 
