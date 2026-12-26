@@ -34,6 +34,12 @@ tasks:
     outputs:
       - 'dist'
 
+  lint:
+    # The crates' own lint tasks compile for the host, without their exports.
+    command: 'cargo clippy --locked --target wasm32-unknown-unknown --package textify-adapter --package textify-session -- --deny warnings'
+    inputs:
+      - '@group(wasm)'
+
   test:
     command: 'pnpm run test'
     deps:
