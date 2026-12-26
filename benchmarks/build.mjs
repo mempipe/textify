@@ -22,8 +22,8 @@ function cargo(command, args, wanted) {
   return found[0]
 }
 
-// Only a cdylib, as in packages/textify-wasm/build.mjs, so that this measures
-// what is shipped.
+// Built as packages/textify-wasm/build.mjs does, so that this measures what is
+// shipped.
 const wasm = (crate, args) => cargo(
   'rustc', [...args, '--lib', '--crate-type', 'cdylib', '--target', 'wasm32-unknown-unknown'],
   m => m.target.name === crate ? m.filenames.filter(file => file.endsWith('.wasm')) : [],
@@ -51,7 +51,6 @@ version = "0.0.0"
 edition = "2024"
 [lib]
 path = ${source('lib.rs')}
-crate-type = ["rlib", "cdylib"]
 [[bin]]
 name = "textify-bench"
 path = ${source('main.rs')}

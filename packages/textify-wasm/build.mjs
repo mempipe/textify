@@ -16,8 +16,9 @@ const modules = {
 // Cargo reports where it wrote the module, so this follows CARGO_TARGET_DIR
 // and any other way of moving the target directory.
 function build([crate, ...features]) {
-  // Cargo turns off link-time optimization when it also builds an rlib, which
-  // textify-session declares. Asking for the cdylib alone keeps it on.
+  // The module type is asked for here and not in textify-session's manifest,
+  // because Rust code links that crate too. Cargo turns off link-time
+  // optimization for a crate that it builds as both.
   const messages = execFileSync('cargo', [
     'rustc', '--locked', '--lib', '--crate-type', 'cdylib', '--release', '--target', 'wasm32-unknown-unknown',
     '--message-format', 'json-render-diagnostics', '--package', crate, ...features,
