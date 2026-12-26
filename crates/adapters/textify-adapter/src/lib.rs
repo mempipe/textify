@@ -6,7 +6,5 @@ mod lines;
 pub use lines::{Document, Outline, OutlineWire};
 #[cfg(feature = "json")]
 pub use textify_json as json;
-#[cfg(feature = "measure")]
-pub mod meter;
 #[cfg(target_arch = "wasm32")]
 mod web;

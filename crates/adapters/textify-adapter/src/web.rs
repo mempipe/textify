@@ -17,17 +17,11 @@ pub extern "C" fn prepare(n: usize) -> *mut u16 {
 pub extern "C" fn dump_len() -> usize {
     DUMP.with(|v| v.borrow().len())
 }
-#[cfg(feature = "measure")]
-#[unsafe(no_mangle)]
-pub extern "C" fn live_bytes() -> usize {
-    super::meter::live()
-}
 
 #[cfg(feature = "lines")]
 mod lines {
     use super::*;
-    use crate::lines::{Document, MermaidToken, Outline, OutlineWire, kind_id};
-    use textify_syntax::Kind;
+    use crate::lines::{Document, Outline, kind_id};
     thread_local! {
      static OUTLINE:RefCell<Document<Outline>>=RefCell::new(Document::new(Outline,&[]));
     }
@@ -42,31 +36,18 @@ mod lines {
             })
         })
     }
-    fn transform(f: impl FnOnce(&Document<Outline>, &[u16]) -> Option<Document<Outline>>) -> usize {
+    #[unsafe(no_mangle)]
+    pub extern "C" fn change(from: usize, to: usize) -> usize {
         OUTLINE.with(|d| {
             INPUT.with(|s| {
                 let mut old = d.borrow_mut();
-                let Some(doc) = f(&old, &s.borrow()) else {
+                let Some(doc) = old.edit(from..to, &s.borrow()) else {
                     return usize::MAX;
                 };
                 let width = doc.width();
                 *old = doc;
                 width
             })
-        })
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn change(from: usize, to: usize) -> usize {
-        transform(|doc, s| doc.edit(from..to, s))
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn replace_label(pos: usize) -> usize {
-        transform(|doc, s| {
-            let token = doc.red().token_at(pos)?;
-            if token.green().kind() != Kind::Token(MermaidToken::Label) {
-                return None;
-            }
-            doc.replace(&token, s)
         })
     }
     #[unsafe(no_mangle)]
@@ -82,23 +63,9 @@ mod lines {
             }
         })
     }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn dump_ptr() -> *const u32 {
-        OUTLINE.with(|d| {
-            DUMP.with(|v| {
-                let mut v = v.borrow_mut();
-                *v = d.borrow().dump();
-                v.as_ptr()
-            })
-        })
-    }
-    #[unsafe(no_mangle)]
-    pub extern "C" fn walk() -> usize {
-        OUTLINE.with(|d| d.borrow().walk())
-    }
 
     // Return a path, starting at the token and ending at the document, in the
-    // same transfer buffer as dump_ptr. Read before the next export or edit.
+    // transfer buffer. Read before the next export or edit.
     #[unsafe(no_mangle)]
     pub extern "C" fn path_ptr(pos: usize) -> *const u32 {
         OUTLINE.with(|d| {

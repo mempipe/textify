@@ -1,7 +1,6 @@
 //! Compatibility layer for the v4 fixture protocol and JavaScript adapter.
 pub use textify_mermaid::Mermaid as Outline;
-pub(crate) use textify_mermaid::MermaidToken;
-use textify_mermaid::{LexerState, MermaidSyntax, Mode};
+use textify_mermaid::{LexerState, MermaidSyntax, MermaidToken, Mode};
 pub use textify_syntax::Document;
 use textify_syntax::{Kind, TokenKind};
 /// The protocol's numbers. Frontmatter came after them, so it follows the
@@ -43,7 +42,6 @@ fn mode_id(state: LexerState) -> u32 {
 }
 pub trait OutlineWire {
     fn dump(&self) -> Vec<u32>;
-    fn walk(&self) -> usize;
 }
 impl OutlineWire for Document<Outline> {
     fn dump(&self) -> Vec<u32> {
@@ -70,13 +68,6 @@ impl OutlineWire for Document<Outline> {
             }
         }
         out
-    }
-
-    fn walk(&self) -> usize {
-        self.red()
-            .leaves()
-            .map(|n| n.green().text().unwrap().len())
-            .sum()
     }
 }
 #[cfg(test)]

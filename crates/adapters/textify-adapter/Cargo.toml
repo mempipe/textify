@@ -19,7 +19,6 @@ textify-mermaid = { workspace = true, optional = true }
 default = ["lines", "json"]
 lines = ["dep:textify-mermaid"]
 json = ["dep:textify-json"]
-measure = []
 
 [[test]]
 name = "editor"
