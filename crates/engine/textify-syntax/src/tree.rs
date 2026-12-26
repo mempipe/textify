@@ -15,7 +15,7 @@ pub type ElementKind<L> = Kind<<L as Language>::Token, <L as Language>::Syntax>;
 /// A branch, and which one it is among those that its first line opens.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Branch<N> {
-    level: u32,
+    level: usize,
     index: u32,
     kind: Option<N>,
 }
@@ -78,7 +78,7 @@ impl<L: Language> Green<L> {
     fn level(&self) -> Option<usize> {
         match &self.0 {
             Data::Physical(row) => row.level(),
-            _ => self.branch().map(|b| b.level as usize),
+            _ => self.branch().map(|b| b.level),
         }
     }
     pub fn width(&self) -> usize {
@@ -273,7 +273,7 @@ fn tokens<L: Language>(
 }
 fn branch<L: Language>(row: &Line<L>, i: usize) -> Group<L> {
     row.group(i).map(|g| Branch {
-        level: g.level as u32,
+        level: g.level,
         index: i as u32,
         kind: g.kind,
     })
@@ -394,7 +394,7 @@ struct Frame<L: Language> {
 }
 impl<L: Language> Frame<L> {
     fn level(&self) -> Option<usize> {
-        self.branch.map(|b| b.level as usize)
+        self.branch.map(|b| b.level)
     }
     fn new(branch: Group<L>) -> Self {
         Self {
@@ -493,7 +493,7 @@ pub(crate) fn patch<L: Language>(
     while pos > 0 {
         let (i, offset, next) = n.hit(pos - 1);
         let group = next.branch();
-        let level = group.map(|b| b.level as usize);
+        let level = group.map(|b| b.level);
         let f = stack.last_mut().unwrap();
         // If the first replacement already closes this complete branch, keep
         // it intact in the prefix instead of reopening and immediately sealing.
@@ -528,7 +528,7 @@ pub(crate) fn patch<L: Language>(
         };
         let mut whole = Data::Physical(row.clone());
         for group in (0..).map_while(|i| branch(row, i)) {
-            if next.is_some_and(|next| next <= group.level as usize) {
+            if next.is_some_and(|next| next <= group.level) {
                 whole = Data::Single(row.clone(), group.index);
                 break;
             }
