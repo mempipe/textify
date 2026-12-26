@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Prototype Textify as the Markdown engine in a text editor
