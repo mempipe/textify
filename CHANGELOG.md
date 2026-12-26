@@ -43,7 +43,7 @@ A line language no longer has a `Parser`. It implements `Lexer` and `Language`.
 
 Markdown has another tree. Quotes, lists, items, paragraphs, tables and what is inside them are elements, and `---` or `===` under text makes it a heading. Code that reads Markdown's lines or names must be checked.
 
-- In JavaScript, `openFencedMarkdown` is gone. `openEditor` reads a diagram in a fence that opens with exactly ` ```mermaid `. Read any other block yourself, also a diagram whose fence opens in another way. Its language is the first word of the `Info` token. Its text is the `Code` and `Eol` tokens after the opening line.
+- In JavaScript, `openFencedMarkdown` is gone. `openEditor` reads a diagram in a fence that opens with exactly ` ```mermaid `. Read any other block yourself, also a diagram whose fence opens in another way. Its language is the first word of the `Info` token. Its text is the `Code` and `Eol` tokens on the lines below, up to `EndFence`.
 - In Rust, `textify-adapter` no longer has `Markdown`. Use `textify-markdown`.
 - In Rust, `Language::place` also gets the lexer's state after the line.
 - In Rust, `Document::visit_tree` takes a range. It gives what overlaps the range or touches it.
