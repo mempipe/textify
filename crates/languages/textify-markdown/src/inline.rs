@@ -597,25 +597,36 @@ fn scan(s: &[u16], out: &mut Out) {
 #[derive(Default)]
 struct Content {
     text: Vec<u16>,
-    /// Where each piece starts, here and in the document.
+    /// Where each piece starts, here and in the document. There is something else
+    /// in the document between two pieces.
     pieces: Vec<(usize, usize)>,
 }
 impl Content {
     fn add(&mut self, at: usize, text: &[u16]) {
-        self.pieces.push((self.text.len(), at));
+        if self.text.is_empty() || self.place(self.text.len()) != at {
+            self.pieces.push((self.text.len(), at))
+        }
         self.text.extend_from_slice(text)
     }
     fn place(&self, at: usize) -> usize {
         let i = self.pieces.partition_point(|p| p.0 <= at) - 1;
         at - self.pieces[i].0 + self.pieces[i].1
     }
-    /// Give what was found from an offset on its place in the document.
+    /// Give what was found from an offset on its place in the document. An element
+    /// holds what is between its pieces, and a token is one in each piece.
     fn put(&self, from: usize, found: Out, out: &mut Out) {
-        out.extend(found.into_iter().map(|(kind, r)| {
+        for (kind, r) in found {
+            let (mut start, end) = (r.start + from, r.end + from);
+            if let Kind::Token(_) = kind {
+                let next = self.pieces.partition_point(|p| p.0 <= start);
+                for &(cut, _) in self.pieces[next..].iter().take_while(|p| p.0 < end) {
+                    out.push((kind, self.place(start)..self.place(cut - 1) + 1));
+                    start = cut
+                }
+            }
             // An end belongs to the piece before it.
-            let r = r.start + from..r.end + from;
-            (kind, self.place(r.start)..self.place(r.end - 1) + 1)
-        }))
+            out.push((kind, self.place(start)..self.place(end - 1) + 1))
+        }
     }
     fn read(&self, from: usize, out: &mut Out) {
         let mut found = vec![];

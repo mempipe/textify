@@ -1,6 +1,6 @@
 //! The tree of quotes, lists, tables, headings and what is in them. After every
 //! edit, everything must equal a fresh parse.
-use textify_markdown::Markdown;
+use textify_markdown::{Markdown, MarkdownToken};
 use textify_syntax::{Document, Green, Kind};
 
 fn u(s: &str) -> Vec<u16> {
@@ -175,6 +175,39 @@ fn a_task_starts_its_item() {
     assert_eq!(tasks("- a\n\n  [x] b\n-\n[x] c\n- > [x] d\n[x] e\n"), 0);
 }
 #[test]
+fn a_list_or_html_starts_as_the_specification_says() {
+    assert!(show("p\n01. x\n").contains("OrderedList"));
+    assert!(!show("p\n10. x\n").contains("OrderedList"));
+    for html in ["</pre>\n*a*\n", "<?>\n", "<!-->\n"] {
+        let shown = show(&format!("{html}\n# b\n"));
+        assert!(shown.starts_with(&format!("HtmlBlock {html:?}")), "{shown}");
+        assert!(shown.contains("Heading"), "{shown}");
+    }
+    assert!(show("<script/>\n*a*\n").contains("Emphasis"));
+}
+#[test]
+fn a_token_leaves_out_the_marks_of_later_lines() {
+    let text = u("> [a](u 'b\n>  c') <d\n> e>\n");
+    let tokens: Vec<_> = tree(&Document::new(Markdown, &text), 0..text.len())
+        .into_iter()
+        .filter(|e| ["'Title", "'Html", "'QuoteMark"].contains(&&*e.0))
+        .map(|e| (e.0, String::from_utf16(&text[e.1]).unwrap()))
+        .collect();
+    let tokens: Vec<_> = tokens.iter().map(|(a, b)| (&a[1..], &**b)).collect();
+    assert_eq!(
+        tokens,
+        [
+            ("QuoteMark", ">"),
+            ("Title", "'b\n"),
+            ("QuoteMark", ">"),
+            ("Title", "c'"),
+            ("Html", "<d\n"),
+            ("QuoteMark", ">"),
+            ("Html", "e>")
+        ]
+    );
+}
+#[test]
 fn long_marks_are_whole() {
     let line = |n, text: &str| format!("{}{text}", "`".repeat(n));
     let code = [line(256, "\n"), line(255, "\n"), line(256, "")].concat();
@@ -226,6 +259,26 @@ fn verify(d: &Document<Markdown>, source: &[u16]) -> Tree {
     let whole = tree(d, 0..source.len());
     check_shape(&whole, source.len());
     assert_eq!(whole, tree(&fresh, 0..source.len()));
+    // The marks of quotes and items are never part of another token.
+    let mark = |k: &MarkdownToken| matches!(k, MarkdownToken::QuoteMark | MarkdownToken::ListMark);
+    let mut marks = vec![];
+    for i in 0..fresh.line_count() {
+        let (mut at, line) = fresh.line(i).unwrap();
+        for t in line.tokens.iter() {
+            if mark(&t.kind) {
+                marks.push((format!("'{:?}", t.kind), at..at + t.width))
+            }
+            at += t.width
+        }
+    }
+    let found = whole
+        .iter()
+        .filter(|e| ["'QuoteMark", "'ListMark"].contains(&&*e.0));
+    assert!(
+        found
+            .map(|e| (&e.0, &e.1))
+            .eq(marks.iter().map(|e| (&e.0, &e.1)))
+    );
     // Only the end of the text can have an error that no line holds.
     for error in d.diagnostics() {
         let name = format!("'{:?}", error.kind);

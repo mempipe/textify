@@ -134,8 +134,8 @@ impl Session {
     /// inside a line, parents first, each after its depth. An element holds what
     /// follows it, up to the next one at its depth or less. The tokens are the
     /// text, in order. The document and its branches are in the session's
-    /// language. An error for what a diagram never closes isn't in the tree.
-    /// [`Self::tokens`] has it.
+    /// language. An error for what a diagram never closes isn't in the tree at the
+    /// end of the text. [`Self::tokens`] has it.
     pub fn tree(&self, range: Range<usize>) -> Option<Vec<(usize, Element)>> {
         let mut out = Vec::new();
         let mut add = |kind, range, depth| out.push((depth, Element { kind, range }));

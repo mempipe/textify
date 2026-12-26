@@ -50,7 +50,11 @@ fn marker(s: &[u16]) -> Option<(usize, u8, bool)> {
     if !known || s.get(width).is_some_and(|&c| !space(c)) {
         return None;
     }
-    let first = digits == 0 || digits == 1 && s[0] == 49;
+    // In a paragraph, only a list from 1 can start.
+    let first = match s[..digits].split_last() {
+        Some((last, zeros)) => *last == 49 && zeros.iter().all(|&c| c == 48),
+        None => true,
+    };
     Some((width, c as u8, first && !blank(&s[width..])))
 }
 /// The number of cells in a row, or 0 without a `|`.
@@ -107,8 +111,8 @@ impl HtmlEnd {
             .collect();
         let rest = &s[1 + usize::from(closing) + name.len()..];
         let ends = |c: &u16| space(*c) || *c == 62;
-        if RAW.contains(&&*name) {
-            return (!closing && rest.first().is_none_or(ends)).then_some(Self::Raw);
+        if !closing && RAW.contains(&&*name) {
+            return rest.first().is_none_or(ends).then_some(Self::Raw);
         }
         if TAGS.split_whitespace().any(|tag| tag == name)
             && (rest.first().is_none_or(ends) || rest.starts_with(&[47, 62]))
@@ -118,8 +122,8 @@ impl HtmlEnd {
         let alone = !paragraph && inline::tag(s, 0).is_some_and(|end| blank(&s[end..]));
         alone.then_some(Self::Blank)
     }
-    /// Whether the block's last line is this one. `first` if it also starts it.
-    fn ends(self, s: &[u16], first: bool) -> bool {
+    /// Whether the block's last line is this one.
+    fn ends(self, s: &[u16]) -> bool {
         match self {
             Self::Raw => RAW.iter().any(|tag| {
                 s.windows(tag.len() + 3).any(|w| {
@@ -130,12 +134,7 @@ impl HtmlEnd {
                         && name.iter().zip(tag.bytes()).all(same)
                 })
             }),
-            Self::Long(sort) => {
-                let (open, close) = inline::LONG[sort as usize];
-                // `<!-->` is a whole comment, but `<?>` has no end.
-                let from = if first && sort > 0 { open.len() } else { 0 };
-                inline::find(s, from, close).is_some()
-            }
+            Self::Long(sort) => inline::find(s, 0, inline::LONG[sort as usize].1).is_some(),
             Self::Blank => false,
         }
     }
@@ -258,7 +257,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
             }
             Mode::Html(html) if html != HtmlEnd::Blank || !rest.is_empty() => {
                 emit(Lead::Token(Html), at.left().len());
-                if html.ends(rest, false) {
+                if html.ends(rest) {
                     state.mode = Mode::Prose
                 }
                 return false;
@@ -368,7 +367,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
             if let Some(html) = HtmlEnd::new(rest, paragraph) {
                 // The space before it is part of the HTML.
                 give(Html, at.left().len());
-                let ends = html.ends(rest, true);
+                let ends = html.ends(rest);
                 return Some(if ends { Mode::Prose } else { Mode::Html(html) });
             }
             let (c, len) = fence(rest)?;

@@ -129,6 +129,12 @@ impl Writer<'_> {
     fn text(&self, r: Range<usize>) -> String {
         String::from_utf16(&self.text[r]).unwrap()
     }
+    /// A title or a label, which can have a token on each line.
+    fn whole(&self, n: &Node, kind: T) -> Option<String> {
+        let parts = n.children.iter().filter(|c| c.kind == Kind::Token(kind));
+        let text: String = parts.map(|c| self.text(c.range.clone())).collect();
+        (!text.is_empty()).then_some(text)
+    }
     /// How far an element is from the start of its line.
     fn column(&self, at: usize) -> usize {
         self.text[..at]
@@ -140,15 +146,15 @@ impl Writer<'_> {
     fn target(&self, n: &Node) -> Option<(String, String)> {
         let url = self.text(n.token(T::Url)?.range.clone());
         let url = url.strip_prefix('<').map_or(&*url, |s| &s[..s.len() - 1]);
-        let title = n.token(T::Title).map_or(String::new(), |t| {
-            let r = t.range.start + 1..t.range.end - 1;
-            format!(" title=\"{}\"", escape(&plain(&self.text(r))))
+        let title = self.whole(n, T::Title).map_or(String::new(), |title| {
+            let title = &title[1..title.len() - 1];
+            format!(" title=\"{}\"", escape(&plain(title)))
         });
         Some((address(&plain(url)), title))
     }
     fn define(&mut self, n: &Node) {
         if n.is(Definition) {
-            let label = name(&self.text(n.token(T::Label).unwrap().range.clone()));
+            let label = name(&self.whole(n, T::Label).unwrap());
             let target = self.target(n).unwrap();
             self.links.entry(label).or_insert(target);
         }
@@ -385,7 +391,11 @@ impl Writer<'_> {
                         T::Entity => *out += &escape(&entity(&text).unwrap_or(text)),
                         T::Html => *out += &text,
                         T::TaskMark => {
-                            let checked = if text == "[ ]" { "" } else { "checked=\"\" " };
+                            let checked = if text != "[x]" && text != "[X]" {
+                                ""
+                            } else {
+                                "checked=\"\" "
+                            };
                             *out += &format!("<input {checked}disabled=\"\" type=\"checkbox\">")
                         }
                         _ => {}
@@ -427,7 +437,7 @@ impl Writer<'_> {
         // The text is between the first two marks.
         let mark = |n: &Node| n.kind == Kind::Token(T::LinkMark);
         let end = 1 + n.children[1..].iter().position(mark).unwrap();
-        let label = n.token(T::Label).map(|n| self.text(n.range.clone()));
+        let label = self.whole(n, T::Label);
         let label = label.unwrap_or_else(|| self.source(&n.children[1..end]));
         let known = self.links.get(&name(&label)).cloned();
         // `[text]()` has no address, and is a link all the same.
