@@ -574,16 +574,33 @@ fn gfm() {
     };
     check(GFM, wanted, &[])
 }
+fn all(d: &Document<Markdown>) -> Vec<(ElementKind<Markdown>, Range<usize>, usize)> {
+    let mut out = vec![];
+    d.visit_tree(0..d.width(), &mut |kind, range, depth| {
+        out.push((kind, range, depth))
+    });
+    out
+}
+#[test]
+fn a_byte_order_mark_changes_nothing_but_positions() {
+    for (number, _, markdown, _) in examples(COMMONMARK) {
+        let mut text: Vec<u16> = markdown.encode_utf16().collect();
+        let plain = all(&Document::new(Markdown, &text));
+        text.insert(0, 0xfeff);
+        let mut marked = all(&Document::new(Markdown, &text));
+        let mark = marked
+            .iter()
+            .position(|(kind, range, _)| *kind == Kind::Token(T::Indent) && *range == (0..1));
+        marked.remove(mark.unwrap_or_else(|| panic!("{number} has no token for the mark")));
+        for (_, range, _) in &mut marked {
+            *range = range.start.saturating_sub(1)..range.end - 1
+        }
+        assert_eq!(marked, plain, "{number}")
+    }
+}
 /// Taking out any unit and putting it back gives the same tree as a new parse.
 #[test]
 fn edited_examples() {
-    let all = |d: &Document<Markdown>| {
-        let mut out = vec![];
-        d.visit_tree(0..d.width(), &mut |kind, range, depth| {
-            out.push((kind, range, depth))
-        });
-        out
-    };
     for (number, _, markdown, _) in examples(COMMONMARK) {
         let text: Vec<u16> = markdown.encode_utf16().collect();
         let d = Document::new(Markdown, &text);

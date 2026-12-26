@@ -92,6 +92,21 @@ fn frontmatter_opens_on_the_first_line_only() {
     }
 }
 #[test]
+fn a_byte_order_mark_is_skipped_only_at_the_start() {
+    let front = kinds("---\na: 1\n---\n# Heading\n");
+    assert_eq!(kinds("\u{feff}---\na: 1\n---\n# Heading\n"), front);
+    assert_eq!(front[0], Delimiter);
+    assert_eq!(kinds("\u{feff}"), [Trivia]);
+    for source in ["\u{feff}\u{feff}# a", " \u{feff}# a", "x\u{feff}# a"] {
+        assert_eq!(kinds(source), [Paragraph], "{source:?}")
+    }
+    assert_eq!(kinds("\n\u{feff}# a"), [Trivia, Paragraph]);
+    assert_eq!(
+        kinds("---\n---\n\u{feff}# a"),
+        [Delimiter, Delimiter, Paragraph]
+    );
+}
+#[test]
 fn frontmatter_does_not_open_again() {
     assert_eq!(
         kinds("---\n---\n---\n# Heading\n---\n"),
