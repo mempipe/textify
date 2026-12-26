@@ -6,6 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+# These have another license.
+exclude = ["tests/commonmark*"]
 
 [dependencies]
 textify-syntax.workspace = true

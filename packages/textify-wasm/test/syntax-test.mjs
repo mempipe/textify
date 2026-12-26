@@ -2,7 +2,9 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {openEditor,openJson} from '@mempipe/textify'
+import {setFlagsFromString} from 'node:v8'
+import {runInNewContext} from 'node:vm'
+import {openVersions,openEditor,openJson} from '@mempipe/textify'
 const load=name=>new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`@mempipe/textify/${name}.wasm`))))
 const module=load('editor')
 const samples=new URL('../../../crates/adapters/textify-session/tests/syntax/',import.meta.url)
@@ -47,7 +49,7 @@ test('a range holds what overlaps it, and the missing syntax at its ends',()=>{
       assert.deepEqual(doc.diagnostics(from,to),doc.diagnostics().filter(within(from,to)))
     }
     assert.deepEqual(doc.pathAt(doc.length),[])
-    for(const ask of [()=>doc.tokens(2,1),()=>doc.diagnostics(0,doc.length+1),()=>doc.pathAt(-1)])
+    for(const ask of [()=>doc.tokens(2,1),()=>doc.diagnostics(0,doc.length+1),()=>doc.pathAt(-1),()=>doc.tree(2,1)])
       assert.throws(ask,RangeError)
   }
 })
@@ -95,7 +97,7 @@ test('an outline and charts of a note follow from the tree alone',()=>{
     if(c.kind!=='Branch')return []
     const [first]=c.children
     const name=first.kind==='Heading'?find(first,'Text'):first.kind==='Item'?find(first,'Label'):
-      first.kind==='Section'?find(first,'Value'):first.children[0]
+      first.kind==='Section'?find(first,'Value'):first
     return [[say(name).trim(),...read(c)]]
   })
   assert.deepEqual(read(doc.tree()),['Intro',['Plan',
@@ -106,6 +108,20 @@ test('an outline and charts of a note follow from the tree alone',()=>{
     ['Label','Item','Branch','Branch','Branch','Branch','Branch','Document'])
   assert.deepEqual(doc.pathAt(text.indexOf('After')).map(e=>e.kind),
     ['Text','Paragraph','Branch','Branch','Document'])
+})
+test('a range of the tree is a part of the whole tree',()=>{
+  const text='> a **b\n> c** [d](e)\n\nafter\n',doc=openEditor(module,text,'markdown')
+  const show=e=>e.children?[e.kind,...e.children.map(show)]:e.kind
+  assert.deepEqual(show(doc.tree(12,14)),['Document',['Quote',['Paragraph',
+    ['Strong','EmphasisMark'],'Text',['Link','LinkMark']]]])
+  assert.equal(doc.tree(12,14).children[0].to,21)
+  for(const [file,language] of Object.entries(languages)){
+    const doc=openEditor(module,read(file),language)
+    const cut=(e,from,to)=>e.children?{...e,children:e.children.filter(c=>c.from<=to&&from<=c.to).map(c=>cut(c,from,to))}:e
+    for(let from=0;from<=doc.length;from+=5)for(const to of [from,from+1,from+40]){
+      if(to<=doc.length)assert.deepEqual(doc.tree(from,to),cut(doc.tree(),from,to))
+    }
+  }
 })
 test('a change from an older read is refused',()=>{
   const doc=openEditor(module,'mindmap\n  Docs\n  Demo\n','mermaid')
@@ -164,4 +180,34 @@ test('reading the changed ranges is enough',()=>{
   const plain=openEditor(module,'mindmap')
   plain.apply([{from:0,to:1,insert:'x'}])
   assert.deepEqual(plain.changed(),[])
+})
+test('an older version can still be read and edited',()=>{
+  const first=openVersions(module,'- a\n','markdown')
+  const kinds=v=>v.tree().children.map(e=>e.kind)
+  const second=first.apply([{from:0,to:2,insert:''}])
+  const third=first.apply([{from:0,to:0,insert:'> '}])
+  assert.deepEqual([first,second,third].map(kinds),[['List'],['Paragraph'],['Quote']])
+  assert.deepEqual([first,second,third].map(v=>v.slice()),['- a\n','a\n','> - a\n'])
+  assert.equal(second.apply([{from:0,to:0,insert:'- '}]).slice(),first.slice())
+})
+test('an edit can read another version while it is given',()=>{
+  const first=openVersions(module,'cat','markdown')
+  const bat=first.apply([{from:0,to:1,insert:'b'}])
+  const rat=first.apply([{from:0,to:1,insert:'r'}])
+  assert.equal(bat.apply([{from:2,to:3,get insert(){return rat.slice(2)}}]).slice(),'bat')
+  class Edits extends Array{static get [Symbol.species](){rat.slice();return this}}
+  assert.equal(bat.apply(Edits.of({from:2,to:3,insert:'d'})).slice(),'bad')
+})
+test('a method keeps its version',async()=>{
+  setFlagsFromString('--expose-gc')
+  const collect=runInNewContext('gc')
+  let first=openVersions(module,'- a','markdown'),last=first.apply([{from:0,to:3,insert:'b'}])
+  const {slice}=first
+  first=undefined
+  for(let i=0;i<5;i++){
+    await new Promise(done=>setTimeout(done))
+    collect()
+    last=last.apply([{from:0,to:1,insert:'c'}])
+  }
+  assert.equal(slice(),'- a')
 })

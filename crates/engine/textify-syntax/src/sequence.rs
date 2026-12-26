@@ -202,8 +202,8 @@ pub fn leaves<L: Piece>(s: &Seq<L>, out: &mut Vec<usize>) {
 
 /// Sequential visits avoid repeated indexed lookups for a complete subtree.
 /// Stops when `f` returns false.
-pub(super) fn visit<L: Piece>(seq: &Seq<L>, f: &mut impl FnMut(&L) -> bool) -> bool {
-    fn walk<L: Piece>(tree: &Tree<L>, f: &mut impl FnMut(&L) -> bool) -> bool {
+pub(super) fn visit<'a, L: Piece>(seq: &'a Seq<L>, f: &mut impl FnMut(&'a L) -> bool) -> bool {
+    fn walk<'a, L: Piece>(tree: &'a Tree<L>, f: &mut impl FnMut(&'a L) -> bool) -> bool {
         match &tree.data {
             Data::Leaf(items) => items.iter().all(f),
             Data::Pair(a, b) => walk(a, f) && walk(b, f),

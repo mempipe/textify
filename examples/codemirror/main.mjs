@@ -2,9 +2,40 @@ import {defaultKeymap, history, historyKeymap} from '@codemirror/commands'
 import {EditorState} from '@codemirror/state'
 import {EditorView, keymap, lineNumbers} from '@codemirror/view'
 import wasm from '@mempipe/textify/editor.wasm?url'
+import {markdown} from './markdown.mjs'
 import {textify} from './textify.mjs'
 
 const docs = {
+  markdown: `Launch plan
+===========
+
+The plan has **two parts**, and [a link that
+spans two lines](https://example.com) for *each of them*.
+
+> - One line can open a quote, a list and an item.
+>   This line stays in the item.
+> - The next item has \`code\` in it.
+lazy text is still in the quote
+
+1. A fence in an item:
+
+   \`\`\`mermaid
+   mindmap
+     root
+       Docs
+   \`\`\`
+2. The next item
+
+- [x] ~~Name it~~, see [the notes]
+- [ ] Write to <team@example.com>
+
+This table is right below its text.
+| Task | Days |
+| --- | --- |
+| **Design** | 3 |
+
+[the notes]: https://example.com/notes "Notes"
+`,
   mermaid: `---
 title: Launch plan
 ---
@@ -36,7 +67,7 @@ const open = language => EditorState.create({
     lineNumbers(),
     history(),
     keymap.of([...defaultKeymap, ...historyKeymap]),
-    textify(module, language),
+    language === 'markdown' ? markdown(module) : textify(module, language),
   ],
 })
 const select = document.querySelector('#language')

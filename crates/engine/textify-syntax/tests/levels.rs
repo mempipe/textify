@@ -23,8 +23,9 @@ enum Line {
 /// stays. After `)2`, a line that would be deeper is at 2 too.
 #[derive(Clone, Copy)]
 struct Levels;
+/// A level can have any size.
 fn digit(c: u16) -> usize {
-    usize::from(c - 48)
+    usize::from(c - 48) << (usize::BITS - 8)
 }
 fn below(level: usize, limit: Option<usize>) -> usize {
     limit.map_or(level, |limit| level.min(limit))
@@ -58,7 +59,7 @@ impl Language for Levels {
         };
         Syntax { kind, level }
     }
-    fn place(self, s: &Syntax<Line>, limit: Option<usize>) -> Place {
+    fn place(self, s: &Syntax<Line>, &limit: &Option<usize>, _: &Option<usize>) -> Place {
         match s.kind {
             Line::Opens => Place::Opens(below(s.level, limit)),
             Line::Ends => Place::Ends(below(s.level, limit)),
@@ -76,7 +77,9 @@ fn u(lines: &[usize]) -> Vec<u16> {
 }
 fn tree(d: &Document<Levels>) -> Vec<(ElementKind<Levels>, Range<usize>, usize)> {
     let mut out = vec![];
-    d.visit_tree(&mut |kind, range, depth| out.push((kind, range, depth)));
+    d.visit_tree(0..d.width(), &mut |kind, range, depth| {
+        out.push((kind, range, depth))
+    });
     out
 }
 /// Replace whole lines, and compare the tree with a fresh one.

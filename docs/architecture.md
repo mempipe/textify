@@ -18,7 +18,7 @@ The crates are grouped into directories by what they are responsible for. **The 
 `crates/languages` has one crate per language, each with its own grammar. They build on `textify-syntax` and don't know about the editor.
 
 - **`textify-json`**
-- **`textify-markdown`**: can parse Mermaid in fenced blocks and YAML in frontmatter, through its optional `mermaid` and `yaml` features.
+- **`textify-markdown`**: CommonMark, with GFM's tables, task lists and strikethrough. It can parse Mermaid in fenced blocks and YAML in frontmatter, through its optional `mermaid` and `yaml` features.
 - **`textify-mermaid`**: can parse YAML in frontmatter, through its optional `yaml` feature.
 - **`textify-yaml`**: embedded by the two above. No adapter offers it as a language of its own yet.
 

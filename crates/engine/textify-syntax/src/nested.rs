@@ -157,17 +157,16 @@ impl<G: Grammar> Green<G> {
     }
     fn visit(
         &self,
-        mut at: usize,
+        start: usize,
         depth: usize,
+        range: &Range<usize>,
         f: &mut dyn FnMut(ElementKind<G>, Range<usize>, usize),
     ) {
-        f(self.kind(), at..at + self.width(), depth);
+        f(self.kind(), start..start + self.width(), depth);
         if let Data::Group(_, s) = &self.0 {
-            sequence::visit(s, &mut |child: &Self| {
-                child.visit(at, depth + 1, f);
-                at += child.width();
-                true
-            });
+            sequence::visit_touching(s, start, range, &mut |child, at| {
+                child.visit(at, depth + 1, range, f)
+            })
         }
     }
     fn boundary(&self, i: usize) -> Option<usize> {
@@ -617,9 +616,18 @@ impl<G: Grammar> Document<G> {
         self.green.visit_tokens(0, &range, f);
         Some(())
     }
-    /// Every element of the tree with its range and depth, parents first.
-    pub fn visit_tree(&self, f: &mut dyn FnMut(ElementKind<G>, Range<usize>, usize)) {
-        self.green.visit(0, 0, f)
+    /// Every element that overlaps a range or touches it, with its range and
+    /// depth, parents first.
+    pub fn visit_tree(
+        &self,
+        range: Range<usize>,
+        f: &mut dyn FnMut(ElementKind<G>, Range<usize>, usize),
+    ) -> Option<()> {
+        if range.start > range.end || range.end > self.width() {
+            return None;
+        }
+        self.green.visit(0, 0, &range, f);
+        Some(())
     }
     pub fn work(&self) -> &Work {
         &self.work

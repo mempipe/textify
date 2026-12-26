@@ -1,10 +1,32 @@
-//! ATX headings and triple-backtick fences at column zero, with optional guest parsing.
+//! CommonMark, and GFM's tables, task lists and strikethrough, with optional
+//! guest parsing.
+//!
+//! A line is read with the quotes and items that are open before it. What is in
+//! a paragraph, a heading or a table isn't kept. [`Language::inside`] reads it.
+//!
+//! These differ from the specifications:
+//!
+//! - `[text]` is always a link, whether or not the document defines it.
+//! - At most 64 quotes and items can be open. Deeper marks are text.
+//! - An element starts and ends between two units. So a tab that is partly the
+//!   space of an item's mark is all of it.
+//! - `&name;` is an entity with any name.
+//! - An underline below a definition that is longer than a line is part of it,
+//!   and opens a branch as a heading does.
+//! - Only `\n` ends a line, also after a `\r`.
 //!
 //! A file may start with frontmatter, between two `---` lines. With the `yaml`
 //! feature its lines are lexed as YAML. Without it they are `Code`.
+use std::{ops::Range, sync::Arc};
 #[cfg(feature = "mermaid")]
 use textify_mermaid::{Mermaid, MermaidSyntax, MermaidToken as M};
-use textify_syntax::{Language, Lexer, Place, Syntax, Token, TokenKind, TokenSink};
+use textify_syntax::{
+    ElementKind, Group, Language, Lexer, Line, Place, Syntax, Token, TokenKind, TokenSink,
+};
+mod block;
+mod inline;
+mod punctuation;
+pub use block::HtmlEnd;
 #[cfg(feature = "yaml")]
 use textify_yaml::{YamlSyntax, YamlToken as Y};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +39,46 @@ pub enum MarkdownToken {
     Code,
     /// A `---` line that opens or closes frontmatter.
     Dashes,
+    /// The `>` of a quote.
+    QuoteMark,
+    /// The `-` or `1.` of an item.
+    ListMark,
+    /// Space before or after a mark, or at the start of a line.
+    Indent,
+    /// A paragraph's text after its first line. The tree has it as `Text`.
+    More,
+    /// The line below an underlined heading.
+    Underline,
+    /// The line below a table's header.
+    Delimiters,
+    /// A table's row after those two. The tree has its cells.
+    Cells,
+    /// A line across the page, such as `***`.
+    Rule,
+    /// Code that is indented, without a fence.
+    Indented,
+    /// What comes after an opening fence, such as `js`.
+    Info,
+    Html,
+    /// The `*` or `_` around emphasis.
+    EmphasisMark,
+    StrikeMark,
+    CodeMark,
+    /// What is around the parts of a link, an image or a definition.
+    LinkMark,
+    Url,
+    /// The title of a link, with its quotes.
+    Title,
+    /// The name of a definition.
+    Label,
+    Escape,
+    Entity,
+    /// The spaces or the `\\` before a line break that stays one.
+    HardBreak,
+    /// `[ ]` or `[x]` at the start of an item.
+    TaskMark,
+    /// The `|` between a table's cells.
+    CellMark,
     #[cfg(feature = "mermaid")]
     MermaidFence,
     #[cfg(feature = "mermaid")]
@@ -25,7 +87,39 @@ pub enum MarkdownToken {
     Yaml(Y),
 }
 use MarkdownToken::*;
-const OWN: usize = 7 + cfg!(feature = "mermaid") as usize;
+const PLAIN: [MarkdownToken; 30] = [
+    Text,
+    Hashes,
+    Eol,
+    CodeFence,
+    EndFence,
+    Code,
+    Dashes,
+    QuoteMark,
+    ListMark,
+    Indent,
+    More,
+    Underline,
+    Delimiters,
+    Cells,
+    Rule,
+    Indented,
+    Info,
+    Html,
+    EmphasisMark,
+    StrikeMark,
+    CodeMark,
+    LinkMark,
+    Url,
+    Title,
+    Label,
+    Escape,
+    Entity,
+    HardBreak,
+    TaskMark,
+    CellMark,
+];
+const OWN: usize = PLAIN.len() + cfg!(feature = "mermaid") as usize;
 #[cfg(feature = "mermaid")]
 const GUEST: usize = M::ALL.len();
 #[cfg(not(feature = "mermaid"))]
@@ -36,15 +130,14 @@ const YAML: usize = Y::ALL.len();
 const YAML: usize = 0;
 const KINDS: [MarkdownToken; OWN + GUEST + YAML] = {
     let mut all = [Text; OWN + GUEST + YAML];
-    all[1] = Hashes;
-    all[2] = Eol;
-    all[3] = CodeFence;
-    all[4] = EndFence;
-    all[5] = Code;
-    all[6] = Dashes;
+    let mut i = 0;
+    while i < PLAIN.len() {
+        all[i] = PLAIN[i];
+        i += 1
+    }
     #[cfg(feature = "mermaid")]
     {
-        all[7] = MermaidFence;
+        all[PLAIN.len()] = MermaidFence;
         let mut i = 0;
         while i < GUEST {
             all[OWN + i] = Guest(M::ALL[i]);
@@ -72,8 +165,31 @@ impl TokenKind for MarkdownToken {
             EndFence => 4,
             Code => 5,
             Dashes => 6,
+            QuoteMark => 7,
+            ListMark => 8,
+            Indent => 9,
+            More => 10,
+            Underline => 11,
+            Delimiters => 12,
+            Cells => 13,
+            Rule => 14,
+            Indented => 15,
+            Info => 16,
+            Html => 17,
+            EmphasisMark => 18,
+            StrikeMark => 19,
+            CodeMark => 20,
+            LinkMark => 21,
+            Url => 22,
+            Title => 23,
+            Label => 24,
+            Escape => 25,
+            Entity => 26,
+            HardBreak => 27,
+            TaskMark => 28,
+            CellMark => 29,
             #[cfg(feature = "mermaid")]
-            MermaidFence => 7,
+            MermaidFence => PLAIN.len() as u16,
             #[cfg(feature = "mermaid")]
             Guest(k) => OWN as u16 + k.id(),
             #[cfg(feature = "yaml")]
@@ -82,7 +198,7 @@ impl TokenKind for MarkdownToken {
     }
     fn is_literal(self, _s: &[u16]) -> bool {
         match self {
-            Eol | Hashes | EndFence | Dashes => true,
+            Eol | Hashes | EndFence | Dashes | QuoteMark | ListMark => true,
             #[cfg(feature = "mermaid")]
             MermaidFence => true,
             #[cfg(feature = "mermaid")]
@@ -111,6 +227,38 @@ pub enum MarkdownSyntax {
     Trivia,
     /// A `---` line that opens or closes frontmatter.
     Delimiter,
+    /// A group for each of these, from its first mark.
+    Quote,
+    List,
+    OrderedList,
+    Item,
+    /// A paragraph's line after its first one.
+    Text,
+    /// A paragraph that the line below it makes a heading.
+    SetextHeading,
+    Underline,
+    TableDelimiter,
+    TableRow,
+    Rule,
+    /// A line of indented code. Each line is an element.
+    Indented,
+    /// A line in an HTML block.
+    Html,
+    HtmlBlock,
+    /// These are found by [`Language::inside`].
+    Table,
+    TableHeader,
+    Cell,
+    /// `[label]: address`, for the links with that label.
+    Definition,
+    Emphasis,
+    Strong,
+    Strikethrough,
+    CodeSpan,
+    Link,
+    Image,
+    /// `<https://an.address>`
+    Autolink,
     #[cfg(feature = "mermaid")]
     Guest(MermaidSyntax),
     /// A line of frontmatter.
@@ -134,10 +282,69 @@ pub enum Mode {
     #[default]
     Start,
     Front(Front),
+    /// Between blocks.
     Prose,
-    Code,
+    /// Right after an item's mark, with nothing in the item yet.
+    Empty,
+    /// After that, a blank line. The item can't hold anything now.
+    Gone,
+    Paragraph {
+        /// The cells of its last line, if that can be a table's header.
+        cells: u16,
+        /// Whether each line so far is a definition. A line below them doesn't
+        /// make them a heading.
+        defined: bool,
+    },
+    Table,
+    Code {
+        tilde: bool,
+        len: u16,
+    },
+    Html(HtmlEnd),
     #[cfg(feature = "mermaid")]
     Mermaid(textify_mermaid::LexerState),
+}
+impl Mode {
+    fn guest(self) -> bool {
+        #[cfg(feature = "mermaid")]
+        return matches!(self, Self::Mermaid(_));
+        #[cfg(not(feature = "mermaid"))]
+        false
+    }
+}
+/// A quote or an item that lines can be in.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Container {
+    Quote,
+    /// The marker's last character, which is the same for a whole list, and how
+    /// far its text is indented.
+    Item {
+        mark: u8,
+        width: u8,
+    },
+}
+/// The open quotes and items, from the outermost in. Lines share it.
+#[derive(Clone, Default, Debug, Eq, PartialEq)]
+pub struct Stack(Option<Arc<[Container]>>);
+impl Stack {
+    fn new(open: &[Container]) -> Self {
+        Self((!open.is_empty()).then(|| open.into()))
+    }
+    pub fn open(&self) -> &[Container] {
+        self.0.as_deref().unwrap_or_default()
+    }
+}
+#[derive(Clone, Default, Debug, Eq, PartialEq)]
+pub struct State {
+    pub mode: Mode,
+    pub stack: Stack,
+}
+/// What the block reader gives: a token, or the end of a diagram. The error for
+/// what a diagram never closes has no width, and can come before a line's marks.
+enum Lead {
+    Token(MarkdownToken),
+    #[cfg_attr(not(feature = "mermaid"), allow(unused))]
+    End,
 }
 #[derive(Clone, Copy)]
 pub struct Markdown;
@@ -148,25 +355,45 @@ impl Language for Markdown {
     fn lexer(self) -> Self {
         self
     }
-    fn parse(self, _: &[u16], t: &[Token<MarkdownToken>]) -> Syntax<MarkdownSyntax> {
+    fn parse(self, line: &[u16], t: &[Token<MarkdownToken>]) -> Syntax<MarkdownSyntax> {
         use MarkdownSyntax as N;
-        // A closing fence may carry a missing guest token at its start.
-        let first = t.iter().find(|t| t.width > 0).unwrap();
-        let kind = match first.kind {
-            CodeFence | EndFence => N::Fence,
+        let mut items = 0;
+        let mut at = 0;
+        let mut first = Eol;
+        let mut width = 0;
+        for t in t.iter().filter(|t| t.width > 0) {
+            first = t.kind;
+            width = t.width;
+            match t.kind {
+                ListMark => items += 1,
+                QuoteMark | Indent => {}
+                _ => break,
+            }
+            at += t.width
+        }
+        let mut level = 0;
+        let kind = match first {
+            CodeFence => N::Fence,
+            EndFence => {
+                level = CLOSES;
+                N::Fence
+            }
             #[cfg(feature = "mermaid")]
             MermaidFence => N::Fence,
             #[cfg(feature = "mermaid")]
             Guest(_) => {
-                let mapped = t.iter().map(|t| {
-                    let Guest(kind) = t.kind else {
-                        unreachable!("guest line mixed with host tokens")
-                    };
-                    Token {
-                        kind,
-                        width: t.width,
-                    }
-                });
+                let mapped = t
+                    .iter()
+                    .skip_while(|t| !matches!(t.kind, Guest(_)))
+                    .map(|t| {
+                        let Guest(kind) = t.kind else {
+                            unreachable!("guest line mixed with host tokens")
+                        };
+                        Token {
+                            kind,
+                            width: t.width,
+                        }
+                    });
                 let guest = Mermaid.classify(mapped);
                 return Syntax {
                     kind: N::Guest(guest.kind),
@@ -189,48 +416,279 @@ impl Language for Markdown {
                     level: guest.level,
                 };
             }
-            Hashes => {
-                return Syntax {
-                    kind: N::Heading,
-                    level: t[0].width,
-                };
-            }
             Dashes => N::Delimiter,
             Code => N::Code,
-            Eol => N::Trivia,
-            Text => N::Paragraph,
-        };
-        Syntax { kind, level: 0 }
-    }
-    fn place(self, s: &Syntax<MarkdownSyntax>, before: Mode) -> Place {
-        use MarkdownSyntax as N;
-        // The same line can mean something else in a fence or in frontmatter.
-        let prose = matches!(before, Mode::Start | Mode::Prose);
-        match s.kind {
-            N::Heading => Place::Opens(s.level),
-            N::Fence if prose => Place::Opens(FENCE),
-            N::Fence => Place::Ends(INSIDE),
-            N::Paragraph | N::Trivia if prose => Place::Ends(FENCE),
-            #[cfg(feature = "mermaid")]
-            N::Guest(kind) => {
-                let Mode::Mermaid(guest) = before else {
-                    unreachable!("guest line outside a diagram")
-                };
-                let level = s.level;
-                match Mermaid.place(&Syntax { kind, level }, guest) {
-                    Place::Stays => Place::Stays,
-                    Place::Opens(level) => Place::Opens(INSIDE + level),
-                    Place::Ends(level) => Place::Ends(INSIDE + level),
-                }
+            Hashes => {
+                level = width;
+                N::Heading
             }
-            _ => Place::Stays,
+            Underline => {
+                level = if line[at] == 61 { 1 } else { 2 };
+                N::Underline
+            }
+            Delimiters => N::TableDelimiter,
+            Cells => N::TableRow,
+            More => N::Text,
+            Rule => N::Rule,
+            Indented => N::Indented,
+            Html => N::Html,
+            Text => N::Paragraph,
+            _ => N::Trivia,
+        };
+        Syntax {
+            kind,
+            level: level + ITEMS * items,
         }
     }
+    fn place(self, s: &Syntax<MarkdownSyntax>, before: &State, after: &State) -> Place {
+        use MarkdownSyntax as N;
+        let level = match s.kind {
+            _ if self.joins(s) => return Place::Stays,
+            N::Fence if s.level == CLOSES => return Place::Ends(base(after) + INSIDE),
+            #[cfg(feature = "mermaid")]
+            N::Guest(kind) => {
+                let Mode::Mermaid(guest) = &before.mode else {
+                    unreachable!("guest line outside a diagram")
+                };
+                let Mode::Mermaid(next) = &after.mode else {
+                    unreachable!("a diagram ends at a fence")
+                };
+                let level = s.level;
+                let inside = base(after) + INSIDE;
+                return match Mermaid.place(&Syntax { kind, level }, guest, next) {
+                    Place::Stays => Place::Stays,
+                    Place::Opens(level) => Place::Opens(inside + level),
+                    Place::Ends(level) => Place::Ends(inside + level),
+                };
+            }
+            #[cfg(feature = "yaml")]
+            N::Yaml(_) => return Place::Stays,
+            N::Code | N::Delimiter => return Place::Stays,
+            // A blank line in a fence is part of it.
+            N::Trivia if !matches!(after.mode, Mode::Prose | Mode::Empty | Mode::Gone) => {
+                return Place::Stays;
+            }
+            N::Heading | N::SetextHeading => s.level % ITEMS,
+            _ => BLOCK,
+        };
+        let at = Opened::new(s, before, after);
+        match at.first() {
+            Some(first) => Place::Opens(first),
+            None if s.kind == N::Html && matches!(before.mode, Mode::Html(_)) && !at.ended => {
+                Place::Stays
+            }
+            None if at.leaf(s) => Place::Opens(base(after) + level),
+            None => Place::Ends(base(after) + level),
+        }
+    }
+    fn group(self, line: &Line<Self>, index: usize) -> Option<Group<MarkdownSyntax>> {
+        use MarkdownSyntax as N;
+        let s = &line.syntax;
+        #[cfg(feature = "mermaid")]
+        if let N::Guest(_) = s.kind {
+            let Place::Opens(level) = self.place(s, line.before(), line.after()) else {
+                return None;
+            };
+            // The marks before a diagram's line belong to what holds the fence.
+            return (index == 0).then_some(Group {
+                level,
+                kind: None,
+                start: 0,
+            });
+        }
+        if self.place(s, line.before(), line.after()) == Place::Stays || s.level == CLOSES {
+            return None;
+        }
+        let at = Opened::new(s, line.before(), line.after());
+        let open = line.after().stack.open();
+        // The marks on this line are those of all quotes, and of its new items.
+        let quotes = |open: &[Container]| open.iter().filter(|c| **c == Container::Quote).count();
+        let mark = |n| {
+            let mut pos = 0;
+            let mut marks = 0;
+            for t in line.tokens.iter().filter(|t| t.width > 0) {
+                match t.kind {
+                    QuoteMark | ListMark if marks == n => break,
+                    QuoteMark | ListMark => marks += 1,
+                    Indent => {}
+                    _ => break,
+                }
+                pos += t.width
+            }
+            pos
+        };
+        let mut left = index;
+        for (i, container) in open.iter().enumerate().skip(at.kept) {
+            let level = DEEPER * i + BLOCK;
+            let start = || mark(quotes(&open[..at.kept]) + i - at.kept);
+            let mut next = |level, kind| {
+                if left == 0 {
+                    return Some(Group {
+                        level,
+                        kind: Some(kind),
+                        start: start(),
+                    });
+                }
+                left -= 1;
+                None
+            };
+            let found = match *container {
+                Container::Quote => next(level, N::Quote),
+                Container::Item { mark, .. } => {
+                    let kind = if matches!(mark, b'.' | b')') {
+                        N::OrderedList
+                    } else {
+                        N::List
+                    };
+                    (i > at.kept || !at.continues)
+                        .then(|| next(level, kind))
+                        .flatten()
+                        .or_else(|| next(level + ITEM, N::Item))
+                }
+            };
+            if found.is_some() {
+                return found;
+            }
+        }
+        if !at.leaf(s) {
+            return None;
+        }
+        let base = base(line.after());
+        let start = mark(usize::MAX);
+        let block = |kind| Group {
+            level: base + BLOCK,
+            kind,
+            start,
+        };
+        let section = Group {
+            level: base + s.level % ITEMS,
+            kind: None,
+            start,
+        };
+        match (s.kind, left) {
+            (N::Heading | N::SetextHeading, 0) => Some(section),
+            (N::SetextHeading, 1) => Some(block(Some(s.kind))),
+            (N::Paragraph, 0) => Some(block(Some(s.kind))),
+            (N::Html, 0) => Some(block(Some(N::HtmlBlock))),
+            (N::Fence, 0) => Some(block(None)),
+            _ => None,
+        }
+    }
+    const BLOCKS: bool = true;
+    fn joins(self, s: &Syntax<MarkdownSyntax>) -> bool {
+        use MarkdownSyntax::*;
+        matches!(s.kind, Text | Underline | TableDelimiter | TableRow)
+    }
+    fn settle(
+        self,
+        first: Syntax<MarkdownSyntax>,
+        last: Option<&Syntax<MarkdownSyntax>>,
+    ) -> Syntax<MarkdownSyntax> {
+        use MarkdownSyntax::*;
+        if !matches!(first.kind, Paragraph | SetextHeading) {
+            return first;
+        }
+        let (kind, level) = match last {
+            Some(last) if last.kind == Underline => (SetextHeading, last.level),
+            _ => (Paragraph, 0),
+        };
+        Syntax {
+            kind,
+            level: first.level / ITEMS * ITEMS + level,
+        }
+    }
+    fn margin(self, line: &Line<Self>) -> usize {
+        margin(line)
+    }
+    fn inside(
+        self,
+        rows: &[(usize, &Line<Self>)],
+        skip: usize,
+        range: &Range<usize>,
+        f: &mut dyn FnMut(ElementKind<Self>, Range<usize>, usize),
+    ) -> bool {
+        inline::inside(rows, skip, range, f)
+    }
 }
-// A heading's level is its number of `#`, up to 6. An opening fence is below
-// them, and its closing fence and a diagram's own levels are inside it.
-const FENCE: usize = 7;
+/// How much of a line is marks of quotes and items, and space.
+fn margin(line: &Line<Markdown>) -> usize {
+    line.tokens
+        .iter()
+        .take_while(|t| t.width == 0 || matches!(t.kind, QuoteMark | ListMark | Indent))
+        .map(|t| t.width)
+        .sum()
+}
+/// A line's level is a heading's, or what an underline makes the lines above
+/// it, plus this for each item that the line opens.
+const ITEMS: usize = 8;
+const CLOSES: usize = ITEMS - 1;
+// Where branches are in a quote or an item. A heading's level is its number of
+// `#`, up to 6. Every other block is below them. An item is in its list, and a
+// fence's closing line and a diagram's own levels are inside it.
+const BLOCK: usize = 7;
 const INSIDE: usize = 8;
+const ITEM: usize = 8;
+/// How much deeper everything in a quote or an item is.
+const DEEPER: usize = 16;
+fn base(state: &State) -> usize {
+    DEEPER * state.stack.open().len()
+}
+/// Which of a line's open quotes and items are new.
+struct Opened {
+    kept: usize,
+    new: bool,
+    /// Whether any that were open before it no longer are.
+    ended: bool,
+    /// Whether the first new one is the next item of a list.
+    continues: bool,
+}
+impl Opened {
+    fn new(s: &Syntax<MarkdownSyntax>, before: &State, after: &State) -> Self {
+        let (before, after) = (before.stack.open(), after.stack.open());
+        if after.is_empty() {
+            return Self {
+                kept: 0,
+                new: false,
+                ended: !before.is_empty(),
+                continues: false,
+            };
+        }
+        // An item that looks like the one before it is still new.
+        let items = after
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, c)| matches!(c, Container::Item { .. }));
+        let limit = match s.level / ITEMS {
+            0 => after.len(),
+            n => items.take(n).last().map_or(0, |(i, _)| i),
+        };
+        let kept = before
+            .iter()
+            .zip(&after[..limit])
+            .take_while(|(a, b)| a == b)
+            .count();
+        let mark = |open: &[Container]| match open.get(kept) {
+            Some(Container::Item { mark, .. }) => Some(*mark),
+            _ => None,
+        };
+        Self {
+            kept,
+            new: kept < after.len(),
+            ended: kept < before.len(),
+            continues: mark(after).is_some() && mark(before) == mark(after),
+        }
+    }
+    fn first(&self) -> Option<usize> {
+        let item = if self.continues { ITEM } else { 0 };
+        self.new.then_some(DEEPER * self.kept + BLOCK + item)
+    }
+    /// Whether the line opens a group for the block it starts.
+    fn leaf(&self, s: &Syntax<MarkdownSyntax>) -> bool {
+        use MarkdownSyntax::*;
+        matches!(s.kind, Heading | SetextHeading | Paragraph | Fence | Html)
+    }
+}
 /// A guest's error with no width is syntax it is missing.
 #[cfg(any(feature = "mermaid", feature = "yaml"))]
 fn forward(out: &mut TokenSink<MarkdownToken>, kind: MarkdownToken, width: usize) {
@@ -247,22 +705,22 @@ fn delimiter(line: &[u16]) -> bool {
 }
 impl Lexer for Markdown {
     type Kind = MarkdownToken;
-    type State = Mode;
+    type State = State;
     #[cfg(feature = "mermaid")]
-    fn end(self, mode: Mode) -> Option<MarkdownToken> {
-        match mode {
+    fn end(self, state: &State) -> Option<MarkdownToken> {
+        match &state.mode {
             Mode::Mermaid(guest) => Mermaid.end(guest).map(Guest),
             _ => None,
         }
     }
-    fn lex(self, src: &[u16], mode: &mut Mode, out: &mut TokenSink<MarkdownToken>) {
+    fn lex(self, src: &[u16], state: &mut State, out: &mut TokenSink<MarkdownToken>) {
         let s = src
             .strip_suffix(&[13, 10])
             .or_else(|| src.strip_suffix(&[10]))
             .unwrap_or(src);
-        match *mode {
+        match state.mode {
             Mode::Start | Mode::Front(_) if delimiter(s) => {
-                *mode = if *mode == Mode::Start {
+                state.mode = if state.mode == Mode::Start {
                     OPENED
                 } else {
                     Mode::Prose
@@ -272,52 +730,35 @@ impl Lexer for Markdown {
             #[cfg(feature = "yaml")]
             Mode::Front(mut yaml) => {
                 textify_yaml::Yaml.scan(src, &mut yaml, &mut |k, w| forward(out, Yaml(k), w));
-                *mode = Mode::Front(yaml);
+                state.mode = Mode::Front(yaml);
                 return;
             }
             #[cfg(not(feature = "yaml"))]
             Mode::Front(()) => out.emit(Code, s.len()),
-            Mode::Start | Mode::Prose => {
-                *mode = Mode::Prose;
-                if s.starts_with(&[96; 3]) {
-                    *mode = Mode::Code;
-                    #[cfg(feature = "mermaid")]
-                    if s.iter()
-                        .copied()
-                        .eq(b"```mermaid".iter().map(|&c| u16::from(c)))
-                    {
-                        *mode = Mode::Mermaid(Default::default());
-                        out.emit(MermaidFence, s.len());
-                    } else {
-                        out.emit(CodeFence, s.len())
+            _ => {
+                #[cfg(feature = "mermaid")]
+                let end = self.end(state);
+                #[cfg(not(feature = "mermaid"))]
+                let end = None;
+                let mut at = 0;
+                let guest = block::line(s, state, &mut |lead, width| match lead {
+                    Lead::Token(kind) => {
+                        out.emit(kind, width);
+                        at += width
                     }
-                    #[cfg(not(feature = "mermaid"))]
-                    out.emit(CodeFence, s.len());
-                } else {
-                    let n = s.iter().take_while(|&&c| c == 35).count();
-                    let n = if (1..=6).contains(&n) && (s.len() == n || s[n] == 32) {
-                        n
-                    } else {
-                        0
-                    };
-                    out.emit(Hashes, n);
-                    out.emit(Text, s.len() - n)
+                    Lead::End => {
+                        if let Some(kind) = end {
+                            out.missing(kind)
+                        }
+                    }
+                });
+                #[cfg(feature = "mermaid")]
+                if guest && let Mode::Mermaid(mut guest) = state.mode {
+                    Mermaid.scan(&src[at..], &mut guest, |k, w| forward(out, Guest(k), w));
+                    state.mode = Mode::Mermaid(guest);
+                    return;
                 }
-            }
-            // The host looks for the end of a fence before its guest sees the line.
-            _ if s == [96; 3] => {
-                if let Some(kind) = self.end(*mode) {
-                    out.missing(kind);
-                }
-                *mode = Mode::Prose;
-                out.emit(EndFence, s.len());
-            }
-            Mode::Code => out.emit(Code, s.len()),
-            #[cfg(feature = "mermaid")]
-            Mode::Mermaid(mut guest) => {
-                Mermaid.scan(src, &mut guest, |k, w| forward(out, Guest(k), w));
-                *mode = Mode::Mermaid(guest);
-                return;
+                debug_assert!(!guest && at == s.len());
             }
         }
         out.emit(Eol, src.len() - s.len())

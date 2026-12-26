@@ -149,7 +149,8 @@ Each function takes a compiled module:
 - **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`. It can also [say what the text is](#read-the-syntax).
 - **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
 - **`openOutline`** does the same for a Mermaid mindmap or Gantt chart. It uses `lines.wasm` or `syntax.wasm`.
-- **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`.
+- **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`. It only finds fences that start with exactly three marks, at the start of a line.
+- **`openVersions`** is `openEditor` for a host whose own state never changes, such as CodeMirror's. See [Keep older versions](#keep-older-versions).
 
 ### Read the syntax
 
@@ -158,10 +159,10 @@ An editor from `openEditor` answers from the tree it already has:
 - **`tokens(from, to)`** lists the tokens that overlap a range, in order. Ask for the visible lines to highlight them.
 - **`diagnostics(from, to)`** lists the errors in a range.
 - **`pathAt(position)`** is the token at a position, then everything around it, such as its task or topic. At the end of the text it is empty.
-- **`tree()`** is the whole syntax tree, for an outline or a chart.
+- **`tree(from, to)`** is the part of the syntax tree that overlaps a range or touches it. Ask for the visible part to draw it, or for all of it for an outline or a chart.
 - **`changed()`** lists the ranges to read again after the last edit.
 
-Without a range, the first two cover the whole text. In plain text the first four are `null`, and `changed()` is empty.
+Without a range, `tokens`, `diagnostics` and `tree` cover the whole text. In plain text the first four are `null`, and `changed()` is empty.
 
 ```js
 const chart = openEditor(module,
@@ -178,7 +179,7 @@ console.log(chart.diagnostics(6, 29))
 - **In a Markdown note, a path goes on** from a topic's parents to its fence and its headings.
 - **To change what you read, pass the version you read it from:** `doc.apply(changes, {base: version})`. If the text has changed since, that throws.
 
-`tree()` returns the document. Each line or group has `children`, and a token doesn't. In Mermaid and Markdown, a `Branch` is a line, then everything inside it. That line is a topic, a section, a heading or an opening fence:
+`tree()` returns the document. An element such as a line, a group or a link has `children`, and a token doesn't. The tokens are the whole text, in order. In Mermaid and Markdown, a `Branch` is a line, then everything inside it. That line is a topic, a section, a heading or an opening fence:
 
 ```js
 const text = 'mindmap\n  Plan\n    Docs\n    Demo\n'
@@ -195,10 +196,10 @@ console.log(JSON.stringify(topics(openEditor(module, text, 'mermaid').tree())))
 // [{"name":"Plan","topics":[{"name":"Docs","topics":[]},{"name":"Demo","topics":[]}]}]
 ```
 
-- **Read it again after an edit.** It takes about 0.1 ms for a mindmap of 100 topics, and 2 to 5 ms for 100,000 units.
+- **Read it again after an edit.** It takes about 0.1 ms for a mindmap of 100 topics, and 1 to 5 ms for 100,000 units. A screen of a long note takes less than 1 ms.
 - **A fence is one branch**, up to its closing line. A diagram inside it has the same branches as in a file of its own.
 - **Frontmatter has no branches.** Its lines are all directly under the document, or under the fence of its diagram.
-- **An error for what a diagram never closes isn't in the tree**, such as a quoted label without its last quote. `diagnostics()` has it.
+- **At the end of the text, an error for what a diagram never closes isn't in the tree**, such as a quoted label without its last quote. `diagnostics()` has it.
 
 An application that keeps tokens for the whole text, such as a list of errors, can update only what an edit changed:
 
@@ -212,16 +213,59 @@ You then have the tokens of the new text. After `openEditor`, the one range is t
 - **Keep only what you show, such as names and not spaces.** Moving a token costs about as much as reading one. If you keep every token and do little with each, reading them all again can be as fast. For 100,000 units of Mermaid or Markdown, both take 1 to 2 ms.
 - **A range can hold tokens that stayed the same.** It covers whatever was parsed again, such as a line.
 - **An edit can change syntax far away.** Without its first `[`, a JSON list also has a wrong `]` at its end. The two ranges are separate.
-- **What encloses a token can change without a range for it.** When you indent a mindmap topic or change a heading's level, what is below it can get another parent. Read `tree()` again if you need the nesting.
+- **What encloses an element can change without a range for it.** When you indent a mindmap topic or change a heading's level, what is below it can get another parent. Read `tree()` again if you need the nesting.
 - **JSON's list of errors stops at 128.** Look for errors among the tokens instead if you keep all of them.
 
 In Rust, `textify-session` has the same queries, and `apply_to` takes the version.
 
-[`examples/codemirror`](examples/codemirror) highlights Mermaid and JSON in CodeMirror this way. To open it, run:
+[`examples/codemirror`](examples/codemirror) highlights Mermaid and JSON in CodeMirror this way. It shows Markdown by reading `tree` for the visible lines after each edit. To open it, run:
 
 ```bash
 moon run codemirror:start
 ```
+
+### Markdown
+
+Textify reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), and tables, task lists and strikethrough as [GFM](https://github.github.com/gfm/) does. The tree has an element for each of these:
+
+- **Blocks:** `Heading`, `SetextHeading`, `Paragraph`, `Quote`, `List`, `OrderedList`, `Item`, `Table`, `HtmlBlock`, `Rule` and `Definition`. A fence is a `Branch`. Each line of indented code is an `Indented`.
+- **Inside a line:** `Strong`, `Emphasis`, `Strikethrough`, `CodeSpan`, `Link`, `Image` and `Autolink`.
+- **Marks and other parts are tokens**, such as `EmphasisMark`, `Url`, `TaskMark` and `HardBreak`.
+
+```js
+const note = openEditor(module, '> - a **b\n>   c** [d]\n', 'markdown')
+console.log(note.pathAt(6).map(e => e.kind).join(' < '))
+// EmphasisMark < Strong < Paragraph < Item < List < Quote < Document
+```
+
+An element holds all of its text, with its marks and its line break. So a paragraph in a quote also holds the `>` of its later lines. A token never does, so a `Title`, a `Label` or an `Html` that such a mark or some indentation cuts is several tokens. Put their texts together to get the whole.
+
+These differ from CommonMark:
+
+- **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]`, `[^1]` and the inside of `[[a]]`. A link can't hold another, so in `[see a[0]](address)` only `[0]` is one.
+- **At most 64 quotes and list items can be open at once.** Deeper marks are text.
+- **A tab belongs to one element.** When it is partly the space after an item's mark, all of it goes there.
+- **`&name;` is an `Entity` with any name.** Textify has no list of the names that exist.
+- **A first line of `---` opens frontmatter.**
+- **`---` or `===` right below a definition that is longer than a line** becomes part of the definition. What follows is then in a `Branch`, as if below a heading. Put a blank line between them to avoid it.
+- **Only `\n` ends a line**, also after a `\r`. A `\r` alone doesn't.
+
+[`tests/commonmark.rs`](crates/languages/textify-markdown/tests/commonmark.rs) checks every official example, and lists the 10 of 652 that are read differently.
+
+### Keep older versions
+
+`openVersions` gives a version of the text that never changes. `apply` returns a new version, and the old one can still be read and edited:
+
+```js
+const first = openVersions(module, '- a\n', 'markdown')
+const second = first.apply([{from: 0, to: 2, insert: ''}])
+
+console.log(first.slice(), second.slice())
+```
+
+Put a version in each state of your editor, and undo needs nothing more.
+
+**Very long lines use a lot of memory.** A version's memory is freed after JavaScript's garbage collector finds that nothing refers to it, and WebAssembly memory never shrinks. In a normal note, 4,000 quick edits stay under 15 MiB. In a note that is one line of 100,000 units, each version has its own copy of that line, and the same edits take about 100 MiB. Edits that change how thousands of lines are read, such as removing the first `>` before a long code block, take about 75 MiB.
 
 ## Edit together
 
@@ -234,7 +278,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 ## Language limitations
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most edits stay local, even at the error itself. Some parse the whole document again, such as typing a quote that no later quote or line break ends, or a `[` in a JSON Lines record. The [spec](docs/pipelines/00008-local-damage-edits/spec.md#what-still-parses-the-whole-document) lists them. JSON Lines is read record by record, though each missing comma is an error. A closing bracket that doesn't fit is usually an error of its own. Text after the outermost value is an error too, but it keeps its syntax.
-- **Markdown:** `#` headings and triple-backtick fences that start at column zero. Every other nonempty line is a paragraph. Lists, links, emphasis and other inline syntax aren't parsed. A Mermaid fence and frontmatter report the same errors as the diagram or the YAML alone.
+- **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough. [Markdown](#markdown) lists the differences. A diagram is read in a fence that opens with exactly ` ```mermaid `. The fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Frontmatter that is never closed takes the rest of the file.
 - **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.

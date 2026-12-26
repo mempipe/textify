@@ -85,7 +85,9 @@ fn every_token_is_recorded() {
     let names: HashSet<_> = recorded.split_whitespace().collect();
     let markdown = MarkdownToken::ALL.iter().map(|&k| Token::from(k));
     let json = JsonToken::ALL.iter().map(|&k| Token::from(k));
-    for kind in markdown.chain(json) {
+    // The tree has these as text.
+    let lines = [MarkdownToken::More, MarkdownToken::Cells].map(Token::from);
+    for kind in markdown.chain(json).filter(|k| !lines.contains(k)) {
         let name = name(Kind::Token(kind), PLAIN);
         assert!(names.contains(&*name), "no file has {name}");
     }
@@ -96,7 +98,7 @@ fn plain_text_has_no_syntax() {
     assert_eq!(s.tokens(0..7), None);
     assert_eq!(s.diagnostics(0..7), None);
     assert_eq!(s.path_at(0), None);
-    assert_eq!(s.tree(), None);
+    assert_eq!(s.tree(0..7), None);
     // A document with nothing to report is a different answer.
     for language in [MERMAID, MARKDOWN, JSON] {
         let s = Session::new(language, &[]).unwrap();
@@ -104,7 +106,7 @@ fn plain_text_has_no_syntax() {
         assert_eq!(s.path_at(1), None);
         assert_eq!(s.tokens(0..1), None);
         assert_eq!(s.diagnostics(0..1), None);
-        assert_eq!(s.tree().unwrap()[0].1.range, 0..0);
+        assert_eq!(s.tree(0..0).unwrap()[0].1.range, 0..0);
     }
     let s = Session::new(MERMAID, &u("mindmap")).unwrap();
     assert_eq!(s.diagnostics(0..7), Some(vec![]));
@@ -169,9 +171,8 @@ fn walked(s: &Session) -> Vec<(usize, Element)> {
     }
     let mut out = Vec::new();
     match s {
-        Session::Plain(_) => {}
+        Session::Plain(_) | Session::Markdown(_) => unreachable!(),
         Session::Mermaid(s) => lines(s.syntax().green(), 0, 0, &mut out),
-        Session::Markdown(s) => lines(s.syntax().green(), 0, 0, &mut out),
         Session::Json(s) => json(s.syntax().green(), 0, 0, &mut out),
     }
     out
@@ -184,7 +185,7 @@ fn deep_topics_need_no_deep_stack() {
     let session = Session::new(MERMAID, &source).unwrap();
     std::thread::scope(|scope| {
         let small = std::thread::Builder::new().stack_size(128 * 1024);
-        let read = || session.tree().unwrap();
+        let read = || session.tree(0..source.len()).unwrap();
         let tree = small.spawn_scoped(scope, read).unwrap().join().unwrap();
         // The last topic's text is in its line, in a thousand branches.
         assert_eq!(tree.iter().map(|e| e.0).max(), Some(1002));
@@ -250,10 +251,14 @@ fn edits_match_a_fresh_session() {
                 let all = 0..text.len();
                 let tokens = s.tokens(all.clone()).unwrap();
                 assert_eq!(Some(&tokens), fresh.tokens(all.clone()).as_ref());
-                assert_eq!(s.diagnostics(all.clone()), fresh.diagnostics(all));
-                let tree = s.tree();
-                assert_eq!(tree, fresh.tree());
-                assert_eq!(tree.unwrap(), walked(&s));
+                assert_eq!(s.diagnostics(all.clone()), fresh.diagnostics(all.clone()));
+                let tree = s.tree(all.clone());
+                assert_eq!(tree, fresh.tree(all));
+                let mut tree = tree.unwrap();
+                // Markdown also has what is inside its blocks.
+                if language != MARKDOWN {
+                    assert_eq!(tree, walked(&s))
+                }
                 // The tokens cover the text, with no gap or overlap.
                 let mut end = 0;
                 for e in &tokens {
@@ -265,6 +270,8 @@ fn edits_match_a_fresh_session() {
                 let to = (from + random(80)).min(text.len());
                 assert_eq!(s.tokens(from..to), fresh.tokens(from..to));
                 assert_eq!(s.diagnostics(from..to), fresh.diagnostics(from..to));
+                tree.retain(|(_, e)| e.range.start <= to && from <= e.range.end);
+                assert_eq!(s.tree(from..to), Some(tree));
                 let path = s.path_at(from).unwrap();
                 assert_eq!(Some(&path), fresh.path_at(from).as_ref());
                 assert!(path.iter().all(|e| e.range.contains(&from)));

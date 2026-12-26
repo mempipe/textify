@@ -17,3 +17,23 @@ mindmap
     a["x
 ```
 After
+with a second line
+
+Title
+===
+> - item
+>   more
+
+***
+
+| a | b |
+| - | - |
+| 1 | 2 |
+
+    indented
+
+- [x] ~~done~~ and `code`
+- *a* \* &amp; <https://a.b>  
+  [b][c] <br>
+
+[c]: https://a.b "d"

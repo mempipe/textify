@@ -7,6 +7,8 @@ use textify_syntax::{Kind, TokenKind};
 #[derive(Default)]
 struct Host {
     doc: Option<Session>,
+    /// Older versions that the host still has.
+    kept: Vec<Option<Session>>,
     map: Option<ChangeSet>,
     text: Vec<u16>,
     header: Vec<u32>,
@@ -135,6 +137,30 @@ fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
                 MarkdownSyntax::Fence => 5,
                 MarkdownSyntax::Trivia => 6,
                 MarkdownSyntax::Delimiter => 7,
+                MarkdownSyntax::Quote => 8,
+                MarkdownSyntax::List => 9,
+                MarkdownSyntax::OrderedList => 10,
+                MarkdownSyntax::Item => 11,
+                MarkdownSyntax::Text => 12,
+                MarkdownSyntax::SetextHeading => 13,
+                MarkdownSyntax::Underline => 14,
+                MarkdownSyntax::TableDelimiter => 15,
+                MarkdownSyntax::TableRow => 16,
+                MarkdownSyntax::Rule => 17,
+                MarkdownSyntax::Indented => 18,
+                MarkdownSyntax::Html => 19,
+                MarkdownSyntax::HtmlBlock => 20,
+                MarkdownSyntax::Table => 21,
+                MarkdownSyntax::TableHeader => 22,
+                MarkdownSyntax::Cell => 23,
+                MarkdownSyntax::Definition => 24,
+                MarkdownSyntax::Emphasis => 25,
+                MarkdownSyntax::Strong => 26,
+                MarkdownSyntax::Strikethrough => 27,
+                MarkdownSyntax::CodeSpan => 28,
+                MarkdownSyntax::Link => 29,
+                MarkdownSyntax::Image => 30,
+                MarkdownSyntax::Autolink => 31,
                 MarkdownSyntax::Guest(k) => return number(Kind::Node(k.into()), host),
                 MarkdownSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
             };
@@ -192,12 +218,12 @@ pub extern "C" fn syntax(what: usize, from: usize, to: usize) -> *const u32 {
         h.syntax.as_ptr()
     })
 }
-/// Each element of the tree as its start, end, kind's number and depth, after
-/// their count. Null for plain text.
+/// Each element of the tree that overlaps a range or touches it, as its start,
+/// end, kind's number and depth, after their count. Null for plain text.
 #[unsafe(no_mangle)]
-pub extern "C" fn tree() -> *const u32 {
+pub extern "C" fn tree(from: usize, to: usize) -> *const u32 {
     HOST.with_borrow_mut(|h| {
-        let Some((d, found)) = h.doc.as_ref().and_then(|d| Some((d, d.tree()?))) else {
+        let Some((d, found)) = h.doc.as_ref().and_then(|d| Some((d, d.tree(from..to)?))) else {
             return std::ptr::null();
         };
         let host = host(d);
@@ -213,6 +239,28 @@ pub extern "C" fn tree() -> *const u32 {
         }
         h.syntax.as_ptr()
     })
+}
+/// Keep the current version, and give its number.
+#[unsafe(no_mangle)]
+pub extern "C" fn keep() -> usize {
+    HOST.with_borrow_mut(|h| {
+        let free = h.kept.iter().position(Option::is_none);
+        let i = free.unwrap_or_else(|| {
+            h.kept.push(None);
+            h.kept.len() - 1
+        });
+        h.kept[i] = h.doc.clone();
+        i
+    })
+}
+/// Make a kept version the current one. It stays kept.
+#[unsafe(no_mangle)]
+pub extern "C" fn restore(i: usize) {
+    HOST.with_borrow_mut(|h| h.doc = h.kept[i].clone())
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn release(i: usize) {
+    HOST.with_borrow_mut(|h| h.kept[i] = None)
 }
 /// The start and end of each changed range, after their count.
 #[unsafe(no_mangle)]

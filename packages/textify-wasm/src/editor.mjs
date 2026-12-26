@@ -9,6 +9,12 @@ function index(p,max){
 }
 function checked(p){if(p===-1)throw RangeError('Invalid boundary or transaction');return p>>>0}
 function copy(s,v,p=0){for(let i=0;i<s.length;i++)v[p+i]=s.charCodeAt(i)}
+// Read each field once, before there are any views on Wasm memory. The copy is a
+// plain array, even if the original isn't.
+export function copyEdits(changes){
+  if(!Array.isArray(changes))throw TypeError('Invalid transaction')
+  return Array.from(changes,({from,to,insert})=>({from,to,insert}))
+}
 export function openEditor(module,initial,language='plain',{storage='shared'}={}){
   if(!['shared','owned'].includes(storage))throw TypeError('Unknown storage mode')
   if(typeof initial!=='string'||!languages.includes(language))throw TypeError('Invalid editor options')
@@ -20,9 +26,8 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
   const query=(q,a=0,b=0)=>checked(w.query(q,a,b))
   function apply(changes,{base=version,origin='local'}={}){
     if(base!==version)throw Error('Stale transaction')
-    if(!Array.isArray(changes)||!origins.includes(origin))throw TypeError('Invalid transaction')
-    // Copy accessors before allocating any views on Wasm memory.
-    const edits=changes.map(({from,to,insert})=>({from,to,insert}))
+    if(!origins.includes(origin))throw TypeError('Invalid transaction')
+    const edits=copyEdits(changes)
     let end=0,total=0
     for(const {from,to,insert} of edits){
       index(from,length);index(to,length)
@@ -76,8 +81,8 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     const v=new Uint32Array(w.memory.buffer,p+4,3*n)
     return Array.from({length:n},(_,i)=>({from:v[3*i],to:v[3*i+1],...kindOf(v[3*i+2])}))
   }
-  function tree(){
-    const p=w.tree()
+  function tree(from,to){
+    const p=w.tree(...range(from,to))
     if(!p)return null
     const n=new Uint32Array(w.memory.buffer,p,1)[0]
     const v=new Uint32Array(w.memory.buffer,p+4,4*n)
@@ -108,8 +113,9 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
   }
   return {
     get version(){return version},get length(){return length},get lineCount(){return query(0)},get byteLength(){return query(1)},
-    // What to read again after the last edit. Every token outside these
-    // ranges is as before, only moved. All of the text when it was just opened.
+    // What to read again after the last edit. What doesn't touch these ranges is as
+    // before, only moved, though what encloses it can differ. All of the text when
+    // it was just opened.
     apply,changed,slice,map,mapBack:(p,side)=>map(p,side,true),
     selection(anchor,head){return {anchor:map(anchor,anchor<head?'before':'after'),head:map(head,head<anchor?'before':'after')}},
     lineStart:line=>query(2,index(line,length)),
@@ -123,8 +129,15 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     // unlike an empty list.
     tokens:(from,to)=>syntax(1,...range(from,to)),
     diagnostics:(from,to)=>syntax(2,...range(from,to))?.map(({from,to,kind})=>({from,to,kind}))??null,
-    // The document, with all lines, groups and tokens in it. Each line or group
-    // has its children, and a token has none. Null when the language has no syntax.
-    tree
+    // The document, with all lines, groups, tokens and what is inside a line, such
+    // as a link. An element has its children, and a token has none. Given a range,
+    // it has only what overlaps the range or touches it. Null when the language
+    // has no syntax.
+    tree,
+    // An older version can be kept, and made the current one again. Edits to it
+    // don't change the versions made from it before. See `openVersions`.
+    keep:()=>({slot:w.keep(),length,version}),
+    restore(kept){w.restore(kept.slot);({length,version}=kept);prior=undefined},
+    release:slot=>w.release(slot)
   }
 }

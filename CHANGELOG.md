@@ -10,7 +10,8 @@ The first version in this repository. It was imported from a prototype, and noth
 - Incremental syntax for JSON, Markdown, Mermaid mindmaps and Mermaid Gantt charts. A Gantt task that is being typed keeps the fields it has and reports the ones it lacks.
 - Incremental syntax for a YAML subset, in `textify-yaml`. Markdown and Mermaid read frontmatter with it, including a Mermaid diagram inside a Markdown fence. The editor session and the WebAssembly modules don't offer YAML as a language of its own yet.
 - Text pages shared between the buffer and the syntax. Reads are several times faster than with 0.4's shared storage. An open document uses 4 to 16% less memory, except Markdown in WebAssembly, which uses about the same now that it reads frontmatter. Most edits take a little longer. The [baseline](benchmarks/results/2026-12-17.md) has the numbers from before frontmatter, including the cases where 0.4's separate rope is still faster.
-- WebAssembly modules with JavaScript wrappers. An editor session gives the tokens and errors in a range, the syntax at a position and the whole syntax tree, without a second parser. After an edit it gives the ranges to read again, for applications that keep tokens for the whole text.
+- All of CommonMark, with GFM's tables, task lists and strikethrough. `[text]` is always a link. The [README](README.md#markdown) lists the other differences.
+- WebAssembly modules with JavaScript wrappers. An editor session gives the tokens and errors in a range, the syntax at a position and the syntax tree, whole or for a range, without a second parser. After an edit it gives the ranges to read again, for applications that keep tokens for the whole text. `openVersions` gives versions of a text that never change.
 - Plain-text collaboration through Yrs, in the optional `textify-yrs` crate.
 
 ### Positions are UTF-16
@@ -39,6 +40,11 @@ A line language no longer has a `Parser`. It implements `Lexer` and `Language`.
 - In Rust, `Line::before` and `Line::after` return the lexer's state alone, as a `LexState`. `Checkpoint` and `ParseState` are gone.
 - In Rust, `Document::lexed` is gone. Use `rebuilt`, which it would always equal.
 - In JavaScript, `stats()` of `openOutline` has no `lexed`. Use `parsed`, which it would always equal.
+
+Markdown has another tree. Quotes, lists, items, paragraphs, tables and what is inside them are elements, and `---` or `===` under text makes it a heading. Code that reads Markdown's lines or names must be checked.
+
+- In Rust, `Language::place` also gets the lexer's state after the line.
+- In Rust, `Document::visit_tree` takes a range. It gives what overlaps the range or touches it.
 
 A grammar for `textify_syntax::nested` has a new contract. This only affects Rust code that implements `Grammar` itself.
 
