@@ -195,6 +195,8 @@ test('an edit can read another version while it is given',()=>{
   const bat=first.apply([{from:0,to:1,insert:'b'}])
   const rat=first.apply([{from:0,to:1,insert:'r'}])
   assert.equal(bat.apply([{from:2,to:3,get insert(){return rat.slice(2)}}]).slice(),'bat')
+  class Edits extends Array{static get [Symbol.species](){rat.slice();return this}}
+  assert.equal(bat.apply(Edits.of({from:2,to:3,insert:'d'})).slice(),'bad')
 })
 test('a method keeps its version',async()=>{
   setFlagsFromString('--expose-gc')

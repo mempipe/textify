@@ -9,10 +9,11 @@ function index(p,max){
 }
 function checked(p){if(p===-1)throw RangeError('Invalid boundary or transaction');return p>>>0}
 function copy(s,v,p=0){for(let i=0;i<s.length;i++)v[p+i]=s.charCodeAt(i)}
-// Read each field once, before there are any views on Wasm memory.
+// Read each field once, before there are any views on Wasm memory. The copy is a
+// plain array, even if the original isn't.
 export function copyEdits(changes){
   if(!Array.isArray(changes))throw TypeError('Invalid transaction')
-  return changes.map(({from,to,insert})=>({from,to,insert}))
+  return Array.from(changes,({from,to,insert})=>({from,to,insert}))
 }
 export function openEditor(module,initial,language='plain',{storage='shared'}={}){
   if(!['shared','owned'].includes(storage))throw TypeError('Unknown storage mode')
