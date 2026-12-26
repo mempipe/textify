@@ -149,8 +149,7 @@ Each function takes a compiled module:
 - **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`. It can also [say what the text is](#read-the-syntax).
 - **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
 - **`openOutline`** does the same for a Mermaid mindmap or Gantt chart. It uses `lines.wasm` or `syntax.wasm`.
-- **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`.
-
+- **`openFencedMarkdown`** hands fenced blocks in Markdown to other openers. It uses `lines.wasm` or `syntax.wasm`. Fences in a quote or a list item are left out.
 - **`openVersions`** is `openEditor` for a host whose own state never changes, such as CodeMirror's. See [Keep older versions](#keep-older-versions).
 
 ### Read the syntax
@@ -200,7 +199,7 @@ console.log(JSON.stringify(topics(openEditor(module, text, 'mermaid').tree())))
 - **Read it again after an edit.** It takes about 0.1 ms for a mindmap of 100 topics, and 1 to 5 ms for 100,000 units. A screen of a long note takes less than 1 ms.
 - **A fence is one branch**, up to its closing line. A diagram inside it has the same branches as in a file of its own.
 - **Frontmatter has no branches.** Its lines are all directly under the document, or under the fence of its diagram.
-- **An error for what a diagram never closes isn't in the tree**, such as a quoted label without its last quote. `diagnostics()` has it.
+- **At the end of the text, an error for what a diagram never closes isn't in the tree**, such as a quoted label without its last quote. `diagnostics()` has it.
 
 An application that keeps tokens for the whole text, such as a list of errors, can update only what an edit changed:
 
@@ -248,6 +247,8 @@ These differ from CommonMark:
 - **A tab belongs to one element.** When it is partly the space after an item's mark, all of it goes there.
 - **`&name;` is an `Entity` with any name.** Textify has no list of the names that exist.
 - **A first line of `---` opens frontmatter.**
+- **`---` or `===` right below a definition that is longer than a line** becomes part of the definition. What follows is then in a `Branch`, as if below a heading. Put a blank line between them to avoid it.
+- **Only `\n` ends a line**, also after a `\r`. A `\r` alone doesn't.
 
 [`tests/commonmark.rs`](crates/languages/textify-markdown/tests/commonmark.rs) checks every official example, and lists the 10 of 652 that are read differently.
 
@@ -264,7 +265,7 @@ console.log(first.slice(), second.slice())
 
 Put a version in each state of your editor, and undo needs nothing more.
 
-**Very long lines use a lot of memory.** A version's memory is freed after JavaScript's garbage collector finds that nothing refers to it, and WebAssembly memory never shrinks. In a normal note, 4,000 quick edits stay under 15 MiB. In a note that is one line of 100,000 units, each version has its own copy of that line, and the same edits take about 100 MiB.
+**Very long lines use a lot of memory.** A version's memory is freed after JavaScript's garbage collector finds that nothing refers to it, and WebAssembly memory never shrinks. In a normal note, 4,000 quick edits stay under 15 MiB. In a note that is one line of 100,000 units, each version has its own copy of that line, and the same edits take about 100 MiB. Edits that change how thousands of lines are read, such as removing the first `>` before a long code block, take about 75 MiB.
 
 ## Edit together
 
