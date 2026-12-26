@@ -52,6 +52,8 @@ const SOURCES: &[&str] = &[
     "---\r\ntitle: \"open\r\n# Plan\r\n```mermaid\r\n---\r\nmindmap\r\n  root\r\n~~~\r\n---\r\n```\r\n---\r\n",
     "# Plan\n```\n---\ncode\n```\n```mermaid\nmindmap\n---\n  root\n```\n",
     "# Plan\n```mermaid\ngantt\n  section S\n  T :a1, 2026-12-01, 3d\n  U :after a1, 1d\n  weekday monday\n```\n",
+    "\u{feff}---\na: 1\n---\n\u{feff}# A\ntext\n",
+    "\u{feff}# A\n\u{feff}\n## B\n",
     "a\n# A\n\n### B\nb\n```js\n# c\n\nd\n```\n\n## C\n```mermaid\nmindmap\n\n  r\n    s\n```\n# D\n```\n\ne\n",
 ];
 /// Characters that open, close or move a construct.
@@ -82,6 +84,7 @@ const PIECES: &[&str] = &[
     "x",
     "é",
     "  ",
+    "\u{feff}",
 ];
 
 #[test]
