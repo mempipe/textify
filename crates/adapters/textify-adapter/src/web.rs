@@ -63,7 +63,8 @@ mod lines {
                 .line(i)
                 .map_or(0, |(_, row)| match row.syntax.kind {
                     Md::Heading => 1,
-                    Md::Fence => 2,
+                    // One in a quote or an item can end without a closing line.
+                    Md::Fence if row.after().stack.open().is_empty() => 2,
                     Md::Guest(MermaidSyntax::Header) => 3,
                     Md::Guest(MermaidSyntax::Item) => 4,
                     Md::Code => 5,

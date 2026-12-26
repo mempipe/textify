@@ -27,4 +27,9 @@ const f=openFencedMarkdown(host,'```json\n{"x":',extensions)
 assert(f.diagnostics().length>0)
 f.edit({from:13,to:13,insert:'1}\n```'})
 assert.deepEqual(f.diagnostics(),[])
+// A fence in a quote or an item can end without a closing line.
+for(const before of ['- ```\n  x\n\n','> ```\n\n','> ```mermaid\n> a\n\n','  ```\n  ```\n','- ```\n  ```\n']){
+  const src=before+'```json\n{}\n```\n',from=src.indexOf('{')
+  assert.deepEqual(openFencedMarkdown(host,src,extensions).regions(),[{language:'json',from,to:from+3,stats:undefined}])
+}
 console.log('Fenced JSON and Mermaid, lazy loading, repair, host positions and feature separation passed')
