@@ -12,7 +12,7 @@ const open = doc => {
   const extension = markdown(module)
   return [EditorState.create({doc, extensions: [history(), extension]}), extension.syntax]
 }
-const fresh = state => openEditor(module, state.doc.toString(), 'markdown').nodes()
+const fresh = state => openEditor(module, state.doc.toString(), 'markdown').tree()
 
 test('highlights quotes, lists and what is inside a paragraph', () => {
   const [state, syntax] = open('> - a **b\n>   c**\n')
@@ -27,7 +27,7 @@ test('highlights quotes, lists and what is inside a paragraph', () => {
 test('undo, redo and a state that is never shown', () => {
   let [state, syntax] = open('> a\n> b\n\n| a |\n| - |\n')
   const start = state
-  const check = s => assert.deepEqual(s.field(syntax).nodes(), fresh(s))
+  const check = s => assert.deepEqual(s.field(syntax).tree(), fresh(s))
   const run = command => command({state, dispatch: tr => { state = tr.state }})
   for (const changes of [{from: 0, to: 2}, [{from: 0, insert: '- '}, {from: 6, insert: '**x**'}], {from: 9, insert: '\n\n'}]) {
     // CodeMirror can work out a state and drop it.

@@ -173,7 +173,7 @@ fn every_kind_has_its_place_in_the_table() {
     #[cfg(not(feature = "mermaid"))]
     let mermaid = 0;
     let yaml = 16 * usize::from(cfg!(feature = "yaml"));
-    assert_eq!(MarkdownToken::ALL.len(), 21 + mermaid + yaml);
+    assert_eq!(MarkdownToken::ALL.len(), 30 + mermaid + yaml);
 }
 #[cfg(feature = "yaml")]
 #[test]

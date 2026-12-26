@@ -1,6 +1,9 @@
 //! A green element has a width, with no parent or absolute position. A red
-//! occurrence adds a snapshot, parent path, index, and absolute start.
+//! occurrence adds a snapshot, parent path, index, and absolute start. Both hold
+//! lines and the branches they open. [`Document::visit_tree`] also has what a
+//! language finds inside a block.
 use super::{Arc, Document, Language, Line, Place, sequence::*};
+use std::ops::Range;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind<K, N> {
     Document,
@@ -143,28 +146,52 @@ impl<L: Language> Green<L> {
             _ => false,
         }
     }
-    /// This element and all in it, parents first. Branches can be nested as
-    /// deep as the text is indented, so this keeps a stack of its own.
-    pub(crate) fn visit(&self, f: &mut dyn FnMut(ElementKind<L>, std::ops::Range<usize>, usize)) {
+    /// The document and what is in it that overlaps a range or touches it, parents
+    /// first. Branches can be nested as deep as the text is indented, so this
+    /// keeps a stack of its own.
+    pub(crate) fn visit(&self, language: L, range: &Range<usize>, f: Visit<'_, L>) {
+        let f = &mut |kind, r: Range<usize>, depth| {
+            if r.start <= range.end && range.start <= r.end {
+                f(kind, r, depth)
+            }
+        };
         f(self.kind(), 0..self.width(), 0);
-        let mut open = vec![(self.clone(), 0, 0)];
-        while let Some((parent, start, index)) = open.last_mut() {
-            let Some((offset, child)) = parent.child(*index) else {
+        let mut open = vec![Open::new(self.sequence(), 0, 0, range)];
+        while let Some(parent) = open.last_mut() {
+            let Some((start, g)) = parent.next().filter(|(start, _)| *start <= range.end) else {
                 open.pop();
                 continue;
             };
-            *index += 1;
-            let mut at = *start + offset;
-            let depth = open.len();
-            f(child.kind(), at..at + child.width(), depth);
-            if let Data::Physical(r) = &child.0 {
-                for t in r.tokens.iter() {
-                    f(Kind::Token(t.kind), at..at + t.width, depth + 1);
-                    at += t.width
-                }
+            let skip = if start == parent.start {
+                parent.skip
             } else {
-                open.push((child, at, 0))
+                0
+            };
+            let depth = open.len();
+            let end = start + g.width();
+            if let Data::Physical(row) = &g.0 {
+                let from = language.margin(row).max(skip);
+                tokens(row, start, skip..from, depth, f);
+                let block = [(start, &**row)];
+                if !language.inside(&block, from, range, &mut |k, r, d| f(k, r, depth + d)) {
+                    f(g.kind(), start + from..end, depth);
+                    tokens(row, start, from..row.source.len() + 1, depth + 1, f)
+                }
+                continue;
             }
+            let row = g.first_line();
+            let index = g.branch().unwrap().index as usize;
+            let group = row.group(index).unwrap();
+            tokens(row, start, skip..group.start, depth, f);
+            let children = g.sequence();
+            if group.kind.is_some()
+                && let Some(rows) = lines(&children, start)
+                && language.inside(&rows, group.start, range, &mut |k, r, d| f(k, r, depth + d))
+            {
+                continue;
+            }
+            f(g.kind(), start + group.start..end, depth);
+            open.push(Open::new(children, start, group.start, range))
         }
     }
     fn first_line(&self) -> &Arc<Line<L>> {
@@ -174,43 +201,6 @@ impl<L: Language> Green<L> {
                 Data::Group(_, s) => g = at(s.as_ref().unwrap(), 0).1,
                 Data::Single(r, _) | Data::Physical(r) | Data::Token(r, _) => return r,
             }
-        }
-    }
-    /// Where the text of an element that starts at `start` ends, without the
-    /// blank lines and the line break after it.
-    fn text_end(&self, start: usize) -> Option<usize> {
-        match &self.0 {
-            Data::Group(_, s) => {
-                let s = s.as_ref()?;
-                (0..s.count).rev().find_map(|i| {
-                    let (offset, g) = at(s, i);
-                    g.text_end(start + offset)
-                })
-            }
-            Data::Single(r, _) | Data::Physical(r) => {
-                let line = &r.source;
-                let line = line.strip_suffix(&[10]).unwrap_or(line);
-                let line = line.strip_suffix(&[13]).unwrap_or(line);
-                (!r.language.blank(&r.syntax)).then_some(start + line.len())
-            }
-            Data::Token(..) => unreachable!(),
-        }
-    }
-    pub(crate) fn visit_nodes(
-        &self,
-        language: L,
-        range: &std::ops::Range<usize>,
-        f: &mut dyn FnMut(ElementKind<L>, std::ops::Range<usize>, usize),
-    ) {
-        let touches = |r: &std::ops::Range<usize>| r.start <= range.end && range.start <= r.end;
-        f(Kind::Document, 0..self.width(), 0);
-        if let Data::Group(_, s) = &self.0 {
-            let mut f = |kind, r, depth| {
-                if touches(&r) {
-                    f(kind, r, depth)
-                }
-            };
-            children(s, 0, 0, 1, language, range, &mut f)
         }
     }
     fn hit(&self, offset: usize) -> (usize, usize, Self) {
@@ -223,12 +213,53 @@ impl<L: Language> Green<L> {
         (i, p, g)
     }
 }
-type Visit<'a, L> = &'a mut dyn FnMut(ElementKind<L>, std::ops::Range<usize>, usize);
+type Visit<'a, L> = &'a mut dyn FnMut(ElementKind<L>, Range<usize>, usize);
+/// A branch that is being read.
+struct Open<L: Language> {
+    children: Seq<Green<L>>,
+    next: usize,
+    /// Where its first line starts, and how much of that line comes before it.
+    start: usize,
+    skip: usize,
+}
+impl<L: Language> Open<L> {
+    fn new(children: Seq<Green<L>>, start: usize, skip: usize, range: &Range<usize>) -> Self {
+        let next = match &children {
+            Some(s) if range.start > start => locate(s, range.start - start - 1),
+            _ => 0,
+        };
+        Self {
+            children,
+            next,
+            start,
+            skip,
+        }
+    }
+    fn next(&mut self) -> Option<(usize, Green<L>)> {
+        let s = self.children.as_ref().filter(|s| self.next < s.count)?;
+        let (offset, g) = at(s, self.next);
+        self.next += 1;
+        Some((self.start + offset, g.clone()))
+    }
+}
+/// The lines of a branch and where each starts, if nothing in it is nested.
+fn lines<L: Language>(s: &Seq<Green<L>>, mut start: usize) -> Option<Vec<(usize, &Line<L>)>> {
+    let mut out = vec![];
+    visit(s, &mut |g| {
+        let Data::Physical(row) = &g.0 else {
+            return false;
+        };
+        out.push((start, &**row));
+        start += row.source.len();
+        true
+    })
+    .then_some(out)
+}
 /// The tokens of a line between two offsets.
 fn tokens<L: Language>(
     row: &Line<L>,
     start: usize,
-    part: std::ops::Range<usize>,
+    part: Range<usize>,
     depth: usize,
     f: Visit<'_, L>,
 ) {
@@ -239,65 +270,6 @@ fn tokens<L: Language>(
         }
         at += t.width
     }
-}
-/// What is in a branch, whose first line comes before it by `skip`.
-fn children<L: Language>(
-    s: &Seq<Green<L>>,
-    start: usize,
-    skip: usize,
-    depth: usize,
-    language: L,
-    range: &std::ops::Range<usize>,
-    f: Visit<'_, L>,
-) {
-    visit_touching(s, start, range, &mut |g, at| {
-        let skip = if at == start { skip } else { 0 };
-        let (row, index, inner) = match &g.0 {
-            Data::Physical(row) => {
-                let margin = language.margin(row).max(skip);
-                tokens(row, at, skip..margin, depth, f);
-                let skip = margin;
-                let end = g.text_end(at).unwrap_or(at + skip).max(at + skip);
-                f(Kind::Node(row.syntax.kind), at + skip..end, depth);
-                if !language.inside(&[(at, row)], skip, &mut |k, r, d| f(k, r, depth + 1 + d)) {
-                    tokens(row, at, skip..row.source.len() + 1, depth + 1, f)
-                }
-                return;
-            }
-            Data::Single(row, i) => (row, *i, bulk(&[Green::only(row, *i)])),
-            Data::Group(b, s) => (g.first_line(), b.unwrap().index, s.clone()),
-            Data::Token(..) => unreachable!(),
-        };
-        let opened = row.group(index as usize).unwrap();
-        tokens(row, at, skip..opened.start, depth, f);
-        let from = at + opened.start;
-        let end = g.text_end(at).unwrap_or(from).max(from);
-        f(
-            opened.kind.map_or(Kind::Branch, Kind::Node),
-            from..end,
-            depth,
-        );
-        // A block is read as a whole, and may be longer than the range.
-        if opened.kind.is_some() && row.group(index as usize + 1).is_none() {
-            let mut rows = vec![];
-            let mut pos = at;
-            visit(&inner, &mut |g| {
-                if let Data::Physical(row) = &g.0 {
-                    rows.push((pos, row.clone()));
-                    pos += row.source.len();
-                    return true;
-                }
-                false
-            });
-            if rows.len() == len(&inner) {
-                let rows: Vec<_> = rows.iter().map(|(at, row)| (*at, &**row)).collect();
-                if language.inside(&rows, opened.start, &mut |k, r, d| f(k, r, depth + 1 + d)) {
-                    return;
-                }
-            }
-        }
-        children(&inner, at, opened.start, depth + 1, language, range, f)
-    })
 }
 fn branch<L: Language>(row: &Line<L>, i: usize) -> Group<L> {
     row.group(i).map(|g| Branch {

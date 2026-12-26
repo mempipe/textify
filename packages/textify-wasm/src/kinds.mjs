@@ -1,12 +1,14 @@
 // Rust's names for the tokens of each language, and for its lines or groups, in
 // the order of their numbers.
 const markdown=[
-  ['Text','Hashes','Eol','CodeFence','EndFence','Code','Dashes',
-   'QuoteMark','ListMark','Indent','More','Underline','Delimiters','Cells','Rule','Indented',
-   'EmphasisMark','CodeMark','LinkMark','Url','Escape','MermaidFence'],
-  ['Document','Branch','Heading','Paragraph','Code','Fence','Trivia','Delimiter',
-   'Quote','List','OrderedList','Item','Text','SetextHeading','Underline','Table','TableDelimiter',
-   'TableRow','Rule','Indented','Emphasis','Strong','CodeSpan','Link','Image','TableHeader','Cell']]
+  ['Text','Hashes','Eol','CodeFence','EndFence','Code','Dashes','QuoteMark','ListMark',
+   'Indent','More','Underline','Delimiters','Cells','Rule','Indented','Info','Html',
+   'EmphasisMark','StrikeMark','CodeMark','LinkMark','Url','Title','Label','Escape','Entity',
+   'HardBreak','TaskMark','CellMark','MermaidFence'],
+  ['Document','Branch','Heading','Paragraph','Code','Fence','Trivia','Delimiter','Quote',
+   'List','OrderedList','Item','Text','SetextHeading','Underline','TableDelimiter','TableRow','Rule',
+   'Indented','Html','HtmlBlock','Table','TableHeader','Cell','Definition','Emphasis','Strong',
+   'Strikethrough','CodeSpan','Link','Image','Autolink']]
 const mermaid=[
   ['Label','Id','Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol','Dashes',
    'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword','Value','Section','Separator',

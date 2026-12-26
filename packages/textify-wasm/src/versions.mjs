@@ -15,7 +15,7 @@ export function openVersions(module,text,language,options){
     }
     const edit=read('apply')
     const v={length:kept.length,apply(changes){edit(changes);return version()},
-      slice:read('slice'),tokens:read('tokens'),nodes:read('nodes'),tree:read('tree'),
+      slice:read('slice'),tokens:read('tokens'),tree:read('tree'),
       diagnostics:read('diagnostics'),pathAt:read('pathAt')}
     unused.register(v,kept.slot)
     current=kept

@@ -6,12 +6,14 @@ import {Decoration, ViewPlugin} from '@codemirror/view'
 import {openVersions} from '@mempipe/textify'
 
 const text = {
-  Strong: 'strong', Emphasis: 'emphasis', CodeSpan: 'code', Link: 'link', Image: 'link', TableHeader: 'strong',
-  Fence: 'mark', Rule: 'mark', Underline: 'mark', TableDelimiter: 'mark',
-  Hashes: 'mark', QuoteMark: 'mark', ListMark: 'mark', EmphasisMark: 'mark', CodeMark: 'mark', LinkMark: 'mark',
+  Strong: 'strong', Emphasis: 'emphasis', Strikethrough: 'strike', CodeSpan: 'code', Link: 'link', Image: 'link',
+  Autolink: 'link', TableHeader: 'strong', Html: 'code', Info: 'label', Entity: 'label', Title: 'label',
+  CodeFence: 'mark', EndFence: 'mark', MermaidFence: 'mark', Rule: 'mark', Underline: 'mark', Delimiters: 'mark',
+  Hashes: 'mark', QuoteMark: 'mark', ListMark: 'mark', EmphasisMark: 'mark', StrikeMark: 'mark', CodeMark: 'mark',
+  LinkMark: 'mark', TaskMark: 'mark', CellMark: 'mark', Escape: 'mark', HardBreak: 'mark',
   Url: 'url', Label: 'label', Id: 'name', Key: 'keyword', Keyword: 'keyword',
 }
-const lines = {Heading: 'heading', SetextHeading: 'heading', Quote: 'quote', Code: 'block', Indented: 'block', Fence: 'block'}
+const lines = {Heading: 'heading', SetextHeading: 'heading', Quote: 'quote', Code: 'block', Indented: 'block', Fence: 'block', HtmlBlock: 'block'}
 
 export function decorate(version, doc, ranges) {
   const marks = []
@@ -23,12 +25,13 @@ export function decorate(version, doc, ranges) {
       if (line) {
         for (let at = doc.lineAt(Math.max(n.from, from)); ; at = doc.line(at.number + 1)) {
           marks.push(Decoration.line({class: `md-${line}`}).range(at.from))
-          if (at.to >= Math.min(n.to, to)) break
+          // An element ends with its line break.
+          if (at.to + 1 >= Math.min(n.to, to)) break
         }
       }
       n.children?.forEach(walk)
     }
-    walk(version.nodes(from, to))
+    walk(version.tree(from, to))
   }
   return Decoration.set(marks, true)
 }

@@ -109,8 +109,8 @@ pub struct Document<L: Language> {
     cache: Arc<Mutex<Cache<L::Token>>>,
     pub rebuilt: usize,
     pub suffix: usize,
-    /// The lines the last edit parsed again, as a range of this text. Every
-    /// token outside it is as before.
+    /// What the last edit parsed again, as a range of this text. An element that
+    /// doesn't touch it is as before, though what encloses it can differ.
     pub changed: std::ops::Range<usize>,
 }
 fn scan<L: Language>(
@@ -209,16 +209,23 @@ impl<L: Language> Document<L> {
         range: Range<usize>,
         f: &mut dyn FnMut(L::Token, Range<usize>),
     ) -> Option<()> {
-        self.walk(range, |_| true, f)
-    }
-    /// Every element of the tree with its range and depth, parents first.
-    pub fn visit_tree(&self, f: &mut dyn FnMut(ElementKind<L>, Range<usize>, usize)) {
-        self.green.visit(f)
+        if !L::BLOCKS {
+            return self.walk(range, |_| true, f);
+        }
+        self.visit_tree(range.clone(), &mut |kind, at, _| {
+            if let Kind::Token(kind) = kind
+                && within(&at, &range)
+            {
+                f(kind, at)
+            }
+        })?;
+        self.finish(&range, f);
+        Some(())
     }
     /// Every element that overlaps a range or touches it, with its range and
-    /// depth, parents first. Unlike [`Self::visit_tree`], this has what is
-    /// inside a block, and an element starts and ends with its own text.
-    pub fn visit_nodes(
+    /// depth, parents first. The tokens are the whole text, in order. An
+    /// end-of-input error isn't among them.
+    pub fn visit_tree(
         &self,
         range: Range<usize>,
         f: &mut dyn FnMut(ElementKind<L>, Range<usize>, usize),
@@ -226,7 +233,7 @@ impl<L: Language> Document<L> {
         if range.start > range.end || range.end > self.width() {
             return None;
         }
-        self.green.visit_nodes(self.language, &range, f);
+        self.green.visit(self.language, &range, f);
         Some(())
     }
     /// Most tokens aren't errors, so a list of errors drops them first.
@@ -251,16 +258,21 @@ impl<L: Language> Document<L> {
                 pos += t.width
             }
         });
-        let end = self.width();
-        if range.end == end {
-            let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
-            let state = last.map_or_else(Default::default, |(_, row)| row.after.clone());
-            if let Some(kind) = self.language.lexer().end(&state) {
-                assert!(kind.is_error(), "only an error can take no width");
-                f(kind, end..end)
-            }
-        }
+        self.finish(&range, f);
         Some(())
+    }
+    /// The end-of-input error, if a range reaches the end.
+    fn finish(&self, range: &Range<usize>, f: &mut dyn FnMut(L::Token, Range<usize>)) {
+        let end = self.width();
+        if range.end < end {
+            return;
+        }
+        let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
+        let state = last.map_or_else(Default::default, |(_, row)| row.after.clone());
+        if let Some(kind) = self.language.lexer().end(&state) {
+            assert!(kind.is_error(), "only an error can take no width");
+            f(kind, end..end)
+        }
     }
     pub fn green(&self) -> &Green<L> {
         &self.green

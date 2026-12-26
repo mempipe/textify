@@ -1,4 +1,4 @@
-//! Quotes, lists, tables, underlined headings and inline syntax. After every
+//! The tree of quotes, lists, tables, headings and what is in them. After every
 //! edit, everything must equal a fresh parse.
 use textify_markdown::Markdown;
 use textify_syntax::{Document, Green, Kind};
@@ -6,10 +6,11 @@ use textify_syntax::{Document, Green, Kind};
 fn u(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
-type Nodes = Vec<(String, std::ops::Range<usize>, usize)>;
-fn nodes(d: &Document<Markdown>, range: std::ops::Range<usize>) -> Nodes {
+type Range = std::ops::Range<usize>;
+type Tree = Vec<(String, Range, usize)>;
+fn tree(d: &Document<Markdown>, range: Range) -> Tree {
     let mut out = vec![];
-    d.visit_nodes(range, &mut |kind, range, depth| {
+    d.visit_tree(range, &mut |kind, range, depth| {
         let name = match kind {
             Kind::Document => "Document".into(),
             Kind::Branch => "Branch".into(),
@@ -21,11 +22,29 @@ fn nodes(d: &Document<Markdown>, range: std::ops::Range<usize>) -> Nodes {
     .unwrap();
     out
 }
-/// Every group and inline element, indented, with its text.
+/// The tokens are the whole text, and a parent holds all its children.
+fn check_shape(tree: &Tree, width: usize) {
+    let mut at = 0;
+    let mut open: Vec<Range> = vec![];
+    for (name, range, depth) in tree {
+        open.truncate(*depth);
+        assert_eq!(open.len(), *depth, "{name} has no parent");
+        if let Some(parent) = open.last() {
+            assert!(parent.start <= range.start && range.end <= parent.end)
+        }
+        open.push(range.clone());
+        if name.starts_with('\'') {
+            assert_eq!(range.start, at);
+            at = range.end
+        }
+    }
+    assert_eq!(at, width)
+}
+/// Every element but the tokens, indented, with its text.
 fn show(source: &str) -> String {
     let text = u(source);
     let mut out = String::new();
-    for (name, range, depth) in nodes(&Document::new(Markdown, &text), 0..text.len()) {
+    for (name, range, depth) in tree(&Document::new(Markdown, &text), 0..text.len()) {
         if !name.starts_with('\'') && depth > 0 {
             let text = String::from_utf16(&text[range]).unwrap();
             out += &format!("{}{name} {text:?}\n", "  ".repeat(depth - 1));
@@ -38,12 +57,12 @@ fn show(source: &str) -> String {
 fn one_line_opens_a_quote_a_list_and_an_item() {
     assert_eq!(
         show("> - item\n>   more\n> - next\n"),
-        r#"Quote "> - item\n>   more\n> - next"
-  List "- item\n>   more\n> - next"
-    Item "- item\n>   more"
-      Paragraph "item\n>   more"
-    Item "- next"
-      Paragraph "next"
+        r#"Quote "> - item\n>   more\n> - next\n"
+  List "- item\n>   more\n> - next\n"
+    Item "- item\n>   more\n"
+      Paragraph "item\n>   more\n"
+    Item "- next\n"
+      Paragraph "next\n"
 "#
     );
 }
@@ -51,25 +70,25 @@ fn one_line_opens_a_quote_a_list_and_an_item() {
 fn a_line_stays_in_a_quote_without_its_mark() {
     assert_eq!(
         show("> text\nmore\n\nafter\n"),
-        "Quote \"> text\\nmore\"\n  Paragraph \"text\\nmore\"\nTrivia \"\"\nParagraph \"after\"\n"
+        "Quote \"> text\\nmore\\n\"\n  Paragraph \"text\\nmore\\n\"\nTrivia \"\\n\"\nParagraph \"after\\n\"\n"
     );
 }
 #[test]
 fn a_fence_and_a_list_in_an_item() {
     assert_eq!(
         show("- a\n  ```js\n  b\n  ```\n  1. c\n\n     d\n"),
-        r#"List "- a\n  ```js\n  b\n  ```\n  1. c\n\n     d"
-  Item "- a\n  ```js\n  b\n  ```\n  1. c\n\n     d"
-    Paragraph "a"
-    Branch "```js\n  b\n  ```"
-      Fence "```js"
-      Code "b"
-      Fence "```"
-    OrderedList "1. c\n\n     d"
-      Item "1. c\n\n     d"
-        Paragraph "c"
-        Trivia ""
-        Paragraph "d"
+        r#"List "- a\n  ```js\n  b\n  ```\n  1. c\n\n     d\n"
+  Item "- a\n  ```js\n  b\n  ```\n  1. c\n\n     d\n"
+    Paragraph "a\n"
+    Branch "```js\n  b\n  ```\n"
+      Fence "```js\n"
+      Code "b\n"
+      Fence "```\n"
+    OrderedList "1. c\n\n     d\n"
+      Item "1. c\n\n     d\n"
+        Paragraph "c\n"
+        Trivia "\n"
+        Paragraph "d\n"
 "#
     );
 }
@@ -77,23 +96,23 @@ fn a_fence_and_a_list_in_an_item() {
 fn the_next_line_makes_a_heading_or_a_table() {
     assert_eq!(
         show("a\nTitle\n===\nb\n"),
-        r#"Branch "a\nTitle\n===\nb"
-  SetextHeading "a\nTitle\n==="
-  Paragraph "b"
+        r#"Branch "a\nTitle\n===\nb\n"
+  SetextHeading "a\nTitle\n===\n"
+  Paragraph "b\n"
 "#
     );
     assert_eq!(
         show("| a | **b** |\n| - | :-: |\n| 1 | 2 |\n\n| a |\n| - | - |\n"),
-        r#"Table "| a | **b** |\n| - | :-: |\n| 1 | 2 |"
-  TableHeader "| a | **b** |"
+        r#"Table "| a | **b** |\n| - | :-: |\n| 1 | 2 |\n"
+  TableHeader "| a | **b** |\n"
     Cell "a"
     Cell "**b**"
       Strong "**b**"
-  TableRow "| 1 | 2 |"
+  TableRow "| 1 | 2 |\n"
     Cell "1"
     Cell "2"
-Trivia ""
-Paragraph "| a |\n| - | - |"
+Trivia "\n"
+Paragraph "| a |\n| - | - |\n"
 "#
     );
 }
@@ -101,8 +120,8 @@ Paragraph "| a |\n| - | - |"
 fn inline_syntax_spans_lines() {
     assert_eq!(
         show("> x **bold\n> still [a `]`\n> link](to \"it\") y** z\n"),
-        r#"Quote "> x **bold\n> still [a `]`\n> link](to \"it\") y** z"
-  Paragraph "x **bold\n> still [a `]`\n> link](to \"it\") y** z"
+        r#"Quote "> x **bold\n> still [a `]`\n> link](to \"it\") y** z\n"
+  Paragraph "x **bold\n> still [a `]`\n> link](to \"it\") y** z\n"
     Strong "**bold\n> still [a `]`\n> link](to \"it\") y**"
       Link "[a `]`\n> link](to \"it\")"
         CodeSpan "`]`"
@@ -110,6 +129,39 @@ fn inline_syntax_spans_lines() {
     );
     // Without its end, or across two paragraphs, it is text.
     assert_eq!(show("**a\n\nb**\n").matches("Strong").count(), 0);
+}
+
+#[test]
+fn a_paragraph_ends_after_definitions_and_before_a_table() {
+    assert_eq!(
+        show("[a]: b\n[c]:\n  d 'e'\ntext [x]\n| f |\n| - |\n| |\n"),
+        r#"Definition "[a]: b\n"
+Definition "[c]:\n  d 'e'\n"
+Paragraph "text [x]\n"
+  Link "[x]"
+Table "| f |\n| - |\n| |\n"
+  TableHeader "| f |\n"
+    Cell "f"
+  TableRow "| |\n"
+    Cell ""
+"#
+    );
+}
+#[test]
+fn any_text_in_brackets_is_a_link() {
+    assert_eq!(
+        show("- [ ] a [ ] [] [b [c] d] ![e] f[0] \\[g]\n- [x]\n"),
+        r#"List "- [ ] a [ ] [] [b [c] d] ![e] f[0] \\[g]\n- [x]\n"
+  Item "- [ ] a [ ] [] [b [c] d] ![e] f[0] \\[g]\n"
+    Paragraph "[ ] a [ ] [] [b [c] d] ![e] f[0] \\[g]\n"
+      Link "[c]"
+      Image "![e]"
+      Link "[0]"
+  Item "- [x]\n"
+    Paragraph "[x]\n"
+      Link "[x]"
+"#
+    );
 }
 
 fn same_tree(a: &Green<Markdown>, b: &Green<Markdown>) {
@@ -121,7 +173,7 @@ fn same_tree(a: &Green<Markdown>, b: &Green<Markdown>) {
         same_tree(&x, &y)
     }
 }
-fn verify(d: &Document<Markdown>, source: &[u16]) {
+fn verify(d: &Document<Markdown>, source: &[u16]) -> Tree {
     let fresh = Document::new(Markdown, source);
     assert_eq!(d.line_count(), fresh.line_count());
     for i in 0..d.line_count() {
@@ -131,7 +183,10 @@ fn verify(d: &Document<Markdown>, source: &[u16]) {
         assert_eq!((x.before(), x.after()), (y.before(), y.after()));
     }
     same_tree(d.green(), fresh.green());
-    assert_eq!(nodes(d, 0..source.len()), nodes(&fresh, 0..source.len()));
+    let whole = tree(d, 0..source.len());
+    check_shape(&whole, source.len());
+    assert_eq!(whole, tree(&fresh, 0..source.len()));
+    whole
 }
 
 const SOURCES: &[&str] = &[
@@ -139,6 +194,8 @@ const SOURCES: &[&str] = &[
     "Title\n===\n\na\nb\n---\n| a | b |\n| - | - |\n| 1 | **2** |\nx\n\n1. a\n2. b\n   > c\n   d\n",
     "a **b\nc** [d](e\n) `f\ng` *h _i*_\n> # j\n> k\n> ===\n\n-\n\n  l\n-\n  m\n",
     "# A\n- ## B\n  c\n\n  ## D\n- e\n\n```mermaid\nmindmap\n  r\n    s\n```\n> ```mermaid\n> mindmap\n>   r[a\n>     s\n> ```\n\n    f\n",
+    "[a]: <b c> 'd\n e'\n[f]:\n/g\n> [a] ![b][a] [c][]\n> x\n> | a \\| b |\n> | - |\n> c\n\n<div>\n*a*\n\n<!-- b\n\nc --> d\ne <b\nc=d> &amp;\n",
+    "- [ ] a ~~b~~  \n  c\\\n  d\n- [x] <https://a.b> <a@b.c>\n\n\t- e\n\n\t\tf\n\n### g ##\n<pre>\n\n</pre>\n~~~ js\n\t h\n~~~\n",
 ];
 const PIECES: &[&str] = &[
     ">",
@@ -169,6 +226,20 @@ const PIECES: &[&str] = &[
     " ",
     "\r\n",
     "\t",
+    "[a]: b\n",
+    "]:",
+    "<",
+    ">",
+    "<!--",
+    "-->",
+    "<pre>",
+    "</pre>",
+    "<b>",
+    "\n\t",
+    "~~",
+    "[ ] ",
+    "&amp;",
+    "  \n",
 ];
 struct Random(u64);
 impl Random {
@@ -188,6 +259,7 @@ fn streams_of_edits() {
                 for _ in 0..200 {
                     let mut text = u(source);
                     let mut d = Document::new(Markdown, &text);
+                    let mut old = verify(&d, &text);
                     for _ in 0..120 {
                         let from = random.below(text.len() + 1);
                         let width = if random.below(3) == 0 {
@@ -207,15 +279,33 @@ fn streams_of_edits() {
                         let kept = d.clone_text();
                         d = d.edit(from..to, &insert).unwrap();
                         assert_eq!(kept, text);
+                        let (cut, added) = (to - from, insert.len());
                         text.splice(from..to, insert);
-                        verify(&d, &text);
+                        let new = verify(&d, &text);
+                        // What doesn't touch the change is as before, only moved.
+                        let changed = d.changed.clone();
+                        let end = changed.end + cut - added;
+                        let mut kept: Vec<_> = old
+                            .iter()
+                            .filter(|e| e.1.end < changed.start || e.1.start > end)
+                            .map(|e| (e.0.clone(), e.1.clone()))
+                            .collect();
+                        for (_, r) in kept.iter_mut().filter(|e| e.1.start > end) {
+                            *r = r.start + added - cut..r.end + added - cut
+                        }
+                        let found: Vec<_> = new
+                            .iter()
+                            .filter(|e| e.1.end < changed.start || e.1.start > changed.end)
+                            .map(|e| (e.0.clone(), e.1.clone()))
+                            .collect();
+                        assert_eq!(found, kept);
                         // A range gives the same elements as the whole text does.
                         let a = random.below(text.len() + 1);
                         let b = (a + random.below(20)).min(text.len());
-                        let mut whole = nodes(&d, 0..text.len());
+                        let mut whole = new.clone();
                         whole.retain(|(_, r, _)| r.start <= b && a <= r.end);
-                        whole[0].1 = 0..text.len();
-                        assert_eq!(nodes(&d, a..b), whole);
+                        assert_eq!(tree(&d, a..b), whole);
+                        old = new
                     }
                 }
             });

@@ -6,7 +6,8 @@ import {lezer, textify} from './lezer.mjs'
 const parts = [
   '> ', '>', '- ', '- ', '* ', '1. ', '2. ', '  ', '   ', '    ', '\n', '\n', '\n', '\n\n', '# ', '## ', '===\n', '---\n',
   '***\n', '| a | b |\n', '| - | - |\n', '|', '```\n', '```js\n', '~~~\n', '**', '**', '*', '_', '`', '[', '](u)',
-  '](u "t")', '![', '\\', 'word', 'text ', 'x', 'a b', ' ',
+  '](u "t")', '![', '\\', 'word', 'text ', 'x', 'a b', ' ', '[a]: b\n', '[a]', '<b>', '<div>', '<!--', '-->', '<https://a.b>',
+  '~~', '[ ] ', '  \n', '&amp;', '\t',
 ]
 let seed = Number(process.argv[2] ?? 7)
 const count = Number(process.argv[3] ?? 40000)

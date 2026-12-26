@@ -65,7 +65,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
         // The tree is the same too, two groups deeper: a heading and the fence.
         let open = "# Plan\n```mermaid\n";
         let mut nested = vec![];
-        alone.visit_tree(&mut |kind, range, depth| {
+        alone.visit_tree(0..alone.width(), &mut |kind, range, depth| {
             let kind = match kind {
                 Kind::Document => return,
                 Kind::Branch => Kind::Branch,
@@ -78,7 +78,9 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
         for close in ["", "```\nAfter\n"] {
             let d = Document::new(Markdown, &u(&format!("{open}{diagram}{close}")));
             let mut all = vec![];
-            d.visit_tree(&mut |kind, range, depth| all.push((kind, range, depth)));
+            d.visit_tree(0..d.width(), &mut |kind, range, depth| {
+                all.push((kind, range, depth))
+            });
             let fence = |e: &&(_, _, _)| e.0 == Kind::Node(MarkdownSyntax::Fence);
             // The opening line has two tokens.
             let start = all.iter().position(|e| fence(&e)).unwrap() + 3;
@@ -87,7 +89,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
             let depth = |kind| all.iter().rfind(|e| e.0 == Kind::Node(kind)).unwrap().2;
             assert_eq!(depth(MarkdownSyntax::Fence), 3);
             if !close.is_empty() {
-                assert_eq!(depth(MarkdownSyntax::Paragraph), 3);
+                assert_eq!(depth(MarkdownSyntax::Paragraph), 2);
             }
         }
     }

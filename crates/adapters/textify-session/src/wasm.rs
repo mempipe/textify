@@ -144,18 +144,23 @@ fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
                 MarkdownSyntax::Text => 12,
                 MarkdownSyntax::SetextHeading => 13,
                 MarkdownSyntax::Underline => 14,
-                MarkdownSyntax::Table => 15,
-                MarkdownSyntax::TableDelimiter => 16,
-                MarkdownSyntax::TableRow => 17,
-                MarkdownSyntax::Rule => 18,
-                MarkdownSyntax::Indented => 19,
-                MarkdownSyntax::Emphasis => 20,
-                MarkdownSyntax::Strong => 21,
-                MarkdownSyntax::CodeSpan => 22,
-                MarkdownSyntax::Link => 23,
-                MarkdownSyntax::Image => 24,
-                MarkdownSyntax::TableHeader => 25,
-                MarkdownSyntax::Cell => 26,
+                MarkdownSyntax::TableDelimiter => 15,
+                MarkdownSyntax::TableRow => 16,
+                MarkdownSyntax::Rule => 17,
+                MarkdownSyntax::Indented => 18,
+                MarkdownSyntax::Html => 19,
+                MarkdownSyntax::HtmlBlock => 20,
+                MarkdownSyntax::Table => 21,
+                MarkdownSyntax::TableHeader => 22,
+                MarkdownSyntax::Cell => 23,
+                MarkdownSyntax::Definition => 24,
+                MarkdownSyntax::Emphasis => 25,
+                MarkdownSyntax::Strong => 26,
+                MarkdownSyntax::Strikethrough => 27,
+                MarkdownSyntax::CodeSpan => 28,
+                MarkdownSyntax::Link => 29,
+                MarkdownSyntax::Image => 30,
+                MarkdownSyntax::Autolink => 31,
                 MarkdownSyntax::Guest(k) => return number(Kind::Node(k.into()), host),
                 MarkdownSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
             };
@@ -213,16 +218,27 @@ pub extern "C" fn syntax(what: usize, from: usize, to: usize) -> *const u32 {
         h.syntax.as_ptr()
     })
 }
-/// Each element of the tree as its start, end, kind's number and depth, after
-/// their count. Null for plain text.
+/// Each element of the tree that overlaps a range or touches it, as its start,
+/// end, kind's number and depth, after their count. Null for plain text.
 #[unsafe(no_mangle)]
-pub extern "C" fn tree() -> *const u32 {
-    elements(Session::tree)
-}
-/// The part of the tree in a range, in the same form.
-#[unsafe(no_mangle)]
-pub extern "C" fn nodes(from: usize, to: usize) -> *const u32 {
-    elements(|d| d.nodes(from..to))
+pub extern "C" fn tree(from: usize, to: usize) -> *const u32 {
+    HOST.with_borrow_mut(|h| {
+        let Some((d, found)) = h.doc.as_ref().and_then(|d| Some((d, d.tree(from..to)?))) else {
+            return std::ptr::null();
+        };
+        let host = host(d);
+        h.syntax.clear();
+        // Growing in steps would leave the module with more memory for good.
+        h.syntax.reserve_exact(4 * found.len() + 1);
+        h.syntax.push(found.len() as u32);
+        for (depth, e) in found {
+            let Range { start, end } = e.range;
+            let kind = number(e.kind, host);
+            h.syntax
+                .extend([start as u32, end as u32, kind, depth as u32])
+        }
+        h.syntax.as_ptr()
+    })
 }
 /// Keep the current version, and give its number.
 #[unsafe(no_mangle)]
@@ -245,25 +261,6 @@ pub extern "C" fn restore(i: usize) {
 #[unsafe(no_mangle)]
 pub extern "C" fn release(i: usize) {
     HOST.with_borrow_mut(|h| h.kept[i] = None)
-}
-fn elements(read: impl FnOnce(&Session) -> Option<Vec<(usize, Element)>>) -> *const u32 {
-    HOST.with_borrow_mut(|h| {
-        let Some((d, found)) = h.doc.as_ref().and_then(|d| Some((d, read(d)?))) else {
-            return std::ptr::null();
-        };
-        let host = host(d);
-        h.syntax.clear();
-        // Growing in steps would leave the module with more memory for good.
-        h.syntax.reserve_exact(4 * found.len() + 1);
-        h.syntax.push(found.len() as u32);
-        for (depth, e) in found {
-            let Range { start, end } = e.range;
-            let kind = number(e.kind, host);
-            h.syntax
-                .extend([start as u32, end as u32, kind, depth as u32])
-        }
-        h.syntax.as_ptr()
-    })
 }
 /// The start and end of each changed range, after their count.
 #[unsafe(no_mangle)]

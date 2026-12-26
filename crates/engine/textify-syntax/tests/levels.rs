@@ -76,7 +76,9 @@ fn u(lines: &[usize]) -> Vec<u16> {
 }
 fn tree(d: &Document<Levels>) -> Vec<(ElementKind<Levels>, Range<usize>, usize)> {
     let mut out = vec![];
-    d.visit_tree(&mut |kind, range, depth| out.push((kind, range, depth)));
+    d.visit_tree(0..d.width(), &mut |kind, range, depth| {
+        out.push((kind, range, depth))
+    });
     out
 }
 /// Replace whole lines, and compare the tree with a fresh one.

@@ -1,10 +1,18 @@
-//! Headings, paragraphs, quotes, lists, tables, code and the inline syntax in
-//! them, with optional guest parsing. This is a prototype. It leaves out HTML
-//! blocks, link references and autolinks, counts a tab as one column, and reads
-//! a table's header only on a paragraph's first line.
+//! CommonMark, and GFM's tables, task lists and strikethrough, with optional
+//! guest parsing.
 //!
-//! A line is read with the quotes and items that are open before it. Inline
-//! syntax isn't kept. [`Language::inside`] reads it.
+//! A line is read with the quotes and items that are open before it. What is in
+//! a paragraph, a heading or a table isn't kept. [`Language::inside`] reads it.
+//!
+//! These differ from the specifications:
+//!
+//! - `[text]` is always a link, whether or not the document defines it.
+//! - At most 64 quotes and items can be open. Deeper marks are text.
+//! - An element starts and ends between two units. So a tab that is partly the
+//!   space of an item's mark is all of it.
+//! - `&name;` is an entity with any name.
+//! - An underline makes a heading of definitions if one of them is longer than
+//!   a line.
 //!
 //! A file may start with frontmatter, between two `---` lines. With the `yaml`
 //! feature its lines are lexed as YAML. Without it they are `Code`.
@@ -16,6 +24,8 @@ use textify_syntax::{
 };
 mod block;
 mod inline;
+mod punctuation;
+pub use block::HtmlEnd;
 #[cfg(feature = "yaml")]
 use textify_yaml::{YamlSyntax, YamlToken as Y};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,24 +44,40 @@ pub enum MarkdownToken {
     ListMark,
     /// Space before or after a mark, or at the start of a line.
     Indent,
-    /// A paragraph's text after its first line.
+    /// A paragraph's text after its first line. The tree has it as `Text`.
     More,
     /// The line below an underlined heading.
     Underline,
     /// The line below a table's header.
     Delimiters,
-    /// A table's row after those two.
+    /// A table's row after those two. The tree has its cells.
     Cells,
     /// A line across the page, such as `***`.
     Rule,
     /// Code that is indented, without a fence.
     Indented,
+    /// What comes after an opening fence, such as `js`.
+    Info,
+    Html,
     /// The `*` or `_` around emphasis.
     EmphasisMark,
+    StrikeMark,
     CodeMark,
+    /// What is around the parts of a link, an image or a definition.
     LinkMark,
     Url,
+    /// The title of a link, with its quotes.
+    Title,
+    /// The name of a definition.
+    Label,
     Escape,
+    Entity,
+    /// The spaces or the `\\` before a line break that stays one.
+    HardBreak,
+    /// `[ ]` or `[x]` at the start of an item.
+    TaskMark,
+    /// The `|` between a table's cells.
+    CellMark,
     #[cfg(feature = "mermaid")]
     MermaidFence,
     #[cfg(feature = "mermaid")]
@@ -60,7 +86,7 @@ pub enum MarkdownToken {
     Yaml(Y),
 }
 use MarkdownToken::*;
-const PLAIN: [MarkdownToken; 21] = [
+const PLAIN: [MarkdownToken; 30] = [
     Text,
     Hashes,
     Eol,
@@ -77,11 +103,20 @@ const PLAIN: [MarkdownToken; 21] = [
     Cells,
     Rule,
     Indented,
+    Info,
+    Html,
     EmphasisMark,
+    StrikeMark,
     CodeMark,
     LinkMark,
     Url,
+    Title,
+    Label,
     Escape,
+    Entity,
+    HardBreak,
+    TaskMark,
+    CellMark,
 ];
 const OWN: usize = PLAIN.len() + cfg!(feature = "mermaid") as usize;
 #[cfg(feature = "mermaid")]
@@ -138,11 +173,20 @@ impl TokenKind for MarkdownToken {
             Cells => 13,
             Rule => 14,
             Indented => 15,
-            EmphasisMark => 16,
-            CodeMark => 17,
-            LinkMark => 18,
-            Url => 19,
-            Escape => 20,
+            Info => 16,
+            Html => 17,
+            EmphasisMark => 18,
+            StrikeMark => 19,
+            CodeMark => 20,
+            LinkMark => 21,
+            Url => 22,
+            Title => 23,
+            Label => 24,
+            Escape => 25,
+            Entity => 26,
+            HardBreak => 27,
+            TaskMark => 28,
+            CellMark => 29,
             #[cfg(feature = "mermaid")]
             MermaidFence => PLAIN.len() as u16,
             #[cfg(feature = "mermaid")]
@@ -192,19 +236,28 @@ pub enum MarkdownSyntax {
     /// A paragraph that the line below it makes a heading.
     SetextHeading,
     Underline,
-    Table,
     TableDelimiter,
     TableRow,
     Rule,
+    /// A line of indented code. Each line is an element.
     Indented,
-    /// Inline syntax and a table's parts, which [`Language::inside`] finds.
+    /// A line in an HTML block.
+    Html,
+    HtmlBlock,
+    /// These are found by [`Language::inside`].
+    Table,
+    TableHeader,
+    Cell,
+    /// `[label]: address`, for the links with that label.
+    Definition,
     Emphasis,
     Strong,
+    Strikethrough,
     CodeSpan,
     Link,
     Image,
-    TableHeader,
-    Cell,
+    /// `<https://an.address>`
+    Autolink,
     #[cfg(feature = "mermaid")]
     Guest(MermaidSyntax),
     /// A line of frontmatter.
@@ -234,15 +287,19 @@ pub enum Mode {
     Empty,
     /// After that, a blank line. The item can't hold anything now.
     Gone,
-    /// The cells of the first line, if it can be a table's header.
     Paragraph {
+        /// The cells of its last line, if that can be a table's header.
         cells: u16,
+        /// Whether each line so far is a definition. A line below them doesn't
+        /// make them a heading.
+        defined: bool,
     },
     Table,
     Code {
         tilde: bool,
         len: u8,
     },
+    Html(HtmlEnd),
     #[cfg(feature = "mermaid")]
     Mermaid(textify_mermaid::LexerState),
 }
@@ -373,6 +430,7 @@ impl Language for Markdown {
             More => N::Text,
             Rule => N::Rule,
             Indented => N::Indented,
+            Html => N::Html,
             Text => N::Paragraph,
             _ => N::Trivia,
         };
@@ -415,6 +473,9 @@ impl Language for Markdown {
         let at = Opened::new(s, before, after);
         match at.first() {
             Some(first) => Place::Opens(first),
+            None if s.kind == N::Html && matches!(before.mode, Mode::Html(_)) && !at.ended => {
+                Place::Stays
+            }
             None if at.leaf(s) => Place::Opens(base(after) + level),
             None => Place::Ends(base(after) + level),
         }
@@ -434,7 +495,7 @@ impl Language for Markdown {
                 start: 0,
             });
         }
-        if matches!(s.kind, N::Code | N::Delimiter) || self.joins(s) || s.level == CLOSES {
+        if self.place(s, line.before(), line.after()) == Place::Stays || s.level == CLOSES {
             return None;
         }
         let at = Opened::new(s, line.before(), line.after());
@@ -506,7 +567,8 @@ impl Language for Markdown {
         match (s.kind, left) {
             (N::Heading | N::SetextHeading, 0) => Some(section),
             (N::SetextHeading, 1) => Some(block(Some(s.kind))),
-            (N::Paragraph | N::Table, 0) => Some(block(Some(s.kind))),
+            (N::Paragraph, 0) => Some(block(Some(s.kind))),
+            (N::Html, 0) => Some(block(Some(N::HtmlBlock))),
             (N::Fence, 0) => Some(block(None)),
             _ => None,
         }
@@ -522,12 +584,11 @@ impl Language for Markdown {
         last: Option<&Syntax<MarkdownSyntax>>,
     ) -> Syntax<MarkdownSyntax> {
         use MarkdownSyntax::*;
-        if !matches!(first.kind, Paragraph | SetextHeading | Table) {
+        if !matches!(first.kind, Paragraph | SetextHeading) {
             return first;
         }
-        let (kind, level) = match last.map(|s| (s.kind, s.level)) {
-            Some((Underline, level)) => (SetextHeading, level),
-            Some((TableDelimiter | TableRow, _)) => (Table, 0),
+        let (kind, level) = match last {
+            Some(last) if last.kind == Underline => (SetextHeading, last.level),
             _ => (Paragraph, 0),
         };
         Syntax {
@@ -535,25 +596,26 @@ impl Language for Markdown {
             level: first.level / ITEMS * ITEMS + level,
         }
     }
-    fn blank(self, s: &Syntax<MarkdownSyntax>) -> bool {
-        // An item with nothing in it still has its mark.
-        s.kind == MarkdownSyntax::Trivia && s.level == 0
-    }
     fn margin(self, line: &Line<Self>) -> usize {
-        line.tokens
-            .iter()
-            .take_while(|t| matches!(t.kind, QuoteMark | ListMark | Indent))
-            .map(|t| t.width)
-            .sum()
+        margin(line)
     }
     fn inside(
         self,
         rows: &[(usize, &Line<Self>)],
         skip: usize,
+        range: &Range<usize>,
         f: &mut dyn FnMut(ElementKind<Self>, Range<usize>, usize),
     ) -> bool {
-        inline::inside(rows, skip, f)
+        inline::inside(rows, skip, range, f)
     }
+}
+/// How much of a line is marks of quotes and items, and space.
+fn margin(line: &Line<Markdown>) -> usize {
+    line.tokens
+        .iter()
+        .take_while(|t| matches!(t.kind, QuoteMark | ListMark | Indent))
+        .map(|t| t.width)
+        .sum()
 }
 /// A line's level is a heading's, or what an underline makes the lines above
 /// it, plus this for each item that the line opens.
@@ -574,6 +636,8 @@ fn base(state: &State) -> usize {
 struct Opened {
     kept: usize,
     new: bool,
+    /// Whether any that were open before it no longer are.
+    ended: bool,
     /// Whether the first new one is the next item of a list.
     continues: bool,
 }
@@ -584,6 +648,7 @@ impl Opened {
             return Self {
                 kept: 0,
                 new: false,
+                ended: !before.is_empty(),
                 continues: false,
             };
         }
@@ -609,6 +674,7 @@ impl Opened {
         Self {
             kept,
             new: kept < after.len(),
+            ended: kept < before.len(),
             continues: mark(after).is_some() && mark(before) == mark(after),
         }
     }
@@ -619,7 +685,7 @@ impl Opened {
     /// Whether the line opens a group for the block it starts.
     fn leaf(&self, s: &Syntax<MarkdownSyntax>) -> bool {
         use MarkdownSyntax::*;
-        matches!(s.kind, Heading | SetextHeading | Paragraph | Table | Fence)
+        matches!(s.kind, Heading | SetextHeading | Paragraph | Fence | Html)
     }
 }
 /// A guest's error with no width is syntax it is missing.

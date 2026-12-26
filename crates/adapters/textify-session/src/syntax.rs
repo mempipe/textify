@@ -1,10 +1,10 @@
 //! Syntax in whichever language a session edits.
 use super::Session;
-use std::{iter::successors, ops::Range};
+use std::ops::Range;
 use textify_json::{JsonNode, JsonToken};
 use textify_markdown::{MarkdownSyntax, MarkdownToken};
 use textify_mermaid::{MermaidSyntax, MermaidToken};
-use textify_syntax::{Diagnostic, Document, Kind, Language, nested};
+use textify_syntax::{Diagnostic, Kind, nested};
 use textify_yaml::{YamlSyntax, YamlToken};
 
 /// A token of the language its text is in. A diagram's tokens are Mermaid's
@@ -103,43 +103,14 @@ fn token(kind: impl Into<Token>, range: Range<usize>) -> Element {
 fn list<K: Into<Token>>(errors: Vec<Diagnostic<K>>) -> Vec<Element> {
     errors.into_iter().map(|d| token(d.kind, d.range)).collect()
 }
-fn path<L: Language>(d: &Document<L>, pos: usize) -> Vec<Element>
-where
-    L::Token: Into<Token>,
-    L::Syntax: Into<Node>,
-{
-    let found = d.red().token_at(pos);
-    successors(found.as_ref(), |n| n.parent())
-        .map(|n| Element {
-            kind: line(n.green().kind()),
-            range: n.range(),
-        })
-        .collect()
-}
-
 /// Each of these is `None` for plain text, and for a range outside the text.
 impl Session {
     /// The token that holds the unit at a position, then everything around it,
     /// up to the document. Empty at the end of the text, where there is no unit.
     /// Missing syntax holds none either. [`Self::tokens`] finds it.
     pub fn path_at(&self, pos: usize) -> Option<Vec<Element>> {
-        if pos > self.buffer().len() {
-            return None;
-        }
-        Some(match self {
-            Self::Plain(_) => return None,
-            Self::Mermaid(s) => path(s.syntax(), pos),
-            Self::Markdown(s) => path(s.syntax(), pos),
-            Self::Json(s) => {
-                let found = s.syntax().red().token_at(pos);
-                successors(found.as_ref(), |n| n.parent())
-                    .map(|n| Element {
-                        kind: json(n.green().kind()),
-                        range: n.range(),
-                    })
-                    .collect()
-            }
-        })
+        let around = self.tree(pos..pos)?.into_iter().rev().map(|(_, e)| e);
+        Some(around.filter(|e| e.range.contains(&pos)).collect())
     }
     /// The tokens that overlap a range, in order. Missing syntax has an empty
     /// range, and is included at either end too.
@@ -159,46 +130,26 @@ impl Session {
         }?;
         Some(out)
     }
-    /// The whole tree: every line, group and token, parents first, each after
-    /// its depth. An element holds what follows it, up to the next one at its
-    /// depth or less. A branch starts with its own line. The document and its
-    /// branches are in the session's language. An error for what a diagram
-    /// never closes isn't in the tree. [`Self::tokens`] has it.
-    pub fn tree(&self) -> Option<Vec<(usize, Element)>> {
-        let mut out = Vec::new();
-        let mut add = |kind, range, depth| out.push((depth, Element { kind, range }));
-        match self {
-            Self::Plain(_) => return None,
-            Self::Mermaid(s) => s.syntax().visit_tree(&mut |k, r, d| add(line(k), r, d)),
-            Self::Markdown(s) => s.syntax().visit_tree(&mut |k, r, d| add(line(k), r, d)),
-            Self::Json(s) => s.syntax().visit_tree(&mut |k, r, d| add(json(k), r, d)),
-        }
-        Some(out)
-    }
-    /// The part of the tree that overlaps a range or touches it, in the same form.
-    /// It also has what is inside a paragraph, such as a link. Each element
-    /// starts and ends with its own text, without the marks and line breaks
-    /// around it.
-    pub fn nodes(&self, range: Range<usize>) -> Option<Vec<(usize, Element)>> {
+    /// What overlaps a range or touches it: every line, group, token and element
+    /// inside a line, parents first, each after its depth. An element holds what
+    /// follows it, up to the next one at its depth or less. The tokens are the
+    /// text, in order. The document and its branches are in the session's
+    /// language. An error for what a diagram never closes isn't in the tree.
+    /// [`Self::tokens`] has it.
+    pub fn tree(&self, range: Range<usize>) -> Option<Vec<(usize, Element)>> {
         let mut out = Vec::new();
         let mut add = |kind, range, depth| out.push((depth, Element { kind, range }));
         match self {
             Self::Plain(_) => None,
             Self::Mermaid(s) => s
                 .syntax()
-                .visit_nodes(range, &mut |k, r, d| add(line(k), r, d)),
+                .visit_tree(range, &mut |k, r, d| add(line(k), r, d)),
             Self::Markdown(s) => s
                 .syntax()
-                .visit_nodes(range, &mut |k, r, d| add(line(k), r, d)),
-            // The prototype reads all of a JSON tree.
-            Self::Json(s) => {
-                s.syntax().visit_tree(&mut |k, r, d| {
-                    if r.start <= range.end && range.start <= r.end {
-                        add(json(k), r, d)
-                    }
-                });
-                Some(())
-            }
+                .visit_tree(range, &mut |k, r, d| add(line(k), r, d)),
+            Self::Json(s) => s
+                .syntax()
+                .visit_tree(range, &mut |k, r, d| add(json(k), r, d)),
         }?;
         Some(out)
     }

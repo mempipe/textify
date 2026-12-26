@@ -31,3 +31,9 @@ Title
 | 1 | 2 |
 
     indented
+
+- [x] ~~done~~ and `code`
+- *a* \* &amp; <https://a.b>  
+  [b][c] <br>
+
+[c]: https://a.b "d"

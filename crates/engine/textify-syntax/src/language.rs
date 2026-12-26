@@ -123,8 +123,8 @@ pub struct Group<N> {
 }
 
 pub trait Language: Copy {
-    /// Whether lines can join the block of the line before them. Without this,
-    /// an edit doesn't look for blocks.
+    /// Whether lines can join the block of the line before them, or have more in
+    /// them than their tokens say. Without this, nothing looks for either.
     const BLOCKS: bool = false;
     type Token: TokenKind;
     type Syntax: Copy + Debug + Eq;
@@ -169,23 +169,22 @@ pub trait Language: Copy {
     ) -> Syntax<Self::Syntax> {
         first
     }
-    /// Whether a line has no content, so that a group doesn't end with it.
-    fn blank(self, _syntax: &Syntax<Self::Syntax>) -> bool {
-        false
-    }
     /// How much of a line comes before its own text, such as the mark of a quote
     /// that it is in.
     fn margin(self, _line: &Line<Self>) -> usize {
         0
     }
-    /// What is inside a block that its lines alone don't say, such as a link.
-    /// `rows` has all its lines with their positions, and `skip` is how much of
-    /// the first comes before the block. Gives every element in the block,
-    /// parents first, with its depth. False if the lines' tokens say it all.
+    /// A block that its lines alone don't describe, such as a paragraph with a
+    /// link. `rows` has all its lines with their positions, and `skip` is how
+    /// much of the first comes before it. A block is one line, or the lines of a
+    /// named branch. Gives the block's elements, itself included, parents first,
+    /// each with its depth. They must hold all of its text. What doesn't touch
+    /// `range` can be left out. False if the tokens say it all.
     fn inside(
         self,
         _rows: &[(usize, &Line<Self>)],
         _skip: usize,
+        _range: &Range<usize>,
         _f: &mut dyn FnMut(ElementKind<Self>, Range<usize>, usize),
     ) -> bool {
         false

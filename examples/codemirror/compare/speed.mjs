@@ -8,7 +8,6 @@ import {cases, steps} from './notes.mjs'
 
 const other = process.argv[2]
 const module = other ? new WebAssembly.Module(readFileSync(other)) : own
-const reads = WebAssembly.Module.exports(module).some(e => e.name === 'nodes')
 const median = a => a.toSorted((x, y) => x - y)[a.length >> 1]
 const worst = a => a.toSorted((x, y) => x - y)[Math.floor(a.length * 0.95)]
 const flat = s => Buffer.from(s, 'utf16le').toString('utf16le')
@@ -31,7 +30,7 @@ for (const [name, {text: start, at, keys, toggle}] of Object.entries(cases)) {
   edits.forEach((edit, i) => {
     text = flat(text.slice(0, edit.from) + edit.insert + text.slice(edit.to))
     clock(t.apply, () => session.apply([edit]))
-    if (reads) sum += clock(t.nodes, () => session.nodes(...seen)).to
+    sum += clock(t.nodes, () => session.tree(...seen)).to
     tree = clock(t.parse, () => {
       const change = {fromA: edit.from, toA: edit.to, fromB: edit.from, toB: edit.from + edit.insert.length}
       const next = parser.parse(text, TreeFragment.applyChanges(fragments, [change]))
