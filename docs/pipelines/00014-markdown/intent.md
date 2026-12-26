@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Read Markdown for a text editor
@@ -86,8 +86,4 @@ text makes that text a heading.
 
 ## Open questions
 
-1. Do `tokens`, `tree` and `pathAt` show what is inside a paragraph, or only the
-   query for a range?
-2. How are the official CommonMark examples checked when they give HTML and
-   Textify gives a tree, and does their license let us keep them in this
-   repository?
+None. The [spec](spec.md) answers the two that were here.
