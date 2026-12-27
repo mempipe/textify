@@ -5,7 +5,7 @@
 Proposed: awaiting operator approval.
 
 A wiki link is `[[`, at least one character, and the first `]]` after that. It is on
-one line, and has no second `[[` in it. About 100 texts were tried in Obsidian
+one line, and has no second `[[` in it. About 130 texts were tried in Obsidian
 1.15.1, and this rule fits them, apart from what is below. `wiki_links` in
 [`tests/blocks.rs`](../../../crates/languages/textify-markdown/tests/blocks.rs) keeps
 the ones that show something different from the others.

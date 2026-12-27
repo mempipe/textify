@@ -18,7 +18,7 @@
   652 pass, as before. Example 512 now passes, and 559, `[[*foo* bar]]`, no longer does.
 - **Every check in the repository:** `moon check --all`.
 - **The minimum Rust version:** `cargo +1.88 test --workspace --exclude textify-yrs --locked`.
-- **Text made to be slow:** 36 forms such as `[[a`, `[a [b](` and `[a [b]](u)`, each
+- **Text made to be slow:** 38 forms such as `[[a`, `[a [b](` and `[a [b]](u)`, each
   with 6 endings, and 8 nested ones. For 8 times the text, reading took at most 17
   times as long, and never more than 21 ms for 200,000 units. This was tried once, and
   no test keeps it.
