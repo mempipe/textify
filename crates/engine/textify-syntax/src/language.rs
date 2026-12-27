@@ -90,6 +90,11 @@ impl<K> TokenSink<K> {
 pub trait Lexer: Copy {
     type Kind: TokenKind;
     type State: Clone + Default + Eq;
+    /// The state before the first line. Only this can depend on lines further
+    /// down. Every edit asks for it again, and pays for the lines it reads.
+    fn start<'a>(self, _lines: impl Iterator<Item = &'a [u16]>) -> Self::State {
+        Default::default()
+    }
     fn lex(self, line: &[u16], state: &mut Self::State, out: &mut TokenSink<Self::Kind>);
     /// An error at the end of the input, if the final state requires one.
     /// The returned kind must satisfy [`TokenKind::is_error`].

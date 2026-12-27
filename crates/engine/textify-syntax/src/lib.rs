@@ -160,7 +160,7 @@ impl<L: Language> Document<L> {
     pub fn new(language: L, source: &[u16]) -> Self {
         let mut cache = Cache::default();
         let mut temp = TokenSink::default();
-        let mut state = Default::default();
+        let mut state = language.lexer().start(source.split_inclusive(|&c| c == 10));
         let mut lines = Vec::with_capacity(source.len() / 16);
         let mut pack = Pack::new(source);
         for line in source.split_inclusive(|&c| c == 10) {
@@ -320,13 +320,8 @@ impl<L: Language> Document<L> {
         if first == count && count > 0 && self.line(count - 1)?.1.source.last() != Some(&10) {
             first -= 1
         }
-        let mut state = if first == 0 {
-            Default::default()
-        } else {
-            self.line(first - 1)?.1.after.clone()
-        };
         let mut middle = Vec::new();
-        let start = if let Some((start, row)) = self.line(first) {
+        let mut start = if let Some((start, row)) = self.line(first) {
             middle.extend_from_slice(&row.source[..range.start - start]);
             start
         } else {
@@ -340,9 +335,31 @@ impl<L: Language> Document<L> {
             middle.extend_from_slice(&row.source[range.end - at..]);
             end += 1
         }
+        let kept = |i| &*self.line(i).unwrap().1.source;
+        let mut state = self.language.lexer().start(
+            (0..first)
+                .map(kept)
+                .chain(middle.split_inclusive(|&c| c == 10))
+                .chain((end..count).map(kept)),
+        );
         let mut changed = vec![];
         let mut temp = TokenSink::default();
         let mut cache = self.cache.lock().unwrap();
+        if first > 0 && state == self.line(0)?.1.before {
+            state = self.line(first - 1)?.1.after.clone()
+        } else {
+            for i in 0..first {
+                let source = &self.line(i)?.1.source;
+                changed.push(scan(
+                    self.language,
+                    (source, source.clone()),
+                    &mut state,
+                    &mut cache,
+                    &mut temp,
+                ))
+            }
+            (first, start) = (0, 0)
+        }
         let mut pack = Pack::new(&middle);
         for line in middle.split_inclusive(|&c| c == 10) {
             changed.push(scan(
@@ -370,7 +387,7 @@ impl<L: Language> Document<L> {
         drop(cache);
         let (rebuilt, suffix) = (changed.len(), count - end);
         // What the edit did to a block can show at both ends of it.
-        let (mut start, mut reach) = (start, 0);
+        let mut reach = 0;
         if L::BLOCKS {
             let joins = |i| self.line(i).is_some_and(|(_, row)| row.joins());
             let mut last = end;
