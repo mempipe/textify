@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Read wiki links and embeds in Markdown
@@ -89,9 +89,4 @@ of those files have it outside code.
 
 ## Open questions
 
-1. `[a [b][c]](address)` has a link with a label inside a link with an address.
-   Which one wins? CommonMark's answer depends on whether `c` is defined, and
-   Textify doesn't look that up.
-2. May an image's text hold a wiki link, as in `![a [[Page]]](address)`? It may hold
-   an ordinary link today. Obsidian shows only the image, but its editor marks the
-   wiki link.
+None. The [spec](spec.md) answers the two that were here.

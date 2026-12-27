@@ -42,8 +42,6 @@ only the text in it, and an editor can mark the link.
 
 ### D4 — Emphasis is paired when all links are known
 
-Proposed: awaiting operator approval.
-
 A link without an address can stop being one, when a link around it turns out to
 have an address. Emphasis depends on this. In `[*a [b* c]](address)` it goes over the
 inner brackets only because they aren't a link. So the text is read once, links that
