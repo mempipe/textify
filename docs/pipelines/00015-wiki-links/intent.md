@@ -31,6 +31,9 @@ Markdown files from npm and Rust packages have it outside code, 1,168 times in a
 So wiki links can't be added without deciding who wins, and the same answer settles
 the second row.
 
+Obsidian 1.15.1 reads the first row as a wiki link, with the address as text after
+it. It reads the second row as CommonMark does.
+
 This is [#87](https://github.com/mempipe/textify/issues/87) and
 [#89](https://github.com/mempipe/textify/issues/89).
 
@@ -66,6 +69,10 @@ true when:
 
 ## Affected users and systems
 
+The rule about the address differs from Obsidian in one form, `[[Page]](address)`.
+So `[[Cat]](s)`, written to mean "Cat(s)", becomes a link to `s`. With a space
+before the `(`, or two words inside it, it stays a wiki link.
+
 Developers building editors on Textify, with CodeMirror now and on iOS and Android
 later. Nothing is published yet.
 
@@ -94,4 +101,6 @@ want wiki links can show the element as text.
    Which one wins? CommonMark's answer depends on whether `c` is defined, and
    Textify doesn't look that up.
 2. May an image's text hold a wiki link, as in `![a [[Page]]](address)`? It may hold
-   an ordinary link today.
+   an ordinary link today. Obsidian reads only the image.
+3. May a wiki link hold single brackets, as in `[[Notes [2024]]]`? Obsidian allows
+   them. Then `[[0, 1], [2, 3]]` is a wiki link too.
