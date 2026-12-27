@@ -290,7 +290,8 @@ pub type Front = ();
 const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
 #[cfg(not(feature = "yaml"))]
 const OPENED: Mode = Mode::Front(());
-/// Each line keeps two of these, so they stay at four bytes.
+/// Each line keeps two of these, so they stay at four bytes. That is why a `u16` in
+/// one is two bytes here: its alignment would make them larger.
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
 pub enum Mode {
     /// Before the first line.
@@ -306,19 +307,21 @@ pub enum Mode {
     /// After that, a blank line. The item can't hold anything now.
     Gone,
     Paragraph {
-        /// The cells of its last line, if that can be a table's header. It is a
-        /// `u16`, but as one it would make this larger.
+        /// The cells of its last line, if that can be a table's header.
         cells: [u8; 2],
         /// Whether each line so far is a definition. A line below them doesn't
         /// make them a heading.
         defined: bool,
     },
     Table,
-    /// The marks that opened it, which are negative for `~`.
-    Code(i16),
+    Code {
+        tilde: bool,
+        len: [u8; 2],
+    },
     Html(HtmlEnd),
     #[cfg(feature = "mermaid")]
-    /// The same marks. A fence of more than fit is code.
+    /// With the number of marks that opened it, which is negative for `~`. With more
+    /// than 127, a fence is code.
     Mermaid(i8, textify_mermaid::LexerState),
 }
 impl Mode {

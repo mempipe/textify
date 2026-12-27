@@ -573,9 +573,19 @@ fn a_token_leaves_out_the_marks_of_later_lines() {
 #[test]
 fn long_marks_are_whole() {
     let line = |n, text: &str| format!("{}{text}", "`".repeat(n));
-    for open in ["\n", "mermaid\n"] {
-        let code = [line(256, open), line(255, "\n"), line(256, "")].concat();
-        assert_eq!(show(&code).matches("Fence ").count(), 2);
+    for n in [128, 256, 65_535] {
+        for name in ["", "mermaid"] {
+            let code = format!(
+                "{}{name}\n{}\n{}",
+                line(n, ""),
+                line(n - 1, ""),
+                line(n, "")
+            );
+            for code in [code.replace('`', "~"), code] {
+                assert_eq!(show(&code).matches("Fence ").count(), 2);
+                assert_eq!(show(&code).matches("Code ").count(), 1);
+            }
+        }
     }
     let span = line(64, "a") + &line(64, "");
     assert_eq!(show(&span).matches("CodeSpan").count(), 1);

@@ -31,20 +31,11 @@ fn rule(s: &[u16]) -> bool {
 fn underline(s: &[u16]) -> bool {
     matches!(s[0], 45 | 61) && blank(&s[run(s, s[0])..])
 }
-/// The marks that open a fence, as [`Mode::Code`] keeps them, and their width.
-fn fence(s: &[u16]) -> Option<(i16, usize)> {
+/// The character and length of an opening fence.
+fn fence(s: &[u16]) -> Option<(u16, usize)> {
     let c = s[0];
     let n = run(s, c);
-    if !matches!(c, 96 | 126) || n < 3 || c == 96 && s[n..].contains(&96) {
-        return None;
-    }
-    let marks = i16::try_from(n).unwrap_or(i16::MAX);
-    Some((if c == 126 { -marks } else { marks }, n))
-}
-/// Whether a line closes that fence, with the same mark at least as many times.
-fn closes(s: &[u16], fence: i16) -> bool {
-    let n = run(s, if fence < 0 { 126 } else { 96 });
-    n >= fence.unsigned_abs().into() && blank(&s[n..])
+    (matches!(c, 96 | 126) && n >= 3 && !(c == 96 && s[n..].contains(&96))).then_some((c, n))
 }
 /// Whether what follows a fence's marks names Mermaid.
 #[cfg(feature = "mermaid")]
@@ -252,10 +243,10 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
     if all {
         let (n, units) = at.space();
         let rest = &at.left()[units..];
-        let ends = |fence| n < 4 && closes(rest, fence);
+        let ends = |c, len| n < 4 && run(rest, c) >= len && blank(&rest[run(rest, c)..]);
         match mode {
-            Mode::Code(fence) => {
-                if ends(fence) {
+            Mode::Code { tilde, len } => {
+                if ends(if tilde { 126 } else { 96 }, u16::from_ne_bytes(len).into()) {
                     emit(Lead::Token(Indent), units);
                     emit(Lead::Token(EndFence), rest.len());
                     state.mode = Mode::Prose
@@ -265,8 +256,11 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
                 return false;
             }
             #[cfg(feature = "mermaid")]
-            Mode::Mermaid(fence, _) => {
-                if ends(fence.into()) {
+            Mode::Mermaid(marks, _) => {
+                if ends(
+                    if marks < 0 { 126 } else { 96 },
+                    marks.unsigned_abs().into(),
+                ) {
                     emit(Lead::End, 0);
                     emit(Lead::Token(Indent), units);
                     emit(Lead::Token(EndFence), rest.len());
@@ -289,7 +283,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
         if let Mode::Mermaid(..) = mode {
             emit(Lead::End, 0)
         }
-        if matches!(mode, Mode::Code(_) | Mode::Html(_)) || mode.guest() {
+        if matches!(mode, Mode::Code { .. } | Mode::Html(_)) || mode.guest() {
             mode = Mode::Prose
         }
     }
@@ -402,7 +396,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
                 let ends = html.ends(rest);
                 return Some(if ends { Mode::Prose } else { Mode::Html(html) });
             }
-            let (fence, len) = fence(rest)?;
+            let (c, len) = fence(rest)?;
             give(Indent, units);
             give(CodeFence, len);
             let info = &rest[len..];
@@ -410,12 +404,14 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
             give(Indent, gap);
             give(Info, info.len() - gap);
             #[cfg(feature = "mermaid")]
-            if mermaid(&info[gap..])
-                && let Ok(fence) = fence.try_into()
-            {
-                return Some(Mode::Mermaid(fence, Default::default()));
+            if mermaid(&info[gap..]) && len <= 127 {
+                let marks = if c == 126 { -(len as i8) } else { len as i8 };
+                return Some(Mode::Mermaid(marks, Default::default()));
             }
-            Some(Mode::Code(fence))
+            Some(Mode::Code {
+                tilde: c == 126,
+                len: u16::try_from(len).unwrap_or(u16::MAX).to_ne_bytes(),
+            })
         })
         .flatten()
     {
