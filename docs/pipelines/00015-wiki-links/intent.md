@@ -27,9 +27,9 @@ when its text has brackets:
 | `[fetch(url[, options])](#fetch)` | A link on `[, options]`. The address is text. | One link to `#fetch` |
 
 The first form starts like a wiki link, but isn't one. It is common: 161 of 5,665
-Markdown files from npm and Rust packages have it, 1,168 times in all. Those files
-almost never have a real wiki link. So wiki links can't be added without deciding
-who wins, and the same answer settles the second row.
+Markdown files from npm and Rust packages have it outside code, 1,168 times in all.
+So wiki links can't be added without deciding who wins, and the same answer settles
+the second row.
 
 This is [#87](https://github.com/mempipe/textify/issues/87) and
 [#89](https://github.com/mempipe/textify/issues/89).
@@ -70,9 +70,9 @@ Developers building editors on Textify, with CodeMirror now and on iOS and Andro
 later. Nothing is published yet.
 
 Wiki links are always read. A standard document that has `[[a]]` in its text now
-gets a wiki link there, where it had an ordinary one. That is rare: outside code, 9
-of the 5,665 files have it. An application that doesn't want wiki links can show
-the element as text.
+gets a wiki link there, where it had an ordinary one. That is rare: outside code, at
+most 9 of the 5,665 files have it without an address. An application that doesn't
+want wiki links can show the element as text.
 
 ## Constraints
 
