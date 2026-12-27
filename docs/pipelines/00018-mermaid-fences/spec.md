@@ -12,10 +12,10 @@ the plain ` ```mermaid `.
   of `Info`, and what comes after it, such as `title=Plan`, from the same token.
 - An application that looked for `MermaidFence` looks for a line of the diagram, or reads
   `Info`. Nothing is published yet, so this breaks nobody.
-- An opening line has one token more, which takes time. A copy that kept `MermaidFence`
-  for the plain form opened notes as fast as `main`. This one takes about 20 ns more for
-  each diagram in WebAssembly. That is 2% for a note of nothing but diagrams of one topic,
-  and less for longer ones. The intent asks for no more time than on `main`, so approving
+- An opening line has one token more, which takes time: about 20 ns for each diagram in
+  WebAssembly. A note of nothing but diagrams of one topic opens 2 to 3% slower than on
+  `main`, and other notes at most about 1%. A copy that kept `MermaidFence` for the plain
+  form was as fast as `main`. The intent asks for no more time than on `main`, so approving
   this decision accepts that.
 - The other way was to keep `MermaidFence` for the plain form only. A fence would then
   have two forms, to save those 20 ns.

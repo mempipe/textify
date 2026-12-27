@@ -322,13 +322,11 @@ pub enum Mode {
     Mermaid(i8, textify_mermaid::LexerState),
 }
 impl Mode {
-    fn fence(self) -> Option<i16> {
-        match self {
-            Self::Code(fence) => Some(fence),
-            #[cfg(feature = "mermaid")]
-            Self::Mermaid(fence, _) => Some(fence.into()),
-            _ => None,
-        }
+    fn guest(self) -> bool {
+        #[cfg(feature = "mermaid")]
+        return matches!(self, Self::Mermaid(..));
+        #[cfg(not(feature = "mermaid"))]
+        false
     }
 }
 /// A quote, an item or a footnote that lines can be in.
@@ -363,6 +361,7 @@ pub struct State {
 /// what a diagram never closes has no width, and can come before a line's marks.
 enum Lead {
     Token(MarkdownToken),
+    #[cfg_attr(not(feature = "mermaid"), allow(unused))]
     End,
 }
 #[derive(Clone, Copy)]

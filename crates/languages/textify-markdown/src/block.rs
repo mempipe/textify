@@ -252,20 +252,29 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
     if all {
         let (n, units) = at.space();
         let rest = &at.left()[units..];
+        let ends = |fence| n < 4 && closes(rest, fence);
         match mode {
-            _ if n < 4 && mode.fence().is_some_and(|fence| closes(rest, fence)) => {
-                emit(Lead::End, 0);
-                emit(Lead::Token(Indent), units);
-                emit(Lead::Token(EndFence), rest.len());
-                state.mode = Mode::Prose;
-                return false;
-            }
-            Mode::Code(_) => {
-                emit(Lead::Token(Code), at.left().len());
+            Mode::Code(fence) => {
+                if ends(fence) {
+                    emit(Lead::Token(Indent), units);
+                    emit(Lead::Token(EndFence), rest.len());
+                    state.mode = Mode::Prose
+                } else {
+                    emit(Lead::Token(Code), at.left().len())
+                }
                 return false;
             }
             #[cfg(feature = "mermaid")]
-            Mode::Mermaid(..) => return true,
+            Mode::Mermaid(fence, _) => {
+                if ends(fence.into()) {
+                    emit(Lead::End, 0);
+                    emit(Lead::Token(Indent), units);
+                    emit(Lead::Token(EndFence), rest.len());
+                    state.mode = Mode::Prose;
+                    return false;
+                }
+                return true;
+            }
             Mode::Html(html) if html != HtmlEnd::Blank || !rest.is_empty() => {
                 emit(Lead::Token(Html), at.left().len());
                 if html.ends(rest) {
@@ -276,8 +285,11 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
             _ => {}
         }
     } else {
-        emit(Lead::End, 0);
-        if matches!(mode, Mode::Html(_)) || mode.fence().is_some() {
+        #[cfg(feature = "mermaid")]
+        if let Mode::Mermaid(..) = mode {
+            emit(Lead::End, 0)
+        }
+        if matches!(mode, Mode::Code(_) | Mode::Html(_)) || mode.guest() {
             mode = Mode::Prose
         }
     }
