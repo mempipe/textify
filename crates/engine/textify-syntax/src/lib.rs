@@ -348,13 +348,21 @@ impl<L: Language> Document<L> {
         let lexer = self.language.lexer();
         let old = |i| &*self.line(i).unwrap().1.source;
         let rows = middle.split_inclusive(|&c| c == 10);
-        let marked = self.marked - (first..end).filter(|&i| lexer.marks(old(i))).count()
-            + rows.clone().filter(|row| lexer.marks(row)).count();
-        let top = match rows.clone().next() {
-            _ if first > 0 => old(0),
-            Some(row) => row,
-            None if end < count => old(end),
-            None => &[],
+        // Without marked lines, as in most languages, this looks at none.
+        let cut = (first..end)
+            .filter(|&i| lexer.marks(old(i)))
+            .take(self.marked)
+            .count();
+        let added = rows.clone().filter(|row| lexer.marks(row)).count();
+        let marked = self.marked - cut + added;
+        let top = if first > 0 {
+            old(0)
+        } else if let Some(row) = rows.clone().next() {
+            row
+        } else if end < count {
+            old(end)
+        } else {
+            &[]
         };
         let mut state = opening(lexer, top, marked);
         let mut changed = vec![];

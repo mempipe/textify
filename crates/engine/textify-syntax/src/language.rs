@@ -90,12 +90,12 @@ impl<K> TokenSink<K> {
 pub trait Lexer: Copy {
     type Kind: TokenKind;
     type State: Clone + Default + Eq;
-    /// Whether the state before the first line can depend on this one. Only the
-    /// text of the line can decide this. A document keeps count of these lines.
+    /// Whether a line below the first one can change the state before the first
+    /// one. Only the text of the line decides this. A document counts these lines.
     fn marks(self, _line: &[u16]) -> bool {
         false
     }
-    /// The state before the first line, and whether any line below it
+    /// The state before the first line. `marked` is whether any line below it
     /// [marks](Self::marks). An empty document has an empty first line.
     fn start(self, _first: &[u16], _marked: bool) -> Self::State {
         Default::default()

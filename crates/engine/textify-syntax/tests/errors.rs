@@ -254,8 +254,9 @@ fn an_edit_asks_only_about_the_lines_it_touches() {
             Fields.parse(line, tokens)
         }
     }
-    let mut d = Document::new(Marked, &u(&"b\n".repeat(1000)));
+    let mut d = Document::new(Marked, &u(&"b\n".repeat(2000)));
     for (range, insert, marked) in [
+        (2000..4000, "", false),
         (1000..1001, "a", true),
         (1200..1200, "a\n", true),
         (1000..1001, "", true),
