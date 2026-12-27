@@ -268,8 +268,12 @@ impl<L: Language> Document<L> {
             return;
         }
         let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
-        let state = last.map_or_else(Default::default, |(_, row)| row.after.clone());
-        if let Some(kind) = self.language.lexer().end(&state) {
+        let lexer = self.language.lexer();
+        let state = last.map_or_else(
+            || lexer.start(std::iter::empty()),
+            |(_, row)| row.after.clone(),
+        );
+        if let Some(kind) = lexer.end(&state) {
             assert!(kind.is_error(), "only an error can take no width");
             f(kind, end..end)
         }

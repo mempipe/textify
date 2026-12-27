@@ -184,6 +184,44 @@ fn an_error_moves_with_its_line() {
     assert!(Arc::ptr_eq(old, new));
 }
 #[test]
+fn an_empty_document_ends_in_its_first_state() {
+    /// The text needs a line.
+    #[derive(Clone, Copy)]
+    struct Needy;
+    impl Lexer for Needy {
+        type Kind = Part;
+        type State = bool;
+        fn start<'a>(self, mut lines: impl Iterator<Item = &'a [u16]>) -> bool {
+            lines.next().is_none()
+        }
+        fn lex(self, line: &[u16], _: &mut bool, out: &mut TokenSink<Part>) {
+            out.emit(Value, line.len())
+        }
+        fn end(self, &empty: &bool) -> Option<Part> {
+            empty.then_some(MissingValue)
+        }
+    }
+    impl Language for Needy {
+        type Token = Part;
+        type Syntax = Line;
+        type Lexer = Needy;
+        fn lexer(self) -> Needy {
+            self
+        }
+        fn parse(self, line: &[u16], tokens: &[Token<Part>]) -> Syntax<Line> {
+            Fields.parse(line, tokens)
+        }
+    }
+    let empty = Document::new(Needy, &[]);
+    assert_eq!(empty.diagnostics(), [error(MissingValue, 0..0)]);
+    let full = empty.edit(0..0, &u("a")).unwrap();
+    assert_eq!(full.diagnostics(), []);
+    assert_eq!(
+        full.edit(0..1, &[]).unwrap().diagnostics(),
+        empty.diagnostics()
+    );
+}
+#[test]
 #[should_panic(expected = "zero-width tokens in a row")]
 fn a_lexer_that_never_advances_is_stopped() {
     #[derive(Clone, Copy)]
