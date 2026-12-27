@@ -463,8 +463,8 @@ struct Bracketed {
 /// The inline syntax of a text, in no order.
 fn scan(s: &[u16], out: &mut Out) {
     let mut runs: Vec<Run> = vec![];
-    // Where each `[` is, and whether it is an image's.
-    let mut brackets: Vec<(usize, bool)> = vec![];
+    // Where each `[` is, whether it is an image's, and the links before it.
+    let mut brackets: Vec<(usize, bool, usize)> = vec![];
     // In the order that they end.
     let mut links: Vec<Bracketed> = vec![];
     // Where the last link without an address starts, and the last other link. A
@@ -593,7 +593,7 @@ fn scan(s: &[u16], out: &mut Out) {
                 let open = from + usize::from(image);
                 let Some(end) = wiki(s, open) else {
                     at = open + 1;
-                    brackets.push((from, image));
+                    brackets.push((from, image, links.len()));
                     continue;
                 };
                 at = end;
@@ -607,7 +607,7 @@ fn scan(s: &[u16], out: &mut Out) {
                 }
             }
             93 => {
-                let Some((start, image)) = brackets.pop() else {
+                let Some((start, image, before)) = brackets.pop() else {
                     continue;
                 };
                 if !image && start < last {
@@ -630,8 +630,7 @@ fn scan(s: &[u16], out: &mut Out) {
                 };
                 at = end;
                 if !image && addressed {
-                    let inner = links.partition_point(|link| link.start < start);
-                    let inner = links.split_off(inner);
+                    let inner = links.split_off(before);
                     links.extend(inner.into_iter().filter(|link| link.image));
                     last = start
                 } else if !image {

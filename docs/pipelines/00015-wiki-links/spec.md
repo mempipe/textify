@@ -49,9 +49,13 @@ have an address. Emphasis depends on this. In `[*a [b* c]](address)` it goes ove
 inner brackets only because they aren't a link. So the text is read once, links that
 lose are dropped, and `*`, `_` and `~` are paired after that.
 
-A label stays a label when its link loses. In `[a [b][c](x) d](y)` the `(x)` follows a
-label, so it is text, and the whole is one link to `y`. CommonMark reads a link to `x`
-in it when `c` isn't defined.
+A label stays a label when its link loses. This differs from CommonMark when the
+label isn't defined:
+
+- **What is in the label is plain text.** In ``[a [b][`c`]](y)`` the `c` isn't code. In
+  `[*a [b][c*] d](y)` the second `*` doesn't end the emphasis.
+- **An address after it is text.** `[a [b][c](x) d](y)` is one link to `y`. CommonMark
+  reads a link to `x` in it.
 
 Two other ways were rejected:
 

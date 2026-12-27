@@ -310,6 +310,11 @@ fn a_link_with_an_address_wins_over_those_without_one() {
             "[![a [b]](c)](d)",
             "Link([ Image(![ Text:a [b] ] ( Url:c )) ] ( Url:d ))",
         ),
+        // An address of its own can be in a link, as in CommonMark.
+        (
+            "[a [b] <cd:e>](f)",
+            "Link([ Text:a [b]  Autolink(< Url:cd:e >) ] ( Url:f ))",
+        ),
         // A label is still only a label, whatever is in it.
         (
             "[a [b][`c] d](e) `",
