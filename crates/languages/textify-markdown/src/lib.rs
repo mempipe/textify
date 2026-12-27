@@ -20,7 +20,8 @@
 //! - Only `\n` ends a line, also after a `\r`.
 //!
 //! A file may start with frontmatter, between two `---` lines. With the `yaml`
-//! feature its lines are lexed as YAML. Without it they are `Code`.
+//! feature its lines are lexed as YAML. Without it they are `Code`. If no line
+//! closes it, the first one is a rule.
 use std::{ops::Range, sync::Arc};
 #[cfg(feature = "mermaid")]
 use textify_mermaid::{Mermaid, MermaidSyntax, MermaidToken as M};
@@ -299,9 +300,11 @@ const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
 const OPENED: Mode = Mode::Front(());
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
 pub enum Mode {
-    /// Nothing yet. Frontmatter can open on the first line only.
+    /// Before the first line.
     #[default]
     Start,
+    /// The same, if that line opens frontmatter.
+    Opens,
     Front(Front),
     /// Between blocks.
     Prose,
@@ -733,6 +736,12 @@ fn forward(out: &mut TokenSink<MarkdownToken>, kind: MarkdownToken, width: usize
         out.emit(kind, width)
     }
 }
+/// A line without its line ending.
+fn content(line: &[u16]) -> &[u16] {
+    line.strip_suffix(&[13, 10])
+        .or_else(|| line.strip_suffix(&[10]))
+        .unwrap_or(line)
+}
 /// `---` alone on its line.
 fn delimiter(line: &[u16]) -> bool {
     line.strip_prefix(&[45; 3])
@@ -741,6 +750,16 @@ fn delimiter(line: &[u16]) -> bool {
 impl Lexer for Markdown {
     type Kind = MarkdownToken;
     type State = State;
+    fn marks(self, line: &[u16]) -> bool {
+        delimiter(content(line))
+    }
+    fn start(self, first: &[u16], marked: bool) -> State {
+        let opens = marked && self.marks(first.strip_prefix(&[0xfeff]).unwrap_or(first));
+        State {
+            mode: if opens { Mode::Opens } else { Mode::Start },
+            ..Default::default()
+        }
+    }
     #[cfg(feature = "mermaid")]
     fn end(self, state: &State) -> Option<MarkdownToken> {
         match &state.mode {
@@ -750,20 +769,18 @@ impl Lexer for Markdown {
     }
     fn lex(self, src: &[u16], state: &mut State, out: &mut TokenSink<MarkdownToken>) {
         // A byte order mark takes no column.
-        let bom = usize::from(state.mode == Mode::Start && src.first() == Some(&0xfeff));
+        let first = matches!(state.mode, Mode::Start | Mode::Opens);
+        let bom = usize::from(first && src.first() == Some(&0xfeff));
         out.emit(Indent, bom);
         let src = &src[bom..];
-        let s = src
-            .strip_suffix(&[13, 10])
-            .or_else(|| src.strip_suffix(&[10]))
-            .unwrap_or(src);
+        let s = content(src);
         match state.mode {
-            Mode::Start | Mode::Front(_) if delimiter(s) => {
-                state.mode = if state.mode == Mode::Start {
-                    OPENED
-                } else {
-                    Mode::Prose
-                };
+            Mode::Opens => {
+                state.mode = OPENED;
+                out.emit(Dashes, s.len())
+            }
+            Mode::Front(_) if delimiter(s) => {
+                state.mode = Mode::Prose;
                 out.emit(Dashes, s.len())
             }
             #[cfg(feature = "yaml")]

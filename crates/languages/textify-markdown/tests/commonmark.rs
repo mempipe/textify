@@ -546,7 +546,7 @@ enum Reason {
     /// A tab is partly the space of an item's or a quote's mark, and all of it
     /// goes there.
     PartOfTab,
-    /// A first line of `---` opens frontmatter.
+    /// A first line of `---` opens frontmatter that a later one closes.
     Frontmatter,
 }
 use Reason::*;

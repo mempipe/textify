@@ -184,6 +184,93 @@ fn an_error_moves_with_its_line() {
     assert!(Arc::ptr_eq(old, new));
 }
 #[test]
+fn an_empty_document_ends_in_its_first_state() {
+    /// The text needs a line.
+    #[derive(Clone, Copy)]
+    struct Needy;
+    impl Lexer for Needy {
+        type Kind = Part;
+        type State = bool;
+        fn start(self, first: &[u16], _: bool) -> bool {
+            first.is_empty()
+        }
+        fn lex(self, line: &[u16], _: &mut bool, out: &mut TokenSink<Part>) {
+            out.emit(Value, line.len())
+        }
+        fn end(self, &empty: &bool) -> Option<Part> {
+            empty.then_some(MissingValue)
+        }
+    }
+    impl Language for Needy {
+        type Token = Part;
+        type Syntax = Line;
+        type Lexer = Needy;
+        fn lexer(self) -> Needy {
+            self
+        }
+        fn parse(self, line: &[u16], tokens: &[Token<Part>]) -> Syntax<Line> {
+            Fields.parse(line, tokens)
+        }
+    }
+    let empty = Document::new(Needy, &[]);
+    assert_eq!(empty.diagnostics(), [error(MissingValue, 0..0)]);
+    let full = empty.edit(0..0, &u("a")).unwrap();
+    assert_eq!(full.diagnostics(), []);
+    assert_eq!(
+        full.edit(0..1, &[]).unwrap().diagnostics(),
+        empty.diagnostics()
+    );
+}
+#[test]
+fn an_edit_asks_only_about_the_lines_it_touches() {
+    thread_local!(static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+    #[derive(Clone, Copy)]
+    struct Marked;
+    impl Lexer for Marked {
+        type Kind = Part;
+        type State = bool;
+        fn marks(self, line: &[u16]) -> bool {
+            ASKED.set(ASKED.get() + 1);
+            line == [97, 10]
+        }
+        fn start(self, _: &[u16], marked: bool) -> bool {
+            marked
+        }
+        fn lex(self, line: &[u16], _: &mut bool, out: &mut TokenSink<Part>) {
+            out.emit(Value, line.len())
+        }
+        fn end(self, &marked: &bool) -> Option<Part> {
+            marked.then_some(MissingValue)
+        }
+    }
+    impl Language for Marked {
+        type Token = Part;
+        type Syntax = Line;
+        type Lexer = Marked;
+        fn lexer(self) -> Marked {
+            self
+        }
+        fn parse(self, line: &[u16], tokens: &[Token<Part>]) -> Syntax<Line> {
+            Fields.parse(line, tokens)
+        }
+    }
+    let mut d = Document::new(Marked, &u(&"b\n".repeat(2000)));
+    for (range, insert, marked) in [
+        (2000..4000, "", false),
+        (1000..1001, "a", true),
+        (1200..1200, "a\n", true),
+        (1000..1001, "", true),
+        (1199..1201, "", false),
+        (0..1, "a", false),
+        (0..0, "b\n", true),
+    ] {
+        ASKED.set(0);
+        d = d.edit(range, &u(insert)).unwrap();
+        assert!(ASKED.get() <= 5, "{}", ASKED.get());
+        assert_eq!(!d.diagnostics().is_empty(), marked, "{insert:?}")
+    }
+}
+#[test]
 #[should_panic(expected = "zero-width tokens in a row")]
 fn a_lexer_that_never_advances_is_stopped() {
     #[derive(Clone, Copy)]
