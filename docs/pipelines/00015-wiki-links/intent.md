@@ -19,20 +19,8 @@ So an editor has to parse the text again to find the page, the section and the
 alias.
 
 There is a second problem in the same place. An ordinary link loses its address
-when its text has brackets:
-
-| Text | Read as | CommonMark |
-| --- | --- | --- |
-| `[[Back to README]](../README.md)` | A link on `[Back to README]`. The address is text. | One link to `../README.md` |
-| `[fetch(url[, options])](#fetch)` | A link on `[, options]`. The address is text. | One link to `#fetch` |
-
-The first form starts like a wiki link, but isn't one. It is common: 161 of 5,665
-Markdown files from npm and Rust packages have it outside code, 1,168 times in all.
-So wiki links can't be added without deciding who wins, and the same answer settles
-the second row.
-
-Obsidian 1.15.1 reads the first row as a wiki link, with the address as text after
-it. It reads the second row as CommonMark does.
+when its text has brackets. In `[fetch(url[, options])](#fetch)` only `[, options]`
+is a link, and `#fetch` is text. CommonMark and Obsidian read one link to `#fetch`.
 
 This is [#87](https://github.com/mempipe/textify/issues/87) and
 [#89](https://github.com/mempipe/textify/issues/89).
@@ -42,21 +30,25 @@ This is [#87](https://github.com/mempipe/textify/issues/87) and
 An editor can show a wiki link and find where it goes from the tree alone. This is
 true when:
 
+- **Wiki links are read as Obsidian reads them.** It made them popular, so it is the
+  standard here. A test lists the cases that were checked, and the version of
+  Obsidian. The cases below were checked in 1.15.1.
 - `[[…]]` and `![[…]]` are elements of their own, and the two can be told apart.
 - The target, the fragment after the first `#`, and the alias after `|` each have an
   exact range. In `[[Page#One#Two|Alias]]` the fragment is `One#Two`.
 - `[[#Heading]]` works. It has no target.
-- `[[Page#]]` and `[[Page|]]` are wiki links without the empty part, so a link
-  doesn't change its kind while someone types in it. `[[]]`, `[[#]]` and `[[|a]]`
-  aren't wiki links.
+- `[[Page#]]`, `[[Page|]]`, `[[#]]` and `[[|a]]` are wiki links, and `[[]]` isn't.
+- A wiki link may hold single brackets, as in `[[Notes [2024]]]`.
 - In a table, `[[Page\|Alias]]` has an alias, as in Obsidian. A `|` without the
   `\` ends the cell, as it does today.
 - They are found wherever a link is: in emphasis, headings, items, quotes and table
   cells. They aren't found in code, HTML comments, addresses and titles.
 - An incomplete one, such as `[[Page`, doesn't change how the text after it is read.
-- **A link with an address wins over the brackets in its text.** Both rows of the
-  second table are one link, as in CommonMark. So is `[see [[Page]]](address)`.
-  `[a [b](x) c](y)` stays as it is, because the inner link has an address too.
+- **A wiki link wins over an address after it.** `[[Page]](address)` is a wiki link,
+  then text. In `[see [[Page]]](address)` the wiki link is the only link.
+- **An ordinary link with an address wins over single brackets in its text.** So
+  `[fetch(url[, options])](#fetch)` is one link. `[a [b](x) c](y)` stays as it is,
+  because the inner link has an address too.
 - `[text]` anywhere else is still always a link.
 - After a stream of random edits, the tree matches a fresh parse. The edits add,
   remove and break every part of a wiki link, and the `(address)` after brackets.
@@ -69,21 +61,19 @@ true when:
 
 ## Affected users and systems
 
-The rule about the address differs from Obsidian in one form, `[[Page]](address)`.
-So `[[Cat]](s)`, written to mean "Cat(s)", becomes a link to `s`. With a space
-before the `(`, or two words inside it, it stays a wiki link.
-
 Developers building editors on Textify, with CodeMirror now and on iOS and Android
 later. Nothing is published yet.
 
-Wiki links are always read. A standard document that has `[[a]]` in its text now
-gets a wiki link there, where it had an ordinary one. That is rare: outside code, at
-most 9 of the 5,665 files have it without an address. An application that doesn't
-want wiki links can show the element as text.
+Wiki links are always read, also in a document that wasn't written for a note app.
+There, `[[Back to README]](../README.md)` is meant as a link to `../README.md`, and
+GitHub shows it as one. 161 of 5,665 Markdown files from npm and Rust packages have
+this form. Textify already reads its address as text today, and now calls the rest a
+wiki link, as Obsidian does. Without an address after it, `[[a]]` is rare: at most 9
+of those files have it outside code.
 
 ## Constraints
 
-- The rule about the address is an exception to a rule of pipeline 00014, that
+- The rule about single brackets is an exception to a rule of pipeline 00014, that
   `[text]` is always a link, as in Lezer. Approving this intent approves it.
 - No option to turn wiki links off. It would be a second grammar to test, and
   nobody needs it yet.
@@ -101,6 +91,5 @@ want wiki links can show the element as text.
    Which one wins? CommonMark's answer depends on whether `c` is defined, and
    Textify doesn't look that up.
 2. May an image's text hold a wiki link, as in `![a [[Page]]](address)`? It may hold
-   an ordinary link today. Obsidian reads only the image.
-3. May a wiki link hold single brackets, as in `[[Notes [2024]]]`? Obsidian allows
-   them. Then `[[0, 1], [2, 3]]` is a wiki link too.
+   an ordinary link today. Obsidian shows only the image, but its editor marks the
+   wiki link.
