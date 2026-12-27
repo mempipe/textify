@@ -163,6 +163,25 @@
 354..359 markdown.Target < markdown.Embed < markdown.Paragraph < markdown.Branch < markdown.Document
 359..361 markdown.LinkMark < markdown.Embed < markdown.Paragraph < markdown.Branch < markdown.Document
 361..362 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
+362..363 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+363..364 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+364..366 markdown.LinkMark < markdown.FootnoteReference < markdown.Paragraph < markdown.Branch < markdown.Document
+366..367 markdown.Label < markdown.FootnoteReference < markdown.Paragraph < markdown.Branch < markdown.Document
+367..368 markdown.LinkMark < markdown.FootnoteReference < markdown.Paragraph < markdown.Branch < markdown.Document
+368..369 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
+369..370 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+370..372 markdown.LinkMark < markdown.Footnote < markdown.Branch < markdown.Document
+372..373 markdown.Label < markdown.Footnote < markdown.Branch < markdown.Document
+373..375 markdown.LinkMark < markdown.Footnote < markdown.Branch < markdown.Document
+375..376 markdown.Indent < markdown.Footnote < markdown.Branch < markdown.Document
+376..377 markdown.Text < markdown.Paragraph < markdown.Footnote < markdown.Branch < markdown.Document
+377..378 markdown.Eol < markdown.Paragraph < markdown.Footnote < markdown.Branch < markdown.Document
+378..379 markdown.Eol < markdown.Trivia < markdown.Footnote < markdown.Branch < markdown.Document
+379..383 markdown.Indent < markdown.Footnote < markdown.Branch < markdown.Document
+383..384 markdown.ListMark < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
+384..385 markdown.Indent < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
+385..386 markdown.Text < markdown.Paragraph < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
+386..387 markdown.Eol < markdown.Paragraph < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
 errors
 98..98 mermaid.MissingEnd
 138..138 mermaid.MissingClose

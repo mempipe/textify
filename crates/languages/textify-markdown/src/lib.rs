@@ -1,15 +1,17 @@
-//! CommonMark, GFM's tables, task lists and strikethrough, and Obsidian's wiki
-//! links, with optional guest parsing.
+//! CommonMark, GFM's tables, task lists and strikethrough, GitHub's footnotes, and
+//! Obsidian's wiki links, with optional guest parsing.
 //!
-//! A line is read with the quotes and items that are open before it. What is in
-//! a paragraph, a heading or a table isn't kept. [`Language::inside`] reads it.
+//! A line is read with the quotes, items and footnotes that are open before it.
+//! What is in a paragraph, a heading or a table isn't kept. [`Language::inside`]
+//! reads it.
 //!
 //! These differ from the specifications:
 //!
 //! - `[text]` is always a link, whether or not the document defines it. Only in a
 //!   link with an address is it text.
 //! - `[[text]]` is a wiki link.
-//! - At most 64 quotes and items can be open. Deeper marks are text.
+//! - `[^text]` is always a reference to a footnote.
+//! - At most 64 quotes, items and footnotes can be open. Deeper marks are text.
 //! - An element starts and ends between two units. So a tab that is partly the
 //!   space of an item's mark is all of it.
 //! - `&name;` is an entity with any name.
@@ -67,12 +69,12 @@ pub enum MarkdownToken {
     EmphasisMark,
     StrikeMark,
     CodeMark,
-    /// What is around the parts of a link, an image or a definition.
+    /// What is around the parts of a link, an image, a definition or a footnote.
     LinkMark,
     Url,
     /// The title of a link, with its quotes.
     Title,
-    /// The name of a definition.
+    /// The name of a definition or a footnote.
     Label,
     Escape,
     Entity,
@@ -274,6 +276,10 @@ pub enum MarkdownSyntax {
     WikiLink,
     /// The same after a `!`.
     Embed,
+    /// `[^label]: text`, with the blocks below it. A group, as an item is.
+    Footnote,
+    /// `[^label]`, whether or not there is a footnote with that label.
+    FootnoteReference,
     #[cfg(feature = "mermaid")]
     Guest(MermaidSyntax),
     /// A line of frontmatter.
@@ -327,7 +333,7 @@ impl Mode {
         false
     }
 }
-/// A quote or an item that lines can be in.
+/// A quote, an item or a footnote that lines can be in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Container {
     Quote,
@@ -337,8 +343,9 @@ pub enum Container {
         mark: u8,
         width: u8,
     },
+    Footnote,
 }
-/// The open quotes and items, from the outermost in. Lines share it.
+/// The open quotes, items and footnotes, from the outermost in. Lines share it.
 #[derive(Clone, Default, Debug, Eq, PartialEq)]
 pub struct Stack(Option<Arc<[Container]>>);
 impl Stack {
@@ -381,7 +388,8 @@ impl Language for Markdown {
             width = t.width;
             match t.kind {
                 ListMark => items += 1,
-                QuoteMark | Indent => {}
+                LinkMark if line[at] == 91 => items += 1,
+                QuoteMark | Indent | LinkMark | Label => {}
                 _ => break,
             }
             at += t.width
@@ -523,9 +531,13 @@ impl Language for Markdown {
             let mut marks = 0;
             for t in line.tokens.iter().filter(|t| t.width > 0) {
                 match t.kind {
-                    QuoteMark | ListMark if marks == n => break,
-                    QuoteMark | ListMark => marks += 1,
-                    Indent => {}
+                    kind if opens(kind, line.source[pos]) => {
+                        if marks == n {
+                            break;
+                        }
+                        marks += 1
+                    }
+                    Indent | LinkMark | Label => {}
                     _ => break,
                 }
                 pos += t.width
@@ -549,6 +561,7 @@ impl Language for Markdown {
             };
             let found = match *container {
                 Container::Quote => next(level, N::Quote),
+                Container::Footnote => next(level, N::Footnote),
                 Container::Item { mark, .. } => {
                     let kind = if matches!(mark, b'.' | b')') {
                         N::OrderedList
@@ -625,16 +638,23 @@ impl Language for Markdown {
         inline::inside(rows, skip, range, f)
     }
 }
-/// How much of a line is marks of quotes and items, and space.
+/// Whether a token is the first of a quote's, an item's or a footnote's marks.
+fn opens(kind: MarkdownToken, first: u16) -> bool {
+    matches!(kind, QuoteMark | ListMark) || kind == LinkMark && first == 91
+}
+/// How much of a line is marks of quotes, items and footnotes, and space.
 fn margin(line: &Line<Markdown>) -> usize {
     line.tokens
         .iter()
-        .take_while(|t| t.width == 0 || matches!(t.kind, QuoteMark | ListMark | Indent))
+        .take_while(|t| {
+            let mark = matches!(t.kind, QuoteMark | ListMark | LinkMark | Label | Indent);
+            t.width == 0 || mark
+        })
         .map(|t| t.width)
         .sum()
 }
 /// A line's level is a heading's, or what an underline makes the lines above
-/// it, plus this for each item that the line opens.
+/// it, plus this for each item or footnote that the line opens.
 const ITEMS: usize = 8;
 const CLOSES: usize = ITEMS - 1;
 // Where branches are in a quote or an item. A heading's level is its number of
@@ -668,12 +688,12 @@ impl Opened {
                 continues: false,
             };
         }
-        // An item that looks like the one before it is still new.
+        // An item or a footnote that looks like the one before it is still new.
         let items = after
             .iter()
             .enumerate()
             .rev()
-            .filter(|(_, c)| matches!(c, Container::Item { .. }));
+            .filter(|(_, c)| **c != Container::Quote);
         let limit = match s.level / ITEMS {
             0 => after.len(),
             n => items.take(n).last().map_or(0, |(i, _)| i),

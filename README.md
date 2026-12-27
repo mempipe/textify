@@ -225,10 +225,10 @@ moon run codemirror:start
 
 ### Markdown
 
-Textify reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), and tables, task lists and strikethrough as [GFM](https://github.github.com/gfm/) does. It reads [wiki links](#wiki-links) as Obsidian does. The tree has an element for each of these:
+Textify reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), and tables, task lists and strikethrough as [GFM](https://github.github.com/gfm/) does. It reads [wiki links](#wiki-links) as Obsidian does, and [footnotes](#footnotes) as GitHub does. The tree has an element for each of these:
 
-- **Blocks:** `Heading`, `SetextHeading`, `Paragraph`, `Quote`, `List`, `OrderedList`, `Item`, `Table`, `HtmlBlock`, `Rule` and `Definition`. A fence is a `Branch`. Each line of indented code is an `Indented`.
-- **Inside a line:** `Strong`, `Emphasis`, `Strikethrough`, `CodeSpan`, `Link`, `Image`, `Autolink`, `WikiLink` and `Embed`.
+- **Blocks:** `Heading`, `SetextHeading`, `Paragraph`, `Quote`, `List`, `OrderedList`, `Item`, `Table`, `HtmlBlock`, `Rule`, `Definition` and `Footnote`. A fence is a `Branch`. Each line of indented code is an `Indented`.
+- **Inside a line:** `Strong`, `Emphasis`, `Strikethrough`, `CodeSpan`, `Link`, `Image`, `Autolink`, `WikiLink`, `Embed` and `FootnoteReference`.
 - **Marks and other parts are tokens**, such as `EmphasisMark`, `Url`, `TaskMark` and `HardBreak`.
 
 ```js
@@ -241,9 +241,9 @@ An element holds all of its text, with its marks and its line break. So a paragr
 
 These differ from CommonMark:
 
-- **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]` and `[^1]`. Inside a link with an address it is text, so `[see a[0]](address)` is one link.
-- **`[[Page]]` is a wiki link.** The next section says more.
-- **At most 64 quotes and list items can be open at once.** Deeper marks are text.
+- **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]`. Inside a link with an address it is text, so `[see a[0]](address)` is one link.
+- **`[[Page]]` is a wiki link, and `[^1]` is a footnote's.** The next sections say more.
+- **At most 64 quotes, list items and footnotes can be open at once.** Deeper marks are text.
 - **A tab belongs to one element.** When it is partly the space after an item's mark, all of it goes there.
 - **`&name;` is an `Entity` with any name.** Textify has no list of the names that exist.
 - **A first line of `---` opens frontmatter.**
@@ -271,6 +271,24 @@ console.log(paragraph.children[0].children.map(e => `${e.kind} ${links.slice(e.f
 
 Textify doesn't look for the page. Your application does that, and decides what an embed shows.
 
+#### Footnotes
+
+`[^1]` is a `FootnoteReference`, and `[^1]: text` starts a `Footnote`. Each has a `Label`:
+
+```js
+const notes = openEditor(module, 'Text[^1].\n\n[^1]: The note.\n\n    More of it.\n', 'markdown')
+const footnote = notes.tree().children.find(e => e.kind === 'Footnote')
+console.log(notes.slice(footnote.children[1].from, footnote.children[1].to)) // 1
+console.log(footnote.children.filter(e => e.kind === 'Paragraph').length) // 2
+```
+
+- **A footnote holds blocks, as a list item does.** Indent them by four spaces or a tab. Text right below its paragraph needs no indentation.
+- **`[^1]` is always a reference**, whether or not the note has a footnote with that label. Look for the `Footnote` in the tree to find out. Upper and lower case are the same on GitHub.
+- **`[^1](address)` is a link.** So is a label with a space in it, such as `[^a b]`, as any `[text]` is.
+- **A blank line with spaces in it, or in a quote, doesn't end a footnote.** On GitHub it does, and what is indented below it becomes code.
+
+Textify doesn't number footnotes, and doesn't read `^[a note in the text]`.
+
 ### Keep older versions
 
 `openVersions` gives a version of the text that never changes. `apply` returns a new version, and the old one can still be read and edited:
@@ -297,7 +315,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 ## Language limitations
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most edits stay local, even at the error itself. Some parse the whole document again, such as typing a quote that no later quote or line break ends, or a `[` in a JSON Lines record. The [spec](docs/pipelines/00008-local-damage-edits/spec.md#what-still-parses-the-whole-document) lists them. JSON Lines is read record by record, though each missing comma is an error. A closing bracket that doesn't fit is usually an error of its own. Text after the outermost value is an error too, but it keeps its syntax.
-- **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough, and Obsidian's wiki links. [Markdown](#markdown) lists the differences. A diagram is read in a fence that opens with exactly ` ```mermaid `. The fence and frontmatter report the same errors as the diagram or the YAML alone.
+- **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough, GitHub's footnotes, and Obsidian's wiki links. [Markdown](#markdown) lists the differences. A diagram is read in a fence that opens with exactly ` ```mermaid `. The fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Frontmatter that is never closed takes the rest of the file.
 - **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.

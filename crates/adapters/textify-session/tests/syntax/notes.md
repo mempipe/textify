@@ -39,3 +39,9 @@ Title
 [c]: https://a.b "d"
 
 [[d#e|f]] ![[g.png]]
+
+h[^1]
+
+[^1]: i
+
+    - j

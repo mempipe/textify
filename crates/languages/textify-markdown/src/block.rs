@@ -1,8 +1,8 @@
-//! Reads one line: which open quotes and items it continues, which it opens,
-//! and what is left.
+//! Reads one line: which open quotes, items and footnotes it continues, which it
+//! opens, and what is left.
 use crate::{Container, Lead, MarkdownToken::*, Mode, Stack, State, inline};
 
-/// Deeper quotes and items are text. Every line can cost as much as this.
+/// Deeper quotes, items and footnotes are text. Every line can cost as much as this.
 pub(crate) const DEEPEST: usize = 64;
 
 fn space(c: u16) -> bool {
@@ -218,7 +218,9 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
         match *container {
             Container::Quote if n < 4 && rest.first() == Some(&62) => quote(&mut at, n, emit),
             Container::Quote => break,
-            Container::Item { .. } if rest.is_empty() => {}
+            Container::Item { .. } | Container::Footnote if rest.is_empty() => {}
+            Container::Footnote if n < 4 => break,
+            Container::Footnote => emit(Lead::Token(Indent), at.take(4)),
             Container::Item { width, .. } => {
                 let width = usize::from(width);
                 if n < width || mode == Mode::Gone && i + 1 == open.len() {
@@ -290,6 +292,17 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
         let container = if rest[0] == 62 {
             quote(&mut at, n, emit);
             Container::Quote
+        } else if let Some(end) = inline::note(rest, 0)
+            && rest.get(end) == Some(&58)
+        {
+            emit(Lead::Token(Indent), at.take(n));
+            for (kind, width) in [(LinkMark, 2), (Label, end - 3), (LinkMark, 2)] {
+                emit(Lead::Token(kind), width);
+                at.mark(width)
+            }
+            let gap = at.space().0;
+            emit(Lead::Token(Indent), at.take(gap));
+            Container::Footnote
         } else if !(rule(rest) || continues && !defined && underline(rest))
             && let Some((width, mark, interrupts)) = marker(rest)
             && (interrupts || !continues)

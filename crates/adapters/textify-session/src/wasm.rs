@@ -163,6 +163,8 @@ fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
                 MarkdownSyntax::Autolink => 31,
                 MarkdownSyntax::WikiLink => 32,
                 MarkdownSyntax::Embed => 33,
+                MarkdownSyntax::Footnote => 34,
+                MarkdownSyntax::FootnoteReference => 35,
                 MarkdownSyntax::Guest(k) => return number(Kind::Node(k.into()), host),
                 MarkdownSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
             };

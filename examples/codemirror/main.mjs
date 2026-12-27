@@ -27,7 +27,7 @@ lazy text is still in the quote
 2. The next item
 
 - [x] ~~Name it~~, see [the notes] or [[Names#Shortlist|the shortlist]]
-- [ ] Write to <team@example.com>
+- [ ] Write to <team@example.com>[^1]
 
 This table is right below its text.
 | Task | Days |
@@ -35,6 +35,10 @@ This table is right below its text.
 | **Design** | 3 |
 
 [the notes]: https://example.com/notes "Notes"
+
+[^1]: Before the review.
+
+    A footnote can have more than one paragraph.
 `,
   mermaid: `---
 title: Launch plan

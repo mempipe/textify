@@ -216,9 +216,19 @@ fn label(s: &[u16], from: usize) -> Option<usize> {
     }
     None
 }
+/// The end of `[^label]`. The label has some text, and no space or brackets.
+pub(crate) fn note(s: &[u16], from: usize) -> Option<usize> {
+    if s.get(from..from + 2) != Some(&[91, 94]) {
+        return None;
+    }
+    let start = from + 2;
+    let ends = |&c: &u16| space(c) || matches!(c, 91 | 93);
+    let end = start + s[start..].iter().position(ends)?;
+    (end > start && s[end] == 93 && s[end - 1] != 92).then_some(end + 1)
+}
 /// What follows a link's text: `(address "title")`, or a label. Gives its end.
 fn target(s: &[u16], from: usize, out: &mut Out) -> Option<usize> {
-    if let Some(end) = label(s, from) {
+    if let Some(end) = label(s, from).filter(|_| note(s, from).is_none()) {
         mark(out, LinkMark, from..from + 1);
         mark(out, Label, from + 1..end - 1);
         mark(out, LinkMark, end - 1..end);
@@ -592,8 +602,19 @@ fn scan(s: &[u16], out: &mut Out) {
                 let image = c == 33;
                 let open = from + usize::from(image);
                 let Some(end) = wiki(s, open) else {
-                    at = open + 1;
-                    brackets.push((from, image, links.len()));
+                    // With an address it is a link.
+                    if let Some(end) = note(s, open)
+                        && (s.get(end) != Some(&40) || target(s, end, &mut vec![]).is_none())
+                    {
+                        at = end;
+                        out.push((Kind::Node(N::FootnoteReference), open..at));
+                        mark(out, LinkMark, open..open + 2);
+                        mark(out, Label, open + 2..at - 1);
+                        mark(out, LinkMark, at - 1..at)
+                    } else {
+                        at = open + 1;
+                        brackets.push((from, image, links.len()))
+                    }
                     continue;
                 };
                 at = end;
