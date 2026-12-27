@@ -209,7 +209,7 @@ fn every_kind_has_its_place_in_the_table() {
     }
     assert_eq!(MarkdownToken::Dashes.id(), 6);
     #[cfg(feature = "mermaid")]
-    let mermaid = 1 + textify_mermaid::MermaidToken::ALL.len();
+    let mermaid = textify_mermaid::MermaidToken::ALL.len();
     #[cfg(not(feature = "mermaid"))]
     let mermaid = 0;
     let yaml = 16 * usize::from(cfg!(feature = "yaml"));

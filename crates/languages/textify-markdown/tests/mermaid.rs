@@ -10,6 +10,14 @@ fn u(s: &str) -> Vec<u16> {
 
 #[test]
 fn a_fenced_diagram_reads_as_it_does_alone() {
+    for (open, close) in [
+        ("```mermaid\n", "```\n"),
+        ("~~~~ mermaid a b \r\n", "~~~~~ \n"),
+    ] {
+        reads_as_it_does_alone(open, close)
+    }
+}
+fn reads_as_it_does_alone(open: &str, close: &str) {
     for diagram in [
         "---\u{a0}\ntitle: plan\n---\u{a0}\nmindmap\nroot\n  a\n\u{a0}%% [foo\n    b\n",
         "---\ntitle: plan\n",
@@ -26,7 +34,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
         "gantt\n  T :a1, 2026-12-01,\n  :1d\n  weekday\n  A :a, b, c, d\n",
     ] {
         let alone = Document::new(Mermaid, &u(diagram));
-        let fenced = Document::new(Markdown, &u(&format!("```mermaid\n{diagram}```\n")));
+        let fenced = Document::new(Markdown, &u(&format!("{open}{diagram}{close}")));
         assert_eq!(fenced.line_count(), alone.line_count() + 2, "{diagram:?}");
         for i in 0..alone.line_count() {
             let (a, f) = (alone.line(i).unwrap().1, fenced.line(i + 1).unwrap().1);
@@ -44,7 +52,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
             let wrapped: Vec<_> = f.tokens.iter().map(|t| (t.kind, t.width)).collect();
             assert_eq!(wrapped, tokens, "{diagram:?}");
         }
-        let fence = "```mermaid\n".len();
+        let fence = open.len();
         let errors: Vec<_> = alone
             .diagnostics()
             .into_iter()
@@ -63,7 +71,7 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
         assert_eq!(reported, errors, "{diagram:?}");
 
         // The tree is the same too, two groups deeper: a heading and the fence.
-        let open = "# Plan\n```mermaid\n";
+        let start = format!("# Plan\n{open}");
         let mut nested = vec![];
         alone.visit_tree(0..alone.width(), &mut |kind, range, depth| {
             let kind = match kind {
@@ -72,27 +80,104 @@ fn a_fenced_diagram_reads_as_it_does_alone() {
                 Kind::Node(k) => Kind::Node(MarkdownSyntax::Guest(k)),
                 Kind::Token(k) => Kind::Token(MarkdownToken::Guest(k)),
             };
-            let range = range.start + open.len()..range.end + open.len();
+            let range = range.start + start.len()..range.end + start.len();
             nested.push((kind, range, depth + 2));
         });
-        for close in ["", "```\nAfter\n"] {
-            let d = Document::new(Markdown, &u(&format!("{open}{diagram}{close}")));
+        for end in [String::new(), format!("{close}After\n")] {
+            let d = Document::new(Markdown, &u(&format!("{start}{diagram}{end}")));
             let mut all = vec![];
             d.visit_tree(0..d.width(), &mut |kind, range, depth| {
                 all.push((kind, range, depth))
             });
             let fence = |e: &&(_, _, _)| e.0 == Kind::Node(MarkdownSyntax::Fence);
-            // The opening line has two tokens.
-            let start = all.iter().position(|e| fence(&e)).unwrap() + 3;
-            let found: Vec<_> = all[start..].iter().take_while(|e| !fence(e)).collect();
+            let opening = all.iter().position(|e| fence(&e)).unwrap() + 1;
+            let found: Vec<_> = all[opening..]
+                .iter()
+                .skip_while(
+                    |e| matches!(e.0, Kind::Token(k) if !matches!(k, MarkdownToken::Guest(_))),
+                )
+                .take_while(|e| !fence(e))
+                .collect();
             assert_eq!(found, nested.iter().collect::<Vec<_>>(), "{diagram:?}");
             let depth = |kind| all.iter().rfind(|e| e.0 == Kind::Node(kind)).unwrap().2;
             assert_eq!(depth(MarkdownSyntax::Fence), 3);
-            if !close.is_empty() {
+            if !end.is_empty() {
                 assert_eq!(depth(MarkdownSyntax::Paragraph), 2);
             }
         }
     }
+}
+/// The tokens of the opening line, and whether the fence holds a diagram.
+fn opening(line: &str) -> (Vec<(MarkdownToken, usize)>, bool) {
+    let d = Document::new(Markdown, &u(&format!("{line}\nmindmap\n  a\n")));
+    let tokens = d.line(0).unwrap().1.tokens.iter();
+    let kind = d.line(2).unwrap().1.syntax.kind;
+    let diagram = matches!(kind, MarkdownSyntax::Guest(_));
+    assert!(diagram || kind == MarkdownSyntax::Code, "{line:?}");
+    (tokens.map(|t| (t.kind, t.width)).collect(), diagram)
+}
+#[test]
+fn a_fence_is_a_diagram_when_its_first_word_says_so() {
+    use MarkdownToken::*;
+    for (line, tokens, diagram) in [
+        ("```mermaid", vec![(CodeFence, 3), (Info, 7)], true),
+        ("```mermaid ", vec![(CodeFence, 3), (Info, 8)], true),
+        (
+            "```mermaid\ttitle=Plan",
+            vec![(CodeFence, 3), (Info, 18)],
+            true,
+        ),
+        (
+            "``` \tmermaid x",
+            vec![(CodeFence, 3), (Indent, 2), (Info, 9)],
+            true,
+        ),
+        ("`````mermaid", vec![(CodeFence, 5), (Info, 7)], true),
+        (
+            "  ~~~mermaid `",
+            vec![(Indent, 2), (CodeFence, 3), (Info, 9)],
+            true,
+        ),
+        ("```Mermaid", vec![(CodeFence, 3), (Info, 7)], false),
+        ("```mermaidx", vec![(CodeFence, 3), (Info, 8)], false),
+        ("```{mermaid}", vec![(CodeFence, 3), (Info, 9)], false),
+        ("```mermaid{a: b}", vec![(CodeFence, 3), (Info, 13)], false),
+        ("```x mermaid", vec![(CodeFence, 3), (Info, 9)], false),
+        ("```", vec![(CodeFence, 3)], false),
+    ] {
+        let (mut found, holds) = opening(line);
+        assert_eq!(found.pop(), Some((Eol, 1)));
+        assert_eq!((found, holds), (tokens, diagram), "{line:?}");
+    }
+}
+/// Only the same mark, at least as many times, closes a diagram. The same goes for
+/// one in a quote, an item or a footnote.
+#[test]
+fn a_diagram_ends_as_code_does() {
+    for (open, inside, close) in [
+        ("```mermaid", ["~~~", "``"], "````"),
+        ("````mermaid x", ["```", "~~~~"], "````  "),
+        ("~~~ mermaid", ["```", "~~"], "  ~~~"),
+    ] {
+        for (first, rest) in [("", ""), ("> ", "> "), ("- ", "  "), ("[^1]: ", "    ")] {
+            let mut text = format!("{first}{open}\n{rest}mindmap\n");
+            for line in inside.iter().chain(&[close, "b"]) {
+                text += &format!("{rest}{line}\n")
+            }
+            let d = Document::new(Markdown, &u(&text));
+            let kind = |i| d.line(i).unwrap().1.syntax.kind;
+            for i in 1..4 {
+                assert!(matches!(kind(i), MarkdownSyntax::Guest(_)), "{text:?}");
+            }
+            assert_eq!(kind(4), MarkdownSyntax::Fence, "{text:?}");
+            assert_eq!(kind(5), MarkdownSyntax::Paragraph, "{text:?}");
+        }
+    }
+}
+/// Each line of a note keeps two of these, also without a diagram.
+#[test]
+fn a_mode_is_at_most_four_bytes() {
+    assert!(size_of::<textify_markdown::Mode>() <= 4)
 }
 /// Without its name, a diagram is code. What follows the fence is the same.
 #[test]

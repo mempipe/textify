@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Read a Mermaid diagram in any fence that names it
@@ -28,7 +28,8 @@ This is [#93](https://github.com/mempipe/textify/issues/93).
 An editor can show a diagram in every fence that names one. This is true when:
 
 - A fence holds a diagram when the first word after its marks is `mermaid`, with
-  backticks or tildes, and with three or more of them. Upper case counts too.
+  backticks or tildes, and with three or more of them. Only lower case counts, so
+  ` ```Mermaid ` is still code.
 - The word ends at a space, a tab or the end of the line. So `mermaidx`, `{mermaid}` and
   `mermaid{theme: dark}` are still code.
 - The diagram ends as code does: at a line with the same mark, and at least as many. In a
@@ -54,12 +55,11 @@ space before the name in about 14,000 files.
 ## Constraints
 
 - **How the others were checked.** Obsidian is 1.15.1, and its rules were read in its
-  code. For GitHub, one public file or more for each of `~~~mermaid`, ` ``` mermaid `,
+  code. For GitHub, one public file for each of `~~~mermaid`, ` ``` mermaid `,
   ` ```mermaid title=… ` and ` ````mermaid ` was rendered, and each had a diagram. The
   space at the end and the upper case were only sent to GitHub's Markdown API. It names
   both as Mermaid, but it doesn't say whether the page draws them.
-- **Upper case follows GitHub.** Obsidian shows ` ```Mermaid ` as code. Someone who types
-  it means a diagram.
+- **Upper case follows Obsidian**, which shows ` ```Mermaid ` as code.
 - Leave out reading what comes after the name, such as `title=Plan`. An application does
   that.
 
