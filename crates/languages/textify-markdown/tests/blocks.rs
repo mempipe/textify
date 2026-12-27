@@ -169,7 +169,9 @@ fn line(source: &str) -> String {
     let text = u(source);
     let mut out = String::new();
     let mut open = 2;
-    for (name, range, depth) in tree(&Document::new(Markdown, &text), 0..text.len()) {
+    let tree = tree(&Document::new(Markdown, &text), 0..text.len());
+    check_shape(&tree, text.len());
+    for (name, range, depth) in tree {
         if depth < 2 {
             continue;
         }
@@ -251,12 +253,13 @@ fn wiki_links() {
             "[[a]][[b]]",
             "WikiLink([[ Target:a ]]) WikiLink([[ Target:b ]])",
         ),
-        // Obsidian drops a bracket here, and shows no wiki link.
-        ("[a][[b]]", "Link([ Text:a ]) WikiLink([[ Target:b ]])"),
         // It wins over an address, and a link can't hold it.
         ("[[a]](b)", "WikiLink([[ Target:a ]]) Text:(b)"),
         ("[[a]]: b", "WikiLink([[ Target:a ]]) Text:: b"),
-        ("[a [[b]] c]", "Text:[a  WikiLink([[ Target:b ]]) Text: c]"),
+        (
+            "[a [[b]] c](d)",
+            "Text:[a  WikiLink([[ Target:b ]]) Text: c](d)",
+        ),
         (
             "[a ![[b]] c](d)",
             "Link([ Text:a  Embed(![[ Target:b ]]) Text: c ] ( Url:d ))",
@@ -264,20 +267,21 @@ fn wiki_links() {
     ] {
         assert_eq!(line(source), expected, "{source}")
     }
-    assert_eq!(
-        show("|a|\n|-|\n|[[b\\|c]]|\n|[[b|c]]|\n")
-            .matches("WikiLink")
-            .count(),
-        1
-    );
     assert!(!show("[[a\nb]]").contains("WikiLink"));
+    let table = show("|a|\n|-|\n|[[b\\|c]]|\n|[[d|e]]|\n");
+    assert!(table.contains(r#"WikiLink "[[b\\|c]]""#), "{table}");
+    assert_eq!(table.matches("WikiLink").count(), 1);
 }
-/// It isn't Obsidian's rule that a link is read before emphasis, but CommonMark's.
+/// Obsidian ends the emphasis in the first, and drops a bracket of the second.
 #[test]
-fn emphasis_does_not_cut_a_wiki_link() {
+fn wiki_links_that_obsidian_breaks() {
     assert_eq!(
         line("*[[a*b]]*"),
         "Emphasis(EmphasisMark:* WikiLink([[ Target:a*b ]]) EmphasisMark:*)"
+    );
+    assert_eq!(
+        line("[a][[b]]"),
+        "Link([ Text:a ]) WikiLink([[ Target:b ]])"
     );
 }
 #[test]
@@ -305,6 +309,23 @@ fn a_link_with_an_address_wins_over_those_without_one() {
         (
             "[![a [b]](c)](d)",
             "Link([ Image(![ Text:a [b] ] ( Url:c )) ] ( Url:d ))",
+        ),
+        // A label is still only a label, whatever is in it.
+        (
+            "[a [b][`c] d](e) `",
+            "Link([ Text:a [b][`c] d ] ( Url:e )) Text: `",
+        ),
+        (
+            "[a [b][```c] `d](e)",
+            "Link([ Text:a [b][```c] `d ] ( Url:e ))",
+        ),
+        (
+            "[a [b][<!--c] d](e) -->",
+            "Link([ Text:a [b][<!--c] d ] ( Url:e )) Text: -->",
+        ),
+        (
+            "[a [b][c](d) e](f)",
+            "Link([ Text:a [b][c](d) e ] ( Url:f ))",
         ),
         // Two links with an address, or two without one, are as before.
         (

@@ -453,40 +453,30 @@ fn entity(s: &[u16], from: usize) -> Option<usize> {
     ((1..=most).contains(&len) && rest.get(end) == Some(&59)).then_some(from + end + 2)
 }
 
-/// A `[` or `![`, with how many runs and elements were found before it.
-struct Bracket {
-    at: usize,
+/// A link or an image, with where its text ends.
+struct Bracketed {
+    start: usize,
+    close: usize,
+    end: usize,
     image: bool,
-    runs: usize,
-    found: usize,
-}
-/// What is known about the ends of marks, so that a text isn't searched for each.
-struct Ends {
-    /// The last run of backticks of each length.
-    ticks: Option<Vec<usize>>,
-    /// From where each of the long sorts of HTML has no more ends.
-    html: [usize; LONG.len()],
 }
 /// The inline syntax of a text, in no order.
 fn scan(s: &[u16], out: &mut Out) {
-    let mut ends = Ends {
-        ticks: None,
-        html: [usize::MAX; LONG.len()],
-    };
-    read(s, 0..s.len(), true, &mut ends, out)
-}
-/// The same for a part of it. Without `bare`, `[text]` and `[text][label]` aren't
-/// links in it.
-fn read(s: &[u16], part: Range<usize>, bare: bool, ends: &mut Ends, out: &mut Out) {
     let mut runs: Vec<Run> = vec![];
-    let mut brackets: Vec<Bracket> = vec![];
-    // A link can't hold another, so this many of the brackets are only text.
-    let mut dead = 0;
-    // This many are before a link that has no address. They can be a link that has
-    // one, and then the other is only text.
-    let mut weak = 0;
-    let mut at = part.start;
-    while at < part.end {
+    // Where each `[` is, and whether it is an image's.
+    let mut brackets: Vec<(usize, bool)> = vec![];
+    // In the order that they end.
+    let mut links: Vec<Bracketed> = vec![];
+    // Where the last link without an address starts, and the last other link. A
+    // link can't hold another, so a `[` that is still open before one is only text.
+    // But a link with an address wins over those without one in it.
+    let (mut bare, mut last) = (0, 0);
+    // The last run of backticks of each length.
+    let mut ticks: Option<Vec<usize>> = None;
+    // Which of the long sorts of HTML have no more ends.
+    let mut endless = [false; LONG.len()];
+    let mut at = 0;
+    while at < s.len() {
         let c = s[at];
         let from = at;
         at += 1;
@@ -520,7 +510,7 @@ fn read(s: &[u16], part: Range<usize>, bare: bool, ends: &mut Ends, out: &mut Ou
                     mark(out, Url, from + 1..at - 1);
                     mark(out, LinkMark, at - 1..at)
                 } else if let Some(sort) = long(s, from) {
-                    if from >= ends.html[sort] {
+                    if endless[sort] {
                         continue;
                     }
                     let (open, close) = LONG[sort];
@@ -531,7 +521,7 @@ fn read(s: &[u16], part: Range<usize>, bare: bool, ends: &mut Ends, out: &mut Ou
                             at = end + close.len();
                             mark(out, Html, from..at)
                         }
-                        None => ends.html[sort] = from,
+                        None => endless[sort] = true,
                     }
                 } else if let Some(end) = tag(s, from) {
                     at = end;
@@ -543,7 +533,7 @@ fn read(s: &[u16], part: Range<usize>, bare: bool, ends: &mut Ends, out: &mut Ou
                     at += 1
                 }
                 let n = at - from;
-                let last = ends.ticks.get_or_insert_with(|| {
+                let last = ticks.get_or_insert_with(|| {
                     let mut last = vec![];
                     let mut i = from;
                     while i < s.len() {
@@ -601,79 +591,82 @@ fn read(s: &[u16], part: Range<usize>, bare: bool, ends: &mut Ends, out: &mut Ou
             33 | 91 if c == 91 || s.get(at) == Some(&91) => {
                 let image = c == 33;
                 let open = from + usize::from(image);
-                if let Some(end) = wiki(s, open) {
-                    at = end;
-                    let kind = if image { N::Embed } else { N::WikiLink };
-                    out.push((Kind::Node(kind), from..at));
-                    mark(out, LinkMark, from..open + 2);
-                    page(s, open + 2..at - 2, out);
-                    mark(out, LinkMark, at - 2..at);
-                    if !image {
-                        dead = brackets.len()
-                    }
-                    continue;
-                }
-                at = open + 1;
-                brackets.push(Bracket {
-                    at: from,
-                    image,
-                    runs: runs.len(),
-                    found: out.len(),
-                })
-            }
-            93 => {
-                let Some(open) = brackets.pop() else {
+                let Some(end) = wiki(s, open) else {
+                    at = open + 1;
+                    brackets.push((from, image));
                     continue;
                 };
-                let outer = brackets.len();
-                let (holds, holds_weak) = (outer < dead, outer < weak);
-                dead = dead.min(outer);
-                weak = weak.min(outer);
-                if !open.image && holds {
+                at = end;
+                let kind = if image { N::Embed } else { N::WikiLink };
+                out.push((Kind::Node(kind), from..at));
+                mark(out, LinkMark, from..open + 2);
+                page(s, open + 2..at - 2, out);
+                mark(out, LinkMark, at - 2..at);
+                if !image {
+                    last = from
+                }
+            }
+            93 => {
+                let Some((start, image)) = brackets.pop() else {
+                    continue;
+                };
+                if !image && start < last {
                     continue;
                 }
-                let text = open.at + 1 + usize::from(open.image);
+                let open = start + 1 + usize::from(image);
                 let found = out.len();
                 let to = target(s, at, out);
+                out.truncate(found);
                 let addressed = to.is_some() && s[at] == 40;
                 // A text alone is a link too, if it can be the label of one.
-                let alone = || label(s, text - 1).filter(|&end| end == at);
+                let alone = || label(s, open - 1).filter(|&end| end == at);
                 let whole = match to {
                     Some(end) if s[at] == 91 && end == at + 2 => alone().map(|_| end),
                     Some(end) => Some(end),
                     None => alone(),
                 };
-                let whole = whole.filter(|_| open.image || addressed || bare && !holds_weak);
-                let Some(end) = whole else {
-                    out.truncate(found);
+                let Some(end) = whole.filter(|_| image || addressed || start >= bare) else {
                     continue;
                 };
-                if !open.image && holds_weak {
-                    // A text is read again at most once, because no link holds this one.
-                    out.drain(open.found..found);
-                    runs.truncate(open.runs);
-                    read(s, text..from, false, ends, out)
-                }
-                pair(&runs[open.runs..], out);
-                runs.truncate(open.runs);
-                let kind = if open.image { N::Image } else { N::Link };
-                out.push((Kind::Node(kind), open.at..end));
-                mark(out, LinkMark, open.at..text);
-                mark(out, LinkMark, from..at);
                 at = end;
-                if open.image {
-                    continue;
+                if !image && addressed {
+                    let inner = links.partition_point(|link| link.start < start);
+                    let inner = links.split_off(inner);
+                    links.extend(inner.into_iter().filter(|link| link.image));
+                    last = start
+                } else if !image {
+                    bare = start
                 }
-                if addressed {
-                    dead = outer
-                } else {
-                    weak = outer
-                }
+                links.push(Bracketed {
+                    start,
+                    close: from,
+                    end,
+                    image,
+                })
             }
             _ => {}
         }
     }
-    pair(&runs, out)
+    // Emphasis is either in the text of a link or around the link, so it needs to
+    // know which links there are.
+    let mut runs = runs.into_iter().peekable();
+    let mut open = vec![];
+    for link in links {
+        let kind = if link.image { N::Image } else { N::Link };
+        let text = link.start + 1 + usize::from(link.image);
+        out.push((Kind::Node(kind), link.start..link.end));
+        mark(out, LinkMark, link.start..text);
+        mark(out, LinkMark, link.close..link.close + 1);
+        target(s, link.close + 1, out);
+        while let Some(run) = runs.next_if(|run| run.at < link.close) {
+            open.push(run)
+        }
+        let inside = open.partition_point(|run: &Run| run.at < link.start);
+        pair(&open[inside..], out);
+        open.truncate(inside)
+    }
+    open.extend(runs);
+    pair(&open, out)
 }
 
 /// Text that is in pieces, because each line can start with marks.

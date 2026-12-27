@@ -29,11 +29,7 @@ The link with the address wins, as in Obsidian, also when `c` is defined. So the
 is one rule for `[b]`, `[b][]` and `[b][c]`: they have no address, and give way to a
 link that has one. CommonMark differs only when `c` is defined.
 
-The text of such a link is read a second time, without links that have no address.
-Emphasis has to be read again too, because it can now go over the brackets, as in
-`[*a [b* c]](address)`. No text is read more than twice, because a link can't be in
-another. The other way was to remove only the inner link. That is less code, and
-gets this emphasis wrong.
+D4 says how it is read.
 
 ### D3 — An image's text can hold a wiki link
 
@@ -43,3 +39,24 @@ gets this emphasis wrong.
 
 It may, as it may hold an ordinary link. An application that shows the image uses
 only the text in it, and an editor can mark the link.
+
+### D4 — Emphasis is paired when all links are known
+
+Proposed: awaiting operator approval.
+
+A link without an address can stop being one, when a link around it turns out to
+have an address. Emphasis depends on this. In `[*a [b* c]](address)` it goes over the
+inner brackets only because they aren't a link. So the text is read once, links that
+lose are dropped, and `*`, `_` and `~` are paired after that.
+
+A label stays a label when its link loses. In `[a [b][c](x) d](y)` the `(x)` follows a
+label, so it is text, and the whole is one link to `y`. CommonMark reads a link to `x`
+in it when `c` isn't defined.
+
+Two other ways were rejected:
+
+- **Read the text of the outer link again, without the inner links.** This was built
+  first. The second time, marks in a label were seen that the first time had passed
+  over. This gave a link in a link, elements that ended after their parent, and a
+  crash.
+- **Remove only the inner link.** This gets the emphasis above wrong.
