@@ -225,10 +225,10 @@ moon run codemirror:start
 
 ### Markdown
 
-Textify reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), and tables, task lists and strikethrough as [GFM](https://github.github.com/gfm/) does. The tree has an element for each of these:
+Textify reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), and tables, task lists and strikethrough as [GFM](https://github.github.com/gfm/) does. It reads [wiki links](#wiki-links) as Obsidian does. The tree has an element for each of these:
 
 - **Blocks:** `Heading`, `SetextHeading`, `Paragraph`, `Quote`, `List`, `OrderedList`, `Item`, `Table`, `HtmlBlock`, `Rule` and `Definition`. A fence is a `Branch`. Each line of indented code is an `Indented`.
-- **Inside a line:** `Strong`, `Emphasis`, `Strikethrough`, `CodeSpan`, `Link`, `Image` and `Autolink`.
+- **Inside a line:** `Strong`, `Emphasis`, `Strikethrough`, `CodeSpan`, `Link`, `Image`, `Autolink`, `WikiLink` and `Embed`.
 - **Marks and other parts are tokens**, such as `EmphasisMark`, `Url`, `TaskMark` and `HardBreak`.
 
 ```js
@@ -241,7 +241,8 @@ An element holds all of its text, with its marks and its line break. So a paragr
 
 These differ from CommonMark:
 
-- **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]`, `[^1]` and the inside of `[[a]]`. A link can't hold another, so in `[see a[0]](address)` only `[0]` is one.
+- **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]` and `[^1]`. Inside a link with an address it is text, so `[see a[0]](address)` is one link.
+- **`[[Page]]` is a wiki link.** The next section says more.
 - **At most 64 quotes and list items can be open at once.** Deeper marks are text.
 - **A tab belongs to one element.** When it is partly the space after an item's mark, all of it goes there.
 - **`&name;` is an `Entity` with any name.** Textify has no list of the names that exist.
@@ -250,6 +251,25 @@ These differ from CommonMark:
 - **Only `\n` ends a line**, also after a `\r`. A `\r` alone doesn't.
 
 [`tests/commonmark.rs`](crates/languages/textify-markdown/tests/commonmark.rs) checks every official example, and lists the 10 of 652 that are read differently.
+
+#### Wiki links
+
+`[[Page#Heading|Alias]]` is a `WikiLink`, and `![[Page]]` is an `Embed`. Textify reads them as Obsidian does. This shows the parts of one:
+
+```js
+const links = openEditor(module, '[[Page#Heading|Alias]]', 'markdown')
+const [paragraph] = links.tree().children
+console.log(paragraph.children[0].children.map(e => `${e.kind} ${links.slice(e.from, e.to)}`))
+// ['LinkMark [[', 'Target Page', 'LinkMark #', 'Fragment Heading', 'LinkMark |', 'Text Alias', 'LinkMark ]]']
+```
+
+- **A part that is empty has no token.** `[[#Heading]]` has no `Target`, and `[[Page]]` has only a `Target`. `[[]]` isn't a wiki link.
+- **The parts are plain text.** A `Fragment` is all that follows the first `#`, such as `One#Two` or `^block`. A part keeps the spaces around it, which Obsidian ignores in a page's name.
+- **In a table, write `[[Page\|Alias]]`.** The `\|` is one mark.
+- **A wiki link wins over an address after it.** So `[[Page]](address)` is a wiki link and then text. GitHub reads that as a link to `address`, and package READMEs sometimes use it.
+- **It also wins over emphasis**, as any link does in CommonMark. In `*[[a*b]]*` Obsidian lets the emphasis end inside the link.
+
+Textify doesn't look for the page. Your application does that, and decides what an embed shows.
 
 ### Keep older versions
 
@@ -277,7 +297,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 ## Language limitations
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most edits stay local, even at the error itself. Some parse the whole document again, such as typing a quote that no later quote or line break ends, or a `[` in a JSON Lines record. The [spec](docs/pipelines/00008-local-damage-edits/spec.md#what-still-parses-the-whole-document) lists them. JSON Lines is read record by record, though each missing comma is an error. A closing bracket that doesn't fit is usually an error of its own. Text after the outermost value is an error too, but it keeps its syntax.
-- **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough. [Markdown](#markdown) lists the differences. A diagram is read in a fence that opens with exactly ` ```mermaid `. The fence and frontmatter report the same errors as the diagram or the YAML alone.
+- **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough, and Obsidian's wiki links. [Markdown](#markdown) lists the differences. A diagram is read in a fence that opens with exactly ` ```mermaid `. The fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Frontmatter that is never closed takes the rest of the file.
 - **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.

@@ -26,7 +26,7 @@ lazy text is still in the quote
    \`\`\`
 2. The next item
 
-- [x] ~~Name it~~, see [the notes]
+- [x] ~~Name it~~, see [the notes] or [[Names#Shortlist|the shortlist]]
 - [ ] Write to <team@example.com>
 
 This table is right below its text.

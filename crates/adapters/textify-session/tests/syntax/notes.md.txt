@@ -150,6 +150,19 @@
 335..336 markdown.Text < markdown.Definition < markdown.Branch < markdown.Document
 336..339 markdown.Title < markdown.Definition < markdown.Branch < markdown.Document
 339..340 markdown.Eol < markdown.Definition < markdown.Branch < markdown.Document
+340..341 markdown.Eol < markdown.Trivia < markdown.Branch < markdown.Document
+341..343 markdown.LinkMark < markdown.WikiLink < markdown.Paragraph < markdown.Branch < markdown.Document
+343..344 markdown.Target < markdown.WikiLink < markdown.Paragraph < markdown.Branch < markdown.Document
+344..345 markdown.LinkMark < markdown.WikiLink < markdown.Paragraph < markdown.Branch < markdown.Document
+345..346 markdown.Fragment < markdown.WikiLink < markdown.Paragraph < markdown.Branch < markdown.Document
+346..347 markdown.LinkMark < markdown.WikiLink < markdown.Paragraph < markdown.Branch < markdown.Document
+347..348 markdown.Text < markdown.WikiLink < markdown.Paragraph < markdown.Branch < markdown.Document
+348..350 markdown.LinkMark < markdown.WikiLink < markdown.Paragraph < markdown.Branch < markdown.Document
+350..351 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+351..354 markdown.LinkMark < markdown.Embed < markdown.Paragraph < markdown.Branch < markdown.Document
+354..359 markdown.Target < markdown.Embed < markdown.Paragraph < markdown.Branch < markdown.Document
+359..361 markdown.LinkMark < markdown.Embed < markdown.Paragraph < markdown.Branch < markdown.Document
+361..362 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
 errors
 98..98 mermaid.MissingEnd
 138..138 mermaid.MissingClose
