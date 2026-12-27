@@ -574,16 +574,29 @@ fn gfm() {
     };
     check(GFM, wanted, &[])
 }
+fn all(d: &Document<Markdown>) -> Vec<(ElementKind<Markdown>, Range<usize>, usize)> {
+    let mut out = vec![];
+    d.visit_tree(0..d.width(), &mut |kind, range, depth| {
+        out.push((kind, range, depth))
+    });
+    out
+}
+#[test]
+fn a_byte_order_mark_only_moves_the_tree() {
+    for (number, _, markdown, _) in examples(COMMONMARK) {
+        let mut text: Vec<u16> = markdown.encode_utf16().collect();
+        let mut moved = all(&Document::new(Markdown, &text));
+        for (kind, range, _) in &mut moved {
+            *range = range.start + usize::from(*kind != Kind::Document)..range.end + 1
+        }
+        moved.insert(1, (Kind::Token(T::Indent), 0..1, 1));
+        text.insert(0, 0xfeff);
+        assert_eq!(all(&Document::new(Markdown, &text)), moved, "{number}")
+    }
+}
 /// Taking out any unit and putting it back gives the same tree as a new parse.
 #[test]
 fn edited_examples() {
-    let all = |d: &Document<Markdown>| {
-        let mut out = vec![];
-        d.visit_tree(0..d.width(), &mut |kind, range, depth| {
-            out.push((kind, range, depth))
-        });
-        out
-    };
     for (number, _, markdown, _) in examples(COMMONMARK) {
         let text: Vec<u16> = markdown.encode_utf16().collect();
         let d = Document::new(Markdown, &text);

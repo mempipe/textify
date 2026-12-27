@@ -43,7 +43,8 @@ pub enum MarkdownToken {
     QuoteMark,
     /// The `-` or `1.` of an item.
     ListMark,
-    /// Space before or after a mark, or at the start of a line.
+    /// Space before or after a mark, or at the start of a line. Also a byte order
+    /// mark at the start of the file.
     Indent,
     /// A paragraph's text after its first line. The tree has it as `Text`.
     More,
@@ -714,6 +715,10 @@ impl Lexer for Markdown {
         }
     }
     fn lex(self, src: &[u16], state: &mut State, out: &mut TokenSink<MarkdownToken>) {
+        // A byte order mark takes no column.
+        let bom = usize::from(state.mode == Mode::Start && src.first() == Some(&0xfeff));
+        out.emit(Indent, bom);
+        let src = &src[bom..];
         let s = src
             .strip_suffix(&[13, 10])
             .or_else(|| src.strip_suffix(&[10]))
