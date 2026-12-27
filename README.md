@@ -246,7 +246,7 @@ These differ from CommonMark:
 - **At most 64 quotes and list items can be open at once.** Deeper marks are text.
 - **A tab belongs to one element.** When it is partly the space after an item's mark, all of it goes there.
 - **`&name;` is an `Entity` with any name.** Textify has no list of the names that exist.
-- **A first line of `---` opens frontmatter.**
+- **A first line of `---` opens frontmatter**, if a later line of `---` closes it.
 - **`---` or `===` right below a definition that is longer than a line** becomes part of the definition. What follows is then in a `Branch`, as if below a heading. Put a blank line between them to avoid it.
 - **Only `\n` ends a line**, also after a `\r`. A `\r` alone doesn't.
 
@@ -299,7 +299,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most edits stay local, even at the error itself. Some parse the whole document again, such as typing a quote that no later quote or line break ends, or a `[` in a JSON Lines record. The [spec](docs/pipelines/00008-local-damage-edits/spec.md#what-still-parses-the-whole-document) lists them. JSON Lines is read record by record, though each missing comma is an error. A closing bracket that doesn't fit is usually an error of its own. Text after the outermost value is an error too, but it keeps its syntax.
 - **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough, and Obsidian's wiki links. [Markdown](#markdown) lists the differences. A diagram is read in a fence that opens with exactly ` ```mermaid `. The fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
-  - Frontmatter that is never closed takes the rest of the file.
+  - Without a line that closes it, there is no frontmatter, and the first `---` is a `Rule`.
 - **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.
   - It reads block mappings and sequences, comments, `---` and `...`, block scalars (`|` and `>`), and plain and quoted scalars that end on their line.
   - A flow collection such as `{a: [1, 2]}` is split into tokens, with no tree inside it.

@@ -105,6 +105,8 @@ impl<L: Language> Piece for Arc<Line<L>> {
 pub struct Document<L: Language> {
     language: L,
     root: Seq<Arc<Line<L>>>,
+    /// How many lines [mark](Lexer::marks).
+    marked: usize,
     green: Green<L>,
     cache: Arc<Mutex<Cache<L::Token>>>,
     pub rebuilt: usize,
@@ -112,6 +114,9 @@ pub struct Document<L: Language> {
     /// What the last edit parsed again, as a range of this text. An element that
     /// doesn't touch it is as before, though what encloses it can differ.
     pub changed: std::ops::Range<usize>,
+}
+fn opening<L: Lexer>(lexer: L, first: &[u16], marked: usize) -> L::State {
+    lexer.start(first, marked > usize::from(lexer.marks(first)))
 }
 fn scan<L: Language>(
     lang: L,
@@ -160,10 +165,13 @@ impl<L: Language> Document<L> {
     pub fn new(language: L, source: &[u16]) -> Self {
         let mut cache = Cache::default();
         let mut temp = TokenSink::default();
-        let mut state = Default::default();
-        let mut lines = Vec::with_capacity(source.len() / 16);
+        let rows: Vec<_> = source.split_inclusive(|&c| c == 10).collect();
+        let lexer = language.lexer();
+        let marked = rows.iter().filter(|row| lexer.marks(row)).count();
+        let mut state = opening(lexer, rows.first().copied().unwrap_or_default(), marked);
+        let mut lines = Vec::with_capacity(rows.len());
         let mut pack = Pack::new(source);
-        for line in source.split_inclusive(|&c| c == 10) {
+        for line in rows {
             lines.push(scan(
                 language,
                 (line, pack.take(line.len())),
@@ -178,6 +186,7 @@ impl<L: Language> Document<L> {
         Self {
             language,
             root: bulk(&lines),
+            marked,
             green,
             cache: Arc::new(Mutex::new(cache)),
             rebuilt: lines.len(),
@@ -268,8 +277,9 @@ impl<L: Language> Document<L> {
             return;
         }
         let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
-        let state = last.map_or_else(Default::default, |(_, row)| row.after.clone());
-        if let Some(kind) = self.language.lexer().end(&state) {
+        let lexer = self.language.lexer();
+        let state = last.map_or_else(|| opening(lexer, &[], 0), |(_, row)| row.after.clone());
+        if let Some(kind) = lexer.end(&state) {
             assert!(kind.is_error(), "only an error can take no width");
             f(kind, end..end)
         }
@@ -320,13 +330,8 @@ impl<L: Language> Document<L> {
         if first == count && count > 0 && self.line(count - 1)?.1.source.last() != Some(&10) {
             first -= 1
         }
-        let mut state = if first == 0 {
-            Default::default()
-        } else {
-            self.line(first - 1)?.1.after.clone()
-        };
         let mut middle = Vec::new();
-        let start = if let Some((start, row)) = self.line(first) {
+        let mut start = if let Some((start, row)) = self.line(first) {
             middle.extend_from_slice(&row.source[..range.start - start]);
             start
         } else {
@@ -340,11 +345,46 @@ impl<L: Language> Document<L> {
             middle.extend_from_slice(&row.source[range.end - at..]);
             end += 1
         }
+        let lexer = self.language.lexer();
+        let old = |i| &*self.line(i).unwrap().1.source;
+        let rows: Vec<_> = middle.split_inclusive(|&c| c == 10).collect();
+        // Without marked lines, as in most languages, this looks at none.
+        let cut = (first..end)
+            .filter(|&i| lexer.marks(old(i)))
+            .take(self.marked)
+            .count();
+        let added = rows.iter().filter(|row| lexer.marks(row)).count();
+        let marked = self.marked - cut + added;
+        let top = if first > 0 {
+            old(0)
+        } else if let Some(row) = rows.first() {
+            row
+        } else if end < count {
+            old(end)
+        } else {
+            &[]
+        };
+        let mut state = opening(lexer, top, marked);
         let mut changed = vec![];
         let mut temp = TokenSink::default();
         let mut cache = self.cache.lock().unwrap();
+        if first > 0 && state == self.line(0)?.1.before {
+            state = self.line(first - 1)?.1.after.clone()
+        } else {
+            for i in 0..first {
+                let source = &self.line(i)?.1.source;
+                changed.push(scan(
+                    self.language,
+                    (source, source.clone()),
+                    &mut state,
+                    &mut cache,
+                    &mut temp,
+                ))
+            }
+            (first, start) = (0, 0)
+        }
         let mut pack = Pack::new(&middle);
-        for line in middle.split_inclusive(|&c| c == 10) {
+        for line in rows {
             changed.push(scan(
                 self.language,
                 (line, pack.take(line.len())),
@@ -370,7 +410,7 @@ impl<L: Language> Document<L> {
         drop(cache);
         let (rebuilt, suffix) = (changed.len(), count - end);
         // What the edit did to a block can show at both ends of it.
-        let (mut start, mut reach) = (start, 0);
+        let mut reach = 0;
         if L::BLOCKS {
             let joins = |i| self.line(i).is_some_and(|(_, row)| row.joins());
             let mut last = end;
@@ -425,6 +465,7 @@ impl<L: Language> Document<L> {
         Some(Self {
             language: self.language,
             root,
+            marked,
             green,
             cache: self.cache.clone(),
             rebuilt,

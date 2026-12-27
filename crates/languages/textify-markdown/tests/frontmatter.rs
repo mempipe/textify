@@ -92,6 +92,31 @@ fn frontmatter_opens_on_the_first_line_only() {
     }
 }
 #[test]
+fn frontmatter_needs_a_line_that_closes_it() {
+    for source in ["---\n# Heading\n", "\u{feff}--- \n# Heading\n----\n"] {
+        assert_eq!(kinds(source)[..2], [Rule, Heading], "{source:?}")
+    }
+    assert_eq!(kinds("---"), [Rule]);
+    // The first such line closes it, whatever is above.
+    for close in ["---", "---\t \r"] {
+        let kinds = kinds(&format!("---\n# note\n\n{close}\n# Heading\n---\n"));
+        assert_eq!((kinds[0], kinds[3]), (Delimiter, Delimiter), "{close:?}");
+        assert_eq!(kinds[4..], [Heading, Rule], "{close:?}");
+    }
+}
+#[test]
+fn closing_frontmatter_reads_no_line_below_it_again() {
+    let body = "# Heading\n\ntext\n".repeat(1000);
+    let open = Document::new(Markdown, &u(&format!("---\na: 1\n--\n{body}")));
+    let at = "---\na: 1\n--".len();
+    let closed = open.edit(at..at, &u("-")).unwrap();
+    assert_eq!(closed.line(0).unwrap().1.syntax.kind, Delimiter);
+    assert_eq!(closed.rebuilt, 3);
+    let again = closed.edit(at..at + 1, &[]).unwrap();
+    assert_eq!(again.line(0).unwrap().1.syntax.kind, Rule);
+    assert_eq!(again.rebuilt, 3);
+}
+#[test]
 fn a_byte_order_mark_is_skipped_only_at_the_start() {
     let front = kinds("---\na: 1\n---\n# Heading\n");
     assert_eq!(kinds("\u{feff}---\na: 1\n---\n# Heading\n"), front);
