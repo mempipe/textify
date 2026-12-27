@@ -32,20 +32,22 @@ true when:
 
 - **Wiki links are read as Obsidian reads them.** It made them popular, so it is the
   standard here. A test lists the cases that were checked, and the version of
-  Obsidian. The cases below were checked in 1.15.1.
+  Obsidian. The empty parts, the brackets, the tables and the addresses below were
+  checked in 1.15.1.
 - `[[…]]` and `![[…]]` are elements of their own, and the two can be told apart.
 - The target, the fragment after the first `#`, and the alias after `|` each have an
   exact range. In `[[Page#One#Two|Alias]]` the fragment is `One#Two`.
 - `[[#Heading]]` works. It has no target.
 - `[[Page#]]`, `[[Page|]]`, `[[#]]` and `[[|a]]` are wiki links, and `[[]]` isn't.
-- A wiki link may hold single brackets, as in `[[Notes [2024]]]`.
+- A wiki link may hold single brackets, as in `[[Notes [2024] draft]]`.
 - In a table, `[[Page\|Alias]]` has an alias, as in Obsidian. A `|` without the
   `\` ends the cell, as it does today.
 - They are found wherever a link is: in emphasis, headings, items, quotes and table
   cells. They aren't found in code, HTML comments, addresses and titles.
 - An incomplete one, such as `[[Page`, doesn't change how the text after it is read.
 - **A wiki link wins over an address after it.** `[[Page]](address)` is a wiki link,
-  then text. In `[see [[Page]]](address)` the wiki link is the only link.
+  then text. In `[see [[Page]]](address)` the wiki link is the only link, as
+  in Obsidian's editor. Its Reading view makes a second link of `see`.
 - **An ordinary link with an address wins over single brackets in its text.** So
   `[fetch(url[, options])](#fetch)` is one link. `[a [b](x) c](y)` stays as it is,
   because the inner link has an address too.
