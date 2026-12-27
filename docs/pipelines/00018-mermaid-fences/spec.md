@@ -12,24 +12,23 @@ the plain ` ```mermaid `.
   of `Info`, and what comes after it, such as `title=Plan`, from the same token.
 - An application that looked for `MermaidFence` looks for a line of the diagram, or reads
   `Info`. Nothing is published yet, so this breaks nobody.
+- An opening line has one token more, which takes time. A copy that kept `MermaidFence`
+  for the plain form opened notes as fast as `main`. This one takes about 20 ns more for
+  each diagram in WebAssembly. That is 2% for a note of nothing but diagrams of one topic,
+  and less for longer ones. The intent asks for no more time than on `main`, so approving
+  this decision accepts that.
 - The other way was to keep `MermaidFence` for the plain form only. A fence would then
-  have two forms, for no gain.
+  have two forms, to save those 20 ns.
 
-### D2 — A fence is remembered in one byte, and a table's columns in another
+### D2 — A diagram's fence is remembered in one byte
 
 Proposed: awaiting operator approval.
 
 An open diagram now has to remember its marks, as open code does. Kept simply, that grew
 the state of every line in a note, also in notes without a diagram. In WebAssembly, a
-note of 100,000 lines took 2 to 7% more memory.
+note of 100,000 lines took 2 to 7% more memory. With one byte for it, the state is as
+large as before.
 
-So a fence has one byte, and a paragraph counts the columns of its last line in one byte
-instead of two. The state is as large as before. The cost is at sizes that nobody writes:
-
-- A fence of more than 127 marks closes at 127.
-- A table's first two lines must have the same number of columns. From 255 columns, they
-  count as the same.
-
-Both limits were 65,535 before. A longer fence or a wider table is still read. In 21,327
-Markdown files on one machine, the longest of 168,580 fences has 13 marks, and the widest
-table has fewer than 20 columns.
+One byte holds up to 127 marks. **A fence of more is code, also if it names Mermaid**, as
+it is on `main`. So nothing below it is read wrongly. In 21,327 Markdown files on one
+machine, the longest of 168,580 fences has 13 marks.

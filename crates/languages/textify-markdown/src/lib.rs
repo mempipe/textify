@@ -31,7 +31,7 @@ use textify_syntax::{
 mod block;
 mod inline;
 mod punctuation;
-pub use block::{Fence, HtmlEnd};
+pub use block::HtmlEnd;
 #[cfg(feature = "yaml")]
 use textify_yaml::{YamlSyntax, YamlToken as Y};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -290,6 +290,7 @@ pub type Front = ();
 const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
 #[cfg(not(feature = "yaml"))]
 const OPENED: Mode = Mode::Front(());
+/// Each line keeps two of these, so they stay at four bytes.
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
 pub enum Mode {
     /// Before the first line.
@@ -305,24 +306,27 @@ pub enum Mode {
     /// After that, a blank line. The item can't hold anything now.
     Gone,
     Paragraph {
-        /// The cells of its last line, if that can be a table's header.
-        cells: u8,
+        /// The cells of its last line, if that can be a table's header. It is a
+        /// `u16`, but as one it would make this larger.
+        cells: [u8; 2],
         /// Whether each line so far is a definition. A line below them doesn't
         /// make them a heading.
         defined: bool,
     },
     Table,
-    Code(Fence),
+    /// The marks that opened it, which are negative for `~`.
+    Code(i16),
     Html(HtmlEnd),
     #[cfg(feature = "mermaid")]
-    Mermaid(Fence, textify_mermaid::LexerState),
+    /// The same marks. A fence of more than fit is code.
+    Mermaid(i8, textify_mermaid::LexerState),
 }
 impl Mode {
-    fn fence(self) -> Option<Fence> {
+    fn fence(self) -> Option<i16> {
         match self {
             Self::Code(fence) => Some(fence),
             #[cfg(feature = "mermaid")]
-            Self::Mermaid(fence, _) => Some(fence),
+            Self::Mermaid(fence, _) => Some(fence.into()),
             _ => None,
         }
     }

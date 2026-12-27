@@ -573,9 +573,8 @@ fn a_token_leaves_out_the_marks_of_later_lines() {
 #[test]
 fn long_marks_are_whole() {
     let line = |n, text: &str| format!("{}{text}", "`".repeat(n));
-    // Lines remember up to 127 marks of a fence.
-    for (open, shorter) in [(127, 126), (300, 126)] {
-        let code = [line(open, "\n"), line(shorter, "\n"), line(open, "")].concat();
+    for open in ["\n", "mermaid\n"] {
+        let code = [line(256, open), line(255, "\n"), line(256, "")].concat();
         assert_eq!(show(&code).matches("Fence ").count(), 2);
     }
     let span = line(64, "a") + &line(64, "");
@@ -584,6 +583,8 @@ fn long_marks_are_whole() {
         .map(|cell| cell.repeat(70_000))
         .join("\n");
     assert_eq!(show(&table).matches("TableRow").count(), 1);
+    let uneven = "|a".repeat(255) + "\n" + &"|-".repeat(256);
+    assert!(!show(&uneven).contains("Table"));
 }
 /// A diagram that its quote ends has its error before the next line's marks.
 #[cfg(feature = "mermaid")]

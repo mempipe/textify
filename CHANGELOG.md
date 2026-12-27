@@ -43,7 +43,7 @@ A line language no longer has a `Parser`. It implements `Lexer` and `Language`.
 
 Markdown has another tree. Quotes, lists, items, paragraphs, tables and what is inside them are elements, and `---` or `===` under text makes it a heading. Code that reads Markdown's lines or names must be checked.
 
-- In JavaScript, `openFencedMarkdown` is gone. `openEditor` reads the diagrams of a note. A fence holds one when the first word after its marks is `mermaid`, in lower case. Read any other block yourself. In the tree, its fence is a `Branch`. The language is the first word of the `Info` token, and the text is the `Code` and `Eol` tokens outside the `Fence` elements.
+- In JavaScript, `openFencedMarkdown` is gone. `openEditor` reads the diagrams of a note. A fence holds one when the first word after its marks is `mermaid`, in lower case and before a space, a tab or the end of the line. Read any other block yourself. In the tree, its fence is a `Branch`. The language is the first word of the `Info` token, and the text is the `Code` and `Eol` tokens outside the `Fence` elements.
 - In Rust, `textify-adapter` has only WebAssembly exports now. Use `textify-syntax` and the language crates. `OutlineWire` and the `measure` feature are gone.
 - The modules of `textify-adapter` no longer export `replace_label`, `dump_ptr` and `walk`. Use `openOutline` to edit a label, and `tree()` of `openEditor` to read the whole tree. `outline_stat` and `json_stat` no longer give the width.
 - In Rust, `Language::place` also gets the lexer's state after the line.

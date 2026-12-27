@@ -21,7 +21,8 @@
 - **The minimum Rust version:** `cargo +1.88 test --workspace --exclude textify-yrs --locked`.
 - **Real files:** 21,327 Markdown files, with 128 diagrams, have the same tree and errors
   as on `main`, except that `MermaidFence` is now a `CodeFence` and an `Info`. This was
-  done once, and no test keeps it.
+  done once, and no test keeps it. The intent's 21,352 files and 129 diagrams are a separate
+  count, which also took files that end in `.markdown`.
 - **Speed, memory and size:** the results are in
   [#108](https://github.com/mempipe/textify/pull/108).
 
