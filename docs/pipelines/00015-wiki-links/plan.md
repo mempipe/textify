@@ -19,7 +19,8 @@
 - **Every check in the repository:** `moon check --all`.
 - **The minimum Rust version:** `cargo +1.88 test --workspace --exclude textify-yrs --locked`.
 - **Random text:** a million short texts, most of it brackets and other marks. Each
-  tree was whole, and no link was in a link. In 300,000 of them, every difference from
+  tree was whole, and no link was in a link. An autolink such as `<https://a.b>` wasn't
+  counted: it can be in a link, as in cmark and on `main`. In 300,000 of them, every difference from
   `main` was a wiki link or an address that wins. This was done once, and no test
   keeps it.
 - **Text made to be slow:** 42 forms such as `[[a`, `[a [b](` and `[a [b]](u)`, each
