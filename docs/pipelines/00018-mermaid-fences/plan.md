@@ -19,7 +19,7 @@
   `~`, `` ` ``, `mermaid` and `~~~ mermaid a`.
 - **Every check in the repository:** `moon check --all`.
 - **The minimum Rust version:** `cargo +1.88 test --workspace --exclude textify-yrs --locked`.
-- **Real files:** 21,327 Markdown files, with 128 diagrams, have the same tree and errors
+- **Real files:** 21,328 Markdown files, with 128 diagrams, have the same tree and errors
   as on `main`, except that `MermaidFence` is now a `CodeFence` and an `Info`. This was
   done once, and no test keeps it. The intent's 21,352 files and 129 diagrams are a separate
   count, which also took files that end in `.markdown`.
