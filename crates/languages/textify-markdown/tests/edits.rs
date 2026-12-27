@@ -55,6 +55,7 @@ const SOURCES: &[&str] = &[
     "\u{feff}---\na: 1\n---\n\u{feff}# A\ntext\n",
     "\u{feff}# A\n\u{feff}\n## B\n",
     "---\n# A\n\n- b\n--\n    c\n\n---\n# D\n---\n",
+    "\u{feff}---\r\n# A\n--- \t\r\n---",
     "---\n\n# A\n```\nb\n--\n```\n",
     "a\n# A\n\n### B\nb\n```js\n# c\n\nd\n```\n\n## C\n```mermaid\nmindmap\n\n  r\n    s\n```\n# D\n```\n\ne\n",
 ];

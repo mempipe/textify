@@ -90,9 +90,14 @@ impl<K> TokenSink<K> {
 pub trait Lexer: Copy {
     type Kind: TokenKind;
     type State: Clone + Default + Eq;
-    /// The state before the first line. Only this can depend on lines further
-    /// down. Every edit asks for it again, and pays for the lines it reads.
-    fn start<'a>(self, _lines: impl Iterator<Item = &'a [u16]>) -> Self::State {
+    /// Whether the state before the first line can depend on this one. Only the
+    /// text of the line can decide this. A document keeps count of these lines.
+    fn marks(self, _line: &[u16]) -> bool {
+        false
+    }
+    /// The state before the first line, and whether any line below it
+    /// [marks](Self::marks). An empty document has an empty first line.
+    fn start(self, _first: &[u16], _marked: bool) -> Self::State {
         Default::default()
     }
     fn lex(self, line: &[u16], state: &mut Self::State, out: &mut TokenSink<Self::Kind>);

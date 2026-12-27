@@ -105,6 +105,8 @@ impl<L: Language> Piece for Arc<Line<L>> {
 pub struct Document<L: Language> {
     language: L,
     root: Seq<Arc<Line<L>>>,
+    /// How many lines [mark](Lexer::marks).
+    marked: usize,
     green: Green<L>,
     cache: Arc<Mutex<Cache<L::Token>>>,
     pub rebuilt: usize,
@@ -112,6 +114,9 @@ pub struct Document<L: Language> {
     /// What the last edit parsed again, as a range of this text. An element that
     /// doesn't touch it is as before, though what encloses it can differ.
     pub changed: std::ops::Range<usize>,
+}
+fn opening<L: Lexer>(lexer: L, first: &[u16], marked: usize) -> L::State {
+    lexer.start(first, marked > usize::from(lexer.marks(first)))
 }
 fn scan<L: Language>(
     lang: L,
@@ -160,10 +165,13 @@ impl<L: Language> Document<L> {
     pub fn new(language: L, source: &[u16]) -> Self {
         let mut cache = Cache::default();
         let mut temp = TokenSink::default();
-        let mut state = language.lexer().start(source.split_inclusive(|&c| c == 10));
-        let mut lines = Vec::with_capacity(source.len() / 16);
+        let rows: Vec<_> = source.split_inclusive(|&c| c == 10).collect();
+        let lexer = language.lexer();
+        let marked = rows.iter().filter(|row| lexer.marks(row)).count();
+        let mut state = opening(lexer, rows.first().copied().unwrap_or_default(), marked);
+        let mut lines = Vec::with_capacity(rows.len());
         let mut pack = Pack::new(source);
-        for line in source.split_inclusive(|&c| c == 10) {
+        for line in rows {
             lines.push(scan(
                 language,
                 (line, pack.take(line.len())),
@@ -178,6 +186,7 @@ impl<L: Language> Document<L> {
         Self {
             language,
             root: bulk(&lines),
+            marked,
             green,
             cache: Arc::new(Mutex::new(cache)),
             rebuilt: lines.len(),
@@ -269,10 +278,7 @@ impl<L: Language> Document<L> {
         }
         let last = self.line_count().checked_sub(1).and_then(|i| self.line(i));
         let lexer = self.language.lexer();
-        let state = last.map_or_else(
-            || lexer.start(std::iter::empty()),
-            |(_, row)| row.after.clone(),
-        );
+        let state = last.map_or_else(|| opening(lexer, &[], 0), |(_, row)| row.after.clone());
         if let Some(kind) = lexer.end(&state) {
             assert!(kind.is_error(), "only an error can take no width");
             f(kind, end..end)
@@ -339,13 +345,18 @@ impl<L: Language> Document<L> {
             middle.extend_from_slice(&row.source[range.end - at..]);
             end += 1
         }
-        let kept = |i| &*self.line(i).unwrap().1.source;
-        let mut state = self.language.lexer().start(
-            (0..first)
-                .map(kept)
-                .chain(middle.split_inclusive(|&c| c == 10))
-                .chain((end..count).map(kept)),
-        );
+        let lexer = self.language.lexer();
+        let old = |i| &*self.line(i).unwrap().1.source;
+        let rows = middle.split_inclusive(|&c| c == 10);
+        let marked = self.marked - (first..end).filter(|&i| lexer.marks(old(i))).count()
+            + rows.clone().filter(|row| lexer.marks(row)).count();
+        let top = match rows.clone().next() {
+            _ if first > 0 => old(0),
+            Some(row) => row,
+            None if end < count => old(end),
+            None => &[],
+        };
+        let mut state = opening(lexer, top, marked);
         let mut changed = vec![];
         let mut temp = TokenSink::default();
         let mut cache = self.cache.lock().unwrap();
@@ -365,7 +376,7 @@ impl<L: Language> Document<L> {
             (first, start) = (0, 0)
         }
         let mut pack = Pack::new(&middle);
-        for line in middle.split_inclusive(|&c| c == 10) {
+        for line in rows {
             changed.push(scan(
                 self.language,
                 (line, pack.take(line.len())),
@@ -446,6 +457,7 @@ impl<L: Language> Document<L> {
         Some(Self {
             language: self.language,
             root,
+            marked,
             green,
             cache: self.cache.clone(),
             rebuilt,

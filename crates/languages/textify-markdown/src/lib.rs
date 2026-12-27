@@ -730,11 +730,11 @@ fn delimiter(line: &[u16]) -> bool {
 impl Lexer for Markdown {
     type Kind = MarkdownToken;
     type State = State;
-    fn start<'a>(self, mut lines: impl Iterator<Item = &'a [u16]>) -> State {
-        let opens = lines
-            .next()
-            .is_some_and(|s| delimiter(content(s.strip_prefix(&[0xfeff]).unwrap_or(s))))
-            && lines.any(|s| delimiter(content(s)));
+    fn marks(self, line: &[u16]) -> bool {
+        delimiter(content(line))
+    }
+    fn start(self, first: &[u16], marked: bool) -> State {
+        let opens = marked && self.marks(first.strip_prefix(&[0xfeff]).unwrap_or(first));
         State {
             mode: if opens { Mode::Opens } else { Mode::Start },
             ..Default::default()
