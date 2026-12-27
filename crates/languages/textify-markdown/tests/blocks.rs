@@ -164,6 +164,193 @@ fn any_text_in_brackets_is_a_link() {
     );
 }
 
+/// What is in a paragraph of one line. A link's marks are shown as their text.
+fn line(source: &str) -> String {
+    let text = u(source);
+    let mut out = String::new();
+    let mut open = 2;
+    let tree = tree(&Document::new(Markdown, &text), 0..text.len());
+    check_shape(&tree, text.len());
+    for (name, range, depth) in tree {
+        if depth < 2 {
+            continue;
+        }
+        out += &")".repeat(open - depth.min(open));
+        if !out.is_empty() && depth <= open && !out.ends_with("(\0") {
+            out.push(' ')
+        }
+        let text = String::from_utf16(&text[range]).unwrap();
+        open = depth;
+        out += &match name.strip_prefix('\'') {
+            Some("LinkMark") => text,
+            Some(name) => format!("{name}:{text}"),
+            None => {
+                open += 1;
+                format!("{name}(\0")
+            }
+        }
+    }
+    (out + &")".repeat(open - 2)).replace('\0', "")
+}
+/// Each is read as in Obsidian 1.15.1.
+#[test]
+fn wiki_links() {
+    for (source, expected) in [
+        ("[[a]]", "WikiLink([[ Target:a ]])"),
+        ("![[a]]", "Embed(![[ Target:a ]])"),
+        (
+            "[[a#b|c]]",
+            "WikiLink([[ Target:a # Fragment:b | Text:c ]])",
+        ),
+        ("![[a#b|c]]", "Embed(![[ Target:a # Fragment:b | Text:c ]])"),
+        ("[[a#b#c]]", "WikiLink([[ Target:a # Fragment:b#c ]])"),
+        ("[[a|b#c|d]]", "WikiLink([[ Target:a | Text:b#c|d ]])"),
+        ("[[a\\|b]]", "WikiLink([[ Target:a \\| Text:b ]])"),
+        // Without some of its parts.
+        ("[[#a]]", "WikiLink([[ # Fragment:a ]])"),
+        ("[[a#]]", "WikiLink([[ Target:a # ]])"),
+        ("[[a|]]", "WikiLink([[ Target:a | ]])"),
+        ("[[a#|b]]", "WikiLink([[ Target:a # | Text:b ]])"),
+        ("[[|a]]", "WikiLink([[ | Text:a ]])"),
+        ("[[#]]", "WikiLink([[ # ]])"),
+        ("[[ ]]", "WikiLink([[ Target:  ]])"),
+        ("[[]]", "Text:[[]]"),
+        // It ends with the first `]]` after some text, and can hold brackets.
+        ("[[a]b]]", "WikiLink([[ Target:a]b ]])"),
+        ("[[a [b] c]]", "WikiLink([[ Target:a [b] c ]])"),
+        ("[[a]]]", "WikiLink([[ Target:a ]]) Text:]"),
+        ("[[]a]]", "WikiLink([[ Target:]a ]])"),
+        ("[[]] a]]", "WikiLink([[ Target:]] a ]])"),
+        ("[[[a]]]", "WikiLink([[ Target:[a ]]) Text:]"),
+        ("[[[[a]]", "Text:[ WikiLink([[ Target:[a ]])"),
+        (
+            "[[a [[b]] c]]",
+            "Text:[[a  WikiLink([[ Target:b ]]) Text: c]]",
+        ),
+        ("[[a](b) c]]", "WikiLink([[ Target:a](b) c ]])"),
+        // Its parts are plain text.
+        ("[[a|**b**]]", "WikiLink([[ Target:a | Text:**b** ]])"),
+        ("[[a`b]]`", "WikiLink([[ Target:a`b ]]) Text:`"),
+        (
+            "[[a <!-- b]] -->",
+            "WikiLink([[ Target:a <!-- b ]]) Text: -->",
+        ),
+        ("[[a&amp;b]]", "WikiLink([[ Target:a&amp;b ]])"),
+        // What is around it.
+        ("`[[a]]`", "CodeSpan(CodeMark:` Text:[[a]] CodeMark:`)"),
+        ("a <!--[[b]]-->", "Text:a  Html:<!--[[b]]-->"),
+        ("[a](b[[c]])", "Link([ Text:a ] ( Url:b[[c]] ))"),
+        (
+            "[a](b '[[c]]')",
+            "Link([ Text:a ] ( Url:b Text:  Title:'[[c]]' ))",
+        ),
+        ("\\![[a]]", "Escape:\\! WikiLink([[ Target:a ]])"),
+        (
+            "_[[a_b]]_",
+            "Emphasis(EmphasisMark:_ WikiLink([[ Target:a_b ]]) EmphasisMark:_)",
+        ),
+        (
+            "[[a]][[b]]",
+            "WikiLink([[ Target:a ]]) WikiLink([[ Target:b ]])",
+        ),
+        // It wins over an address, and a link can't hold it.
+        ("[[a]](b)", "WikiLink([[ Target:a ]]) Text:(b)"),
+        ("[[a]]: b", "WikiLink([[ Target:a ]]) Text:: b"),
+        (
+            "[a [[b]] c](d)",
+            "Text:[a  WikiLink([[ Target:b ]]) Text: c](d)",
+        ),
+        (
+            "[a ![[b]] c](d)",
+            "Link([ Text:a  Embed(![[ Target:b ]]) Text: c ] ( Url:d ))",
+        ),
+    ] {
+        assert_eq!(line(source), expected, "{source}")
+    }
+    assert!(!show("[[a\nb]]").contains("WikiLink"));
+    let table = show("|a|\n|-|\n|[[b\\|c]]|\n|[[d|e]]|\n");
+    assert!(table.contains(r#"WikiLink "[[b\\|c]]""#), "{table}");
+    assert_eq!(table.matches("WikiLink").count(), 1);
+}
+/// Obsidian ends the emphasis in the first, and drops a bracket of the second.
+#[test]
+fn wiki_links_that_obsidian_breaks() {
+    assert_eq!(
+        line("*[[a*b]]*"),
+        "Emphasis(EmphasisMark:* WikiLink([[ Target:a*b ]]) EmphasisMark:*)"
+    );
+    assert_eq!(
+        line("[a][[b]]"),
+        "Link([ Text:a ]) WikiLink([[ Target:b ]])"
+    );
+}
+#[test]
+fn a_link_with_an_address_wins_over_those_without_one() {
+    for (source, expected) in [
+        ("[a(b[, c])](d)", "Link([ Text:a(b[, c]) ] ( Url:d ))"),
+        ("[[a] b](c)", "Link([ Text:[a] b ] ( Url:c ))"),
+        (
+            "[a [b][c] [d][]](e)",
+            "Link([ Text:a [b][c] [d][] ] ( Url:e ))",
+        ),
+        (
+            "[a [b [c] d] e](f)",
+            "Link([ Text:a [b [c] d] e ] ( Url:f ))",
+        ),
+        // What else is in it stays, and emphasis can now go over the brackets.
+        (
+            "[*a [b* c]](d)",
+            "Link([ Emphasis(EmphasisMark:* Text:a [b EmphasisMark:*) Text: c] ] ( Url:d ))",
+        ),
+        (
+            "[<!--a--> `b` [c] <!--](d)",
+            "Link([ Html:<!--a--> Text:  CodeSpan(CodeMark:` Text:b CodeMark:`) Text: [c] <!-- ] ( Url:d ))",
+        ),
+        (
+            "[![a [b]](c)](d)",
+            "Link([ Image(![ Text:a [b] ] ( Url:c )) ] ( Url:d ))",
+        ),
+        // An autolink can be in a link, as in cmark.
+        (
+            "[a [b] <cd:e>](f)",
+            "Link([ Text:a [b]  Autolink(< Url:cd:e >) ] ( Url:f ))",
+        ),
+        // A label is still only a label, whatever is in it.
+        (
+            "[a [b][`c] d](e) `",
+            "Link([ Text:a [b][`c] d ] ( Url:e )) Text: `",
+        ),
+        (
+            "[a [b][```c] `d](e)",
+            "Link([ Text:a [b][```c] `d ] ( Url:e ))",
+        ),
+        (
+            "[a [b][<!--c] d](e) -->",
+            "Link([ Text:a [b][<!--c] d ] ( Url:e )) Text: -->",
+        ),
+        (
+            "[a [b][c](d) e](f)",
+            "Link([ Text:a [b][c](d) e ] ( Url:f ))",
+        ),
+        // Two links with an address, or two without one, are as before.
+        (
+            "[a [b](c) d](e)",
+            "Text:[a  Link([ Text:b ] ( Url:c )) Text: d](e)",
+        ),
+        ("[a [b] c]", "Text:[a  Link([ Text:b ]) Text: c]"),
+        (
+            "[a [b]][c]",
+            "Text:[a  Link([ Text:b ]) Text:] Link([ Text:c ])",
+        ),
+        ("[a [b]] (c)", "Text:[a  Link([ Text:b ]) Text:] (c)"),
+        (
+            "![a [b]](c)",
+            "Image(![ Text:a  Link([ Text:b ]) ] ( Url:c ))",
+        ),
+    ] {
+        assert_eq!(line(source), expected, "{source}")
+    }
+}
 #[test]
 fn a_task_starts_its_item() {
     let tasks = |s| {
@@ -298,9 +485,15 @@ const SOURCES: &[&str] = &[
     "# A\n- ## B\n  c\n\n  ## D\n- e\n\n```mermaid\nmindmap\n  r\n    s\n```\n> ```mermaid\n> mindmap\n>   r[a\n>     s\n> ```\n\n    f\n",
     "> ```mermaid\n> mindmap\n>   r[\"a\n- [ ] b\n\n- ```mermaid\n  gantt\n  accDescr { a\nc\n",
     "[a]: <b c> 'd\n e'\n[f]:\n/g\n> [a] ![b][a] [c][]\n> x\n> | a \\| b |\n> | - |\n> c\n\n<div>\n*a*\n\n<!-- b\n\nc --> d\ne <b\nc=d> &amp;\n",
+    "> [[a#b|c]] *![[d]]*\n> [e\n> [f] `g` [h][i]](j)\n\n| [[k\\|l]] | [m [n]](o) |\n| - | - |\n| [[p|q]] |\n",
     "- [ ] a ~~b~~  \n  c\\\n  d\n- [x] <https://a.b> <a@b.c>\n\n\t- e\n\n\t\tf\n\n### g ##\n<pre>\n\n</pre>\n~~~ js\n\t h\n~~~\n",
 ];
 const PIECES: &[&str] = &[
+    "[[",
+    "]]",
+    "![[",
+    "#",
+    "\\|",
     ">",
     "> ",
     "- ",

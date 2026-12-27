@@ -1,12 +1,14 @@
-//! CommonMark, and GFM's tables, task lists and strikethrough, with optional
-//! guest parsing.
+//! CommonMark, GFM's tables, task lists and strikethrough, and Obsidian's wiki
+//! links, with optional guest parsing.
 //!
 //! A line is read with the quotes and items that are open before it. What is in
 //! a paragraph, a heading or a table isn't kept. [`Language::inside`] reads it.
 //!
 //! These differ from the specifications:
 //!
-//! - `[text]` is always a link, whether or not the document defines it.
+//! - `[text]` is always a link, whether or not the document defines it. Only in a
+//!   link with an address is it text.
+//! - `[[text]]` is a wiki link.
 //! - At most 64 quotes and items can be open. Deeper marks are text.
 //! - An element starts and ends between two units. So a tab that is partly the
 //!   space of an item's mark is all of it.
@@ -80,6 +82,10 @@ pub enum MarkdownToken {
     TaskMark,
     /// The `|` between a table's cells.
     CellMark,
+    /// What a wiki link names before its `#` or `|`.
+    Target,
+    /// What a wiki link has after its first `#`.
+    Fragment,
     #[cfg(feature = "mermaid")]
     MermaidFence,
     #[cfg(feature = "mermaid")]
@@ -88,7 +94,7 @@ pub enum MarkdownToken {
     Yaml(Y),
 }
 use MarkdownToken::*;
-const PLAIN: [MarkdownToken; 30] = [
+const PLAIN: [MarkdownToken; 32] = [
     Text,
     Hashes,
     Eol,
@@ -119,6 +125,8 @@ const PLAIN: [MarkdownToken; 30] = [
     HardBreak,
     TaskMark,
     CellMark,
+    Target,
+    Fragment,
 ];
 const OWN: usize = PLAIN.len() + cfg!(feature = "mermaid") as usize;
 #[cfg(feature = "mermaid")]
@@ -189,6 +197,8 @@ impl TokenKind for MarkdownToken {
             HardBreak => 27,
             TaskMark => 28,
             CellMark => 29,
+            Target => 30,
+            Fragment => 31,
             #[cfg(feature = "mermaid")]
             MermaidFence => PLAIN.len() as u16,
             #[cfg(feature = "mermaid")]
@@ -260,6 +270,10 @@ pub enum MarkdownSyntax {
     Image,
     /// `<https://an.address>`
     Autolink,
+    /// `[[target#fragment|alias]]`, as in Obsidian. Each part can be missing.
+    WikiLink,
+    /// The same after a `!`.
+    Embed,
     #[cfg(feature = "mermaid")]
     Guest(MermaidSyntax),
     /// A line of frontmatter.

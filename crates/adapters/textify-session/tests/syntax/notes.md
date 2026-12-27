@@ -37,3 +37,5 @@ Title
   [b][c] <br>
 
 [c]: https://a.b "d"
+
+[[d#e|f]] ![[g.png]]

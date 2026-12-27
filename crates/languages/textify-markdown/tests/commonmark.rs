@@ -429,6 +429,7 @@ impl Writer<'_> {
                     *out += &format!("<a href=\"{mail}{}\">{}</a>", address(&url), escape(&url))
                 }
                 Link | Image => self.link(n, out),
+                WikiLink | Embed => *out += &escape(&self.text(n.range.clone())),
                 kind => unreachable!("{kind:?} is not in a line"),
             }
         }
@@ -540,6 +541,8 @@ fn check(spec: &str, wanted: fn(&str) -> bool, exceptions: &[(usize, Reason)]) {
 enum Reason {
     /// `[text]` is a link even if nothing defines it, and a link can't hold one.
     AlwaysLink,
+    /// `[[text]]` is a wiki link.
+    WikiLinks,
     /// A tab is partly the space of an item's or a quote's mark, and all of it
     /// goes there.
     PartOfTab,
@@ -557,9 +560,9 @@ fn commonmark() {
         (7, PartOfTab),
         (96, Frontmatter),
         (98, Frontmatter),
-        (512, AlwaysLink),
         (523, AlwaysLink),
         (528, AlwaysLink),
+        (559, WikiLinks),
         (569, AlwaysLink),
         (571, AlwaysLink),
     ];
