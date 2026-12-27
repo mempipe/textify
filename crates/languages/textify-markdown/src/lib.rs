@@ -390,9 +390,9 @@ impl Language for Markdown {
             first = t.kind;
             width = t.width;
             match t.kind {
-                ListMark => items += 1,
-                LinkMark if line[at] == 91 => items += 1,
-                QuoteMark | Indent | LinkMark | Label => {}
+                QuoteMark | Indent | Label => {}
+                kind if opens(kind, line[at]) => items += 1,
+                LinkMark => {}
                 _ => break,
             }
             at += t.width
@@ -527,7 +527,8 @@ impl Language for Markdown {
         }
         let at = Opened::new(s, line.before(), line.after());
         let open = line.after().stack.open();
-        // The marks on this line are those of all quotes, and of its new items.
+        // The marks on this line are those of all quotes, and of its new items and
+        // footnotes.
         let quotes = |open: &[Container]| open.iter().filter(|c| **c == Container::Quote).count();
         let mark = |n| {
             let mut pos = 0;
@@ -660,18 +661,18 @@ fn margin(line: &Line<Markdown>) -> usize {
 /// it, plus this for each item or footnote that the line opens.
 const ITEMS: usize = 8;
 const CLOSES: usize = ITEMS - 1;
-// Where branches are in a quote or an item. A heading's level is its number of
-// `#`, up to 6. Every other block is below them. An item is in its list, and a
-// fence's closing line and a diagram's own levels are inside it.
+// Where branches are in a quote, an item or a footnote. A heading's level is its
+// number of `#`, up to 6. Every other block is below them. An item is in its
+// list, and a fence's closing line and a diagram's own levels are inside it.
 const BLOCK: usize = 7;
 const INSIDE: usize = 8;
 const ITEM: usize = 8;
-/// How much deeper everything in a quote or an item is.
+/// How much deeper everything in a quote, an item or a footnote is.
 const DEEPER: usize = 16;
 fn base(state: &State) -> usize {
     DEEPER * state.stack.open().len()
 }
-/// Which of a line's open quotes and items are new.
+/// Which of a line's open quotes, items and footnotes are new.
 struct Opened {
     kept: usize,
     new: bool,

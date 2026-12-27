@@ -142,8 +142,8 @@ impl HtmlEnd {
 }
 
 /// Where the reader is in a line. A tab goes on to the next multiple of four
-/// columns, and a quote or an item can take only a part of it. The tab is then
-/// a part of that mark's space, and `rest` columns of it are left.
+/// columns, and a quote, an item or a footnote can take only a part of it. The
+/// tab is then a part of that mark's space, and `rest` columns of it are left.
 #[derive(Clone, Copy)]
 struct Cursor<'a> {
     s: &'a [u16],

@@ -282,7 +282,7 @@ console.log(notes.slice(footnote.children[1].from, footnote.children[1].to)) // 
 console.log(footnote.children.filter(e => e.kind === 'Paragraph').length) // 2
 ```
 
-- **A footnote holds blocks, as a list item does.** Indent them by four spaces or a tab. Text right below its paragraph needs no indentation.
+- **A footnote holds blocks, as a list item does.** Indent them by four spaces. Text right below its paragraph needs no indentation.
 - **`[^1]` is always a reference**, whether or not the note has a footnote with that label. Look for the `Footnote` in the tree to find out. Upper and lower case are the same on GitHub.
 - **`[^1](address)` is a link.** So is a label with a space in it, such as `[^a b]`, as any `[text]` is.
 - **A blank line with spaces in it, or in a quote, doesn't end a footnote.** On GitHub it does, and what is indented below it becomes code.

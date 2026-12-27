@@ -516,6 +516,7 @@ fn a_reference_is_not_a_link() {
         ("[^]", "Link([ Text:^ ])"),
         ("[^a b]", "Link([ Text:^a b ])"),
         ("[^a\\]b]", "Link([ Text:^a Escape:\\] Text:b ])"),
+        ("[^a\\\\]", "Link([ Text:^a Escape:\\\\ ])"),
         ("\\[^1]", "Escape:\\[ Text:^1]"),
     ] {
         assert_eq!(line(source), expected, "{source}")
