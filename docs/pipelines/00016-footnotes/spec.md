@@ -2,8 +2,6 @@
 
 ### D1 — A reference is never the label of a link
 
-Proposed: awaiting operator approval.
-
 `[a][^1]` is a link and a reference. The intent settles `[^1][a]`, and says that
 `[^label]` is always a reference. This is the same rule for the other order.
 
@@ -11,8 +9,6 @@ GitHub reads the reference too. It shows `[a]` as text, also when `a` is defined
 any `[text]` is a link.
 
 ### D2 — A label can't end with a backslash
-
-Proposed: awaiting operator approval.
 
 `[^a\]` is text, because the backslash escapes the bracket. `[^a\]b]` is a link, as on
 GitHub.

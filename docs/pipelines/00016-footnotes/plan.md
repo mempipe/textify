@@ -26,4 +26,6 @@
 - **Speed and size:** the results are in
   [#104](https://github.com/mempipe/textify/pull/104).
 
-Not verified: the CodeMirror example wasn't looked at in a browser. Its tests pass.
+- **In a browser:** the example's `markdown.mjs` was tried in Chrome in a separate page,
+  with footnotes in quotes and items, and while typing. The example's own page wasn't
+  opened.
