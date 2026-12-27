@@ -8,7 +8,8 @@ const markdown=[
   ['Document','Branch','Heading','Paragraph','Code','Fence','Trivia','Delimiter','Quote',
    'List','OrderedList','Item','Text','SetextHeading','Underline','TableDelimiter','TableRow','Rule',
    'Indented','Html','HtmlBlock','Table','TableHeader','Cell','Definition','Emphasis','Strong',
-   'Strikethrough','CodeSpan','Link','Image','Autolink','WikiLink','Embed']]
+   'Strikethrough','CodeSpan','Link','Image','Autolink','WikiLink','Embed',
+   'Footnote','FootnoteReference']]
 const mermaid=[
   ['Label','Id','Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol','Dashes',
    'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword','Value','Section','Separator',

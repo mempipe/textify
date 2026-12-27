@@ -33,6 +33,16 @@ test('highlights a wiki link and its marks', () => {
     [0, 7, 'md-link'], [0, 2, 'md-mark'], [3, 4, 'md-mark'], [5, 7, 'md-mark'],
   ])
 })
+test('highlights a footnote, its references and their marks', () => {
+  const [state, syntax] = open('a[^1]\n\n[^1]: b\n')
+  const found = []
+  decorate(state.field(syntax), state.doc, [{from: 0, to: state.doc.length}])
+    .between(0, state.doc.length, (from, to, {spec}) => { found.push([from, to, spec.class]) })
+  assert.deepEqual(found.sort((a, b) => a[0] - b[0]), [
+    [1, 5, 'md-link'], [1, 3, 'md-mark'], [3, 4, 'md-label'], [4, 5, 'md-mark'],
+    [7, 9, 'md-mark'], [9, 10, 'md-label'], [10, 12, 'md-mark'],
+  ])
+})
 test('a block above the visible text is not highlighted', () => {
   const [state, syntax] = open('# a\nb\n')
   assert.equal(decorate(state.field(syntax), state.doc, [{from: 4, to: 6}]).size, 0)

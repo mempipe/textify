@@ -351,6 +351,179 @@ fn a_link_with_an_address_wins_over_those_without_one() {
         assert_eq!(line(source), expected, "{source}")
     }
 }
+/// The elements that a text's lines make, without what is in a paragraph. A
+/// footnote is written with its label.
+fn blocks(source: &str) -> String {
+    let text = u(source);
+    let mut out = String::new();
+    let mut depths: Vec<usize> = vec![];
+    for (name, range, depth) in tree(&Document::new(Markdown, &text), 0..text.len()) {
+        let inline = ["Trivia", "Text", "Link", "FootnoteReference"];
+        if depth == 0 || name.starts_with('\'') || inline.contains(&&*name) {
+            continue;
+        }
+        while depths.last().is_some_and(|&d| d >= depth) {
+            depths.pop();
+            out.push(')')
+        }
+        out += if out.ends_with(')') { " " } else { "" };
+        out += &name;
+        if name == "Footnote" {
+            let label = text[range].iter().skip_while(|&&c| c != 94).skip(1);
+            let label: Vec<_> = label.copied().take_while(|&c| c != 93).collect();
+            out += &format!(":{}", String::from_utf16(&label).unwrap())
+        }
+        out.push('(');
+        depths.push(depth)
+    }
+    out + &")".repeat(depths.len())
+}
+#[test]
+fn a_footnote_holds_blocks() {
+    for (source, expected) in [
+        // As GitHub, micromark 4.0.2 and Obsidian 1.15.1 read them.
+        ("[^1]: a", "Footnote:1(Paragraph())"),
+        ("[^1]:a", "Footnote:1(Paragraph())"),
+        ("[^1]: a\n\n    b", "Footnote:1(Paragraph() Paragraph())"),
+        ("[^1]: a\n\n\tb", "Footnote:1(Paragraph() Paragraph())"),
+        ("[^1]: a\n\n\n    b", "Footnote:1(Paragraph() Paragraph())"),
+        ("[^1]: a\n\n   b", "Footnote:1(Paragraph()) Paragraph()"),
+        ("[^1]: a\nb", "Footnote:1(Paragraph())"),
+        (
+            "[^1]: a\n[^2]: b",
+            "Footnote:1(Paragraph()) Footnote:2(Paragraph())",
+        ),
+        (
+            "[^1]: a\n\n[^2]: b",
+            "Footnote:1(Paragraph()) Footnote:2(Paragraph())",
+        ),
+        (
+            "[^1]: a\n\n    - b\n    - c",
+            "Footnote:1(Paragraph() List(Item(Paragraph()) Item(Paragraph())))",
+        ),
+        (
+            "[^1]: - b\n    - c",
+            "Footnote:1(List(Item(Paragraph()) Item(Paragraph())))",
+        ),
+        (
+            "[^1]: a\n\n    > b",
+            "Footnote:1(Paragraph() Quote(Paragraph()))",
+        ),
+        ("[^1]: a\n\n        b", "Footnote:1(Paragraph() Indented())"),
+        ("[^1]:        a", "Footnote:1(Paragraph())"),
+        ("[^1]: # a", "Footnote:1(Branch(Heading()))"),
+        ("[^1]:", "Footnote:1()"),
+        ("[^1]:\n\n    a", "Footnote:1(Paragraph())"),
+        ("[^1]:\na", "Footnote:1() Paragraph()"),
+        (
+            "[^1]:\n    ```\n    b\n\n    c\n    ```\nd",
+            "Footnote:1(Branch(Fence() Code() Code() Fence())) Paragraph()",
+        ),
+        ("[^1]: a\n# b", "Footnote:1(Paragraph()) Branch(Heading())"),
+        (
+            "- [^1]: a\n\n      b",
+            "List(Item(Footnote:1(Paragraph() Paragraph())))",
+        ),
+        (
+            "- a\n\n[^1]: b",
+            "List(Item(Paragraph())) Footnote:1(Paragraph())",
+        ),
+        (
+            "[^1]: a\n\n    [^2]: b",
+            "Footnote:1(Paragraph() Footnote:2(Paragraph()))",
+        ),
+        ("[^1]: [^2]: b", "Footnote:1(Footnote:2(Paragraph()))"),
+        ("   [^1]: a", "Footnote:1(Paragraph())"),
+        ("    [^1]: a", "Indented()"),
+        ("[^1]: https://a.b", "Footnote:1(Paragraph())"),
+        ("[^*a*]: b", "Footnote:*a*(Paragraph())"),
+        ("[^^]: b", "Footnote:^(Paragraph())"),
+        // Obsidian reads the first as text and the second as a heading.
+        ("a\n[^1]: b", "Paragraph() Footnote:1(Paragraph())"),
+        ("[^1]: a\n---", "Footnote:1(Paragraph()) Rule()"),
+        // GitHub ends the footnote before the blank line.
+        ("[^1]: a\n  \n    b", "Footnote:1(Paragraph() Paragraph())"),
+        (
+            "> [^1]: a\n>\n>     b",
+            "Quote(Footnote:1(Paragraph() Paragraph()))",
+        ),
+        // Without a label there is no footnote.
+        ("[^]: a", "Definition()"),
+        ("[^a b]: c", "Definition()"),
+        ("[^a\nb]: c", "Definition()"),
+        ("[^a[b]: c", "Paragraph()"),
+        ("[^a\\]: c", "Paragraph()"),
+        ("[^1] : a", "Paragraph()"),
+        ("[^1", "Paragraph()"),
+    ] {
+        assert_eq!(blocks(source), expected, "{source:?}")
+    }
+    let parts: Vec<_> = tree(&Document::new(Markdown, &u(" [^ab]: \tc")), 0..10)
+        .into_iter()
+        .filter(|(name, ..)| name.starts_with('\''))
+        .map(|(name, range, _)| (name, range))
+        .collect();
+    let expected = [
+        ("'Indent", 0..1),
+        ("'LinkMark", 1..3),
+        ("'Label", 3..5),
+        ("'LinkMark", 5..7),
+        ("'Indent", 7..9),
+        ("'Text", 9..10),
+    ];
+    assert_eq!(
+        parts,
+        expected.map(|(name, range)| (name.to_string(), range))
+    );
+}
+#[test]
+fn a_reference_is_not_a_link() {
+    for (source, expected) in [
+        ("[^1]", "FootnoteReference([^ Label:1 ])"),
+        ("a[^b].", "Text:a FootnoteReference([^ Label:b ]) Text:."),
+        (
+            "[^1][^2]",
+            "FootnoteReference([^ Label:1 ]) FootnoteReference([^ Label:2 ])",
+        ),
+        (
+            "[^1][a]",
+            "FootnoteReference([^ Label:1 ]) Link([ Text:a ])",
+        ),
+        (
+            "[a][^1]",
+            "Link([ Text:a ]) FootnoteReference([^ Label:1 ])",
+        ),
+        ("[^1][]", "FootnoteReference([^ Label:1 ]) Text:[]"),
+        ("![^1]", "Text:! FootnoteReference([^ Label:1 ])"),
+        ("[^*a*]", "FootnoteReference([^ Label:*a* ])"),
+        (
+            "*[^1]*",
+            "Emphasis(EmphasisMark:* FootnoteReference([^ Label:1 ]) EmphasisMark:*)",
+        ),
+        ("`[^1]`", "CodeSpan(CodeMark:` Text:[^1] CodeMark:`)"),
+        (
+            "[a [^1] b](c)",
+            "Link([ Text:a  FootnoteReference([^ Label:1 ]) Text: b ] ( Url:c ))",
+        ),
+        ("[a](b[^1])", "Link([ Text:a ] ( Url:b[^1] ))"),
+        ("[[^1]]", "WikiLink([[ Target:^1 ]])"),
+        ("[[^1]", "Text:[ FootnoteReference([^ Label:1 ])"),
+        // An address makes it a link.
+        ("[^1](a)", "Link([ Text:^1 ] ( Url:a ))"),
+        ("![^1](a)", "Image(![ Text:^1 ] ( Url:a ))"),
+        ("[^1](a b)", "FootnoteReference([^ Label:1 ]) Text:(a b)"),
+        // Without a label it is one too.
+        ("[^]", "Link([ Text:^ ])"),
+        ("[^a b]", "Link([ Text:^a b ])"),
+        ("[^a\\]b]", "Link([ Text:^a Escape:\\] Text:b ])"),
+        ("[^a\\\\]", "Link([ Text:^a Escape:\\\\ ])"),
+        ("\\[^1]", "Escape:\\[ Text:^1]"),
+    ] {
+        assert_eq!(line(source), expected, "{source}")
+    }
+    assert!(show("# a[^1]\n").contains(r#"FootnoteReference "[^1]""#));
+    assert!(show("|a|\n|-|\n|b[^1]|\n").contains(r#"FootnoteReference "[^1]""#));
+}
 #[test]
 fn a_task_starts_its_item() {
     let tasks = |s| {
@@ -487,8 +660,12 @@ const SOURCES: &[&str] = &[
     "[a]: <b c> 'd\n e'\n[f]:\n/g\n> [a] ![b][a] [c][]\n> x\n> | a \\| b |\n> | - |\n> c\n\n<div>\n*a*\n\n<!-- b\n\nc --> d\ne <b\nc=d> &amp;\n",
     "> [[a#b|c]] *![[d]]*\n> [e\n> [f] `g` [h][i]](j)\n\n| [[k\\|l]] | [m [n]](o) |\n| - | - |\n| [[p|q]] |\n",
     "- [ ] a ~~b~~  \n  c\\\n  d\n- [x] <https://a.b> <a@b.c>\n\n\t- e\n\n\t\tf\n\n### g ##\n<pre>\n\n</pre>\n~~~ js\n\t h\n~~~\n",
+    "a[^1]\n[^1]: b[^2][^3](c)\n\n    - d\n\n    [^2]: e\n    f\n[^3]:\n\n\t```\n\tg\n\t```\n    # h\n\n    i\n> - [^4]: j\n>\n>       k\n",
 ];
 const PIECES: &[&str] = &[
+    "[^",
+    "]:",
+    "[^1]: ",
     "[[",
     "]]",
     "![[",
