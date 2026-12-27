@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 ---
 
 # Read footnotes in Markdown
