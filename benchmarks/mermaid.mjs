@@ -20,7 +20,8 @@ const entry = join(dir, 'node_modules/mermaid/dist/mermaid.core.mjs')
 if (!existsSync(entry)) {
   mkdirSync(dir, {recursive: true})
   writeFileSync(join(dir, 'package.json'), JSON.stringify({private: true, dependencies: {mermaid: version}}))
-  execFileSync('pnpm', ['install', '--ignore-workspace', '--ignore-scripts'], {cwd: dir, stdio: 'inherit'})
+  // From the repository, where its version of pnpm is set.
+  execFileSync('pnpm', ['--dir', dir, 'install', '--ignore-workspace', '--ignore-scripts'], {cwd: root, stdio: 'inherit'})
 }
 const {default: mermaid} = await import(pathToFileURL(entry))
 // The first call registers the kinds of diagram.
