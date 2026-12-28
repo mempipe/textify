@@ -66,8 +66,8 @@ pub enum MermaidToken {
     /// The keyword that opens a block, such as `loop` or `subgraph`.
     Block,
     Arrow,
-    /// A `+`, `-` or `()` beside an arrow, the `@` after a link's ID, or a `&`
-    /// between nodes.
+    /// A `+`, `-` or `()` beside an arrow, the `@` after a link's ID, a `&` between
+    /// nodes, or the `|` after a node's property.
     Mark,
     MissingArrow,
     /// The `end` of a block.

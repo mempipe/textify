@@ -21,12 +21,12 @@ These were done once, and no test keeps them:
 
 - **Mermaid 11.17.2 agrees.** On tens of thousands of random flowcharts, both accept or both
   reject, and find the same links, link text, subgraphs, labels, shapes and classes, except
-  where the README says they differ. Mermaid accepts about half of them. The last 9,000 ran on
+  where the README says they differ. Mermaid accepts about half of them. The last 12,000 ran on
   the final code.
 - **Each line is in the right subgraph**, in 30,000 random flowcharts, up to 7 deep.
-- **Edits:** after each of 280,000 random edits, the tree matches a fresh parse.
-- **Other documents:** 48,000 random notes without a flowchart read the same as on `main`. So
-  do 15,043 Markdown and Mermaid files, apart from the 17 with a flowchart.
+- **Edits:** after each of 400,000 random edits, the tree matches a fresh parse.
+- **Other documents:** 69,000 random notes without a flowchart read the same as on `main`. So
+  do 15,029 Markdown and Mermaid files, apart from the 17 with a flowchart.
 - **Speed, memory and size:** the results are in
   [#112](https://github.com/mempipe/textify/pull/112).
 

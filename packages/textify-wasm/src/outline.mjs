@@ -1,8 +1,8 @@
 // One module instance per open outline. Pass a reusable WebAssembly.Module.
 // Frontmatter has a `---` line (Delimiter, holding Dashes) around YAML lines
 // (Frontmatter, holding Yaml tokens). Gantt lines and their tokens follow, then
-// the tokens and lines of sequence diagrams, and those of flowcharts. A Rust token with the name of a line
-// has another one here, such as `SectionKeyword` for `Section`.
+// the tokens and lines of sequence diagrams, and those of flowcharts. A Rust token
+// with the name of a line has another one here, such as `SectionKeyword` for `Section`.
 const kinds = ['Document','Branch','Item','Error','Trivia','Header','Label','Id',
                'Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol',
                'Dashes','Delimiter','Frontmatter','Yaml',

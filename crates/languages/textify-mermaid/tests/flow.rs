@@ -218,6 +218,7 @@ fn a_link_can_go_on_in_the_next_line() {
         "A\n\n%% c\n  --> B\n  --> C",
         "A -->\n\n%% c\nB & C",
         "A[\"x\ny\"]\n--> B",
+        "subgraph \"a\nb\" [Title]\nend",
         "A -->\n%%{a: {\n}}%%\nB",
     ] {
         assert_eq!(errors(body), [], "{body}");
@@ -226,6 +227,8 @@ fn a_link_can_go_on_in_the_next_line() {
         ("--> B", vec![T::MissingId]),
         ("A;\n--> B", vec![T::MissingId]),
         ("subgraph a\nend\n--> B", vec![T::MissingId]),
+        ("subgraph a [\"x\ny\"]\n--> B\nend", vec![T::MissingId]),
+        ("A -->\n%%{a: {", vec![T::MissingId]),
         ("class A x\n--> B", vec![T::MissingId]),
         ("A --> ;B", vec![T::MissingId]),
         ("A -->\n;B", vec![T::MissingId]),
@@ -315,13 +318,57 @@ fn subgraphs_nest() {
         ("one", "Id(one)"),
         ("one [Title]", "Id(one) Open([) Label(Title) Close(])"),
         ("a b[\"T\"]", "Id(a b) Open([) Label(\"T\") Close(])"),
+        ("\"one\"", "Id(\"one\")"),
+        (
+            "\"a b\" [Title]",
+            "Id(\"a b\") Open([) Label(Title) Close(])",
+        ),
         // Mermaid gives it an ID of its own.
         ("My group", "Label(My group)"),
         ("\"My group\"", "Label(\"My group\")"),
+        ("one ", "Label(one)"),
+        ("\"one\" ", "Label(\"one\")"),
     ] {
         let line = format!("subgraph {line}");
         assert_eq!(tokens(&line), format!("Block(subgraph) {read}"));
         assert_eq!(errors(&(line + "\nend")), []);
+    }
+}
+
+#[test]
+fn a_subgraph_can_have_some_keywords_in_its_name() {
+    for name in [
+        "class",
+        "My style",
+        "The graph - part 1",
+        "End",
+        "Weekend",
+        "The end of it",
+        "defaults",
+        "On-call team",
+        "R & D",
+    ] {
+        assert_eq!(errors(&format!("subgraph {name}\nend")), [], "{name}");
+    }
+    // An `end` also takes the line ending after it.
+    assert_eq!(errors("subgraph Back end; A\nend"), []);
+    assert_eq!(errors("subgraph end [Title]\nend"), []);
+    for name in [
+        "Back end",
+        "end ",
+        "On call",
+        "click here",
+        "My default",
+        "_top",
+        "a:::hot",
+        "a -- b",
+        "a--b",
+    ] {
+        assert_eq!(
+            errors(&format!("subgraph {name}\nend")),
+            [T::Unexpected],
+            "{name}"
+        );
     }
 }
 
@@ -359,6 +406,10 @@ fn other_statements() {
         (
             "click A \"https://a.example/;b\" _blank",
             "Keyword(click) Reference(A) Value(\"https://a.example/;b\" _blank)",
+        ),
+        (
+            "click A,B \"x\"",
+            "Keyword(click) Reference(A) Comma(,) Reference(B) Value(\"x\")",
         ),
         (
             "click A call f(1)",

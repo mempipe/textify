@@ -43,5 +43,7 @@ reports no error here, and none for a line that starts with a link.
   Mermaid reports it there too.
 - The other way is to read every line on its own. That is simpler, and an unfinished link
   always has its error on its own line. But it reports an error in charts that Mermaid draws.
-- An application has to join the lines. A row that ends with an `Arrow` goes on in the next
-  `Nodes` row, and so does one before a row that starts with an `Arrow`.
+- An application has to join the lines, by reading the tokens on from one row to the next.
+- Only a whole arrow can end a line. A link's ID, or its text in `-- text -->`, has to be on
+  the line of the arrow that follows it. Mermaid lets it end a line too. That is rare, and a
+  line's state would need to say which part of a link is next.

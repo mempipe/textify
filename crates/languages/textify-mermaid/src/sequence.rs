@@ -168,9 +168,9 @@ pub(crate) fn level(kinds: impl Iterator<Item = MermaidToken>) -> usize {
     }
     down
 }
-/// Where a line goes in the tree, from how many blocks are open before and after it. A block's branch is at twice the depth it opens
-/// in, and those of its parts are one deeper. After a line that ends a branch, none
-/// can stay.
+/// Where a line goes in the tree, from how many blocks are open before and after it.
+/// A block's branch is at twice the depth it opens in, and those of its parts are one
+/// deeper. After a line that ends a branch, none can stay.
 // Inlined where the tree is built, it adds 3 KB to every Wasm module with Mermaid.
 #[inline(never)]
 pub(crate) fn place(s: &Syntax<MermaidSyntax>, before: usize, after: Option<usize>) -> Place {

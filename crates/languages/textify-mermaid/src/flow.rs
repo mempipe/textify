@@ -22,6 +22,8 @@ enum Word {
     Direction,
     /// `accTitle` or `accDescr`, there and when a `:` or a `{` follows.
     Accessible,
+    /// One that can be in a subgraph's name.
+    Graph,
     Other,
 }
 const WORDS: [(&[u8], Word); 17] = [
@@ -32,9 +34,9 @@ const WORDS: [(&[u8], Word); 17] = [
     (b"style", Word::Style),
     (b"linkStyle", Word::LinkStyle),
     (b"interpolate", Word::Other),
-    (b"flowchart", Word::Other),
-    (b"graph", Word::Other),
-    (b"swimlane-beta", Word::Other),
+    (b"flowchart", Word::Graph),
+    (b"graph", Word::Graph),
+    (b"swimlane-beta", Word::Graph),
     (b"_self", Word::Other),
     (b"_blank", Word::Other),
     (b"_parent", Word::Other),
@@ -138,12 +140,14 @@ enum Closer {
     Thick,
     /// The rest of one that started with `-.`.
     Dotted,
-    /// Only the quote, after a subgraph's title.
+    /// Only the quote, after a subgraph's name.
     Quote,
+    /// `]`, after a subgraph's title.
+    Title,
 }
 use Closer::*;
 /// In the order of their numbers.
-const CLOSERS: [Closer; 16] = [
+const CLOSERS: [Closer; 17] = [
     Square,
     Round,
     Diamond,
@@ -160,6 +164,7 @@ const CLOSERS: [Closer; 16] = [
     Thick,
     Dotted,
     Quote,
+    Title,
 ];
 impl Closer {
     fn arrow(self) -> bool {
@@ -176,11 +181,14 @@ impl Closer {
             | (Ellipse, [45, 41, ..])
             | (Slant, [47 | 92, 93, ..]) => 2,
             (DoubleCircle, [41, 41, 41, ..]) => 3,
-            (Square, [93, 41 | 93, ..])
+            (Square | Title, [93, 41 | 93, ..])
             | (Round | Circle, [41, 41, 41, ..] | [41, 93, ..])
             | (Circle, [41, 41, 93, ..]) => 0,
             (Circle, [41, 41, ..]) => 2,
-            (Square, [93, ..]) | (Round, [41, ..]) | (Diamond, [125, ..]) | (Pipe, [124, ..]) => 1,
+            (Square | Title, [93, ..])
+            | (Round, [41, ..])
+            | (Diamond, [125, ..])
+            | (Pipe, [124, ..]) => 1,
             // Only where such an arrow can start: a long line of text can have many
             // of the others' units.
             (Thin, [45, 45, ..] | [60 | 111 | 120, 45, 45, ..])
@@ -289,7 +297,7 @@ fn statement(s: &[u16]) -> Option<(Word, usize)> {
         let described = mark == Some(&58) || mark == Some(&123) && title.is_none();
         return described.then_some((Word::Accessible, 8));
     }
-    word(s).filter(|&(word, _)| word != Word::Other)
+    word(s).filter(|&(word, _)| !matches!(word, Word::Graph | Word::Other))
 }
 /// The length of an ID. Mermaid looks for a keyword or an arrow at the start of
 /// each of its tokens, and joins what is left.
@@ -310,6 +318,27 @@ fn id(s: &[u16]) -> usize {
                 Some(0) if c == 45 => 1,
                 Some(0) => break,
                 width => width.unwrap_or(rest.len()),
+            },
+        }
+    }
+    n
+}
+/// The length of a subgraph's name, with the space after it. It is like an ID, and can
+/// also have spaces and some keywords.
+fn name(s: &[u16]) -> usize {
+    let mut n = 0;
+    while let Some(&c) = s.get(n) {
+        let rest = &s[n..];
+        n += match word(rest) {
+            // Mermaid's `end` takes the line ending after it, so no line can end with one.
+            Some((Word::End, width)) if width + spaces(&rest[width..]) == rest.len() => break,
+            Some((Word::Click | Word::Other, _)) => break,
+            Some((_, width)) => width,
+            None if space(c) => spaces(rest),
+            None if after(rest, b"default").is_some_and(|rest| boundary(rest, 0)) => break,
+            None => match id(rest) {
+                0 => break,
+                width => width,
             },
         }
     }
@@ -348,6 +377,14 @@ impl Tags {
         1
     }
 }
+/// How a quoted text starts: the length before the text, and whether it is Markdown.
+fn opened(s: &[u16]) -> Option<(usize, bool)> {
+    match s {
+        [34, 96, ..] => Some((2, true)),
+        [34, ..] => Some((1, false)),
+        _ => None,
+    }
+}
 /// The length of a quoted text up to its last quote, if it ends here.
 fn quote(s: &[u16], markdown: bool) -> Option<usize> {
     if markdown {
@@ -376,7 +413,7 @@ impl Flow {
     /// What is missing if the diagram ends here.
     pub(crate) fn end(self) -> Option<MermaidToken> {
         match Open::from(self).within {
-            Within::Statements(After::Link) => Some(MissingId),
+            Within::Statements(After::Link) | Within::Directive(After::Link) => Some(MissingId),
             Within::Quote(_) | Within::Markdown(_) | Within::Config(_) => Some(MissingClose),
             _ => (self.depth() > 0).then_some(MissingClose),
         }
@@ -422,7 +459,8 @@ pub(crate) fn line(
         Within::Quote(close) | Within::Markdown(close) => {
             let closed = r.quoted(close, matches!(state.within, Within::Markdown(_)), 0);
             match close {
-                Quote => {}
+                Quote => r.title(),
+                Title => {}
                 Pipe | Thin | Thick | Dotted => {
                     if r.target(close, closed) {
                         r.nodes(false)
@@ -505,7 +543,7 @@ impl Reader<'_, '_, Open> {
                 self.state.depth = depth;
                 self.take(Block, width);
                 self.space();
-                self.title()
+                self.subgraph()
             }
             Some((Word::End, width)) => {
                 // Mermaid lets a statement follow without a `;`.
@@ -593,26 +631,38 @@ impl Reader<'_, '_, Open> {
         };
         self.take(Literal, end.map_or(self.s.len(), |at| at + 1))
     }
-    fn title(&mut self) {
-        if self.s.first() == Some(&34) {
-            self.label(Quote);
-            return;
-        }
-        let stops =
-            |&c: &u16| matches!(c, 34 | 40 | 41 | 44 | 59..=62 | 64 | 91 | 93 | 94 | 123..=126);
-        let width = self.s.iter().position(stops).unwrap_or(self.s.len());
+    /// Reads a subgraph's name and title.
+    fn subgraph(&mut self) {
+        let quoted = opened(self.s).map(|(prefix, markdown)| {
+            let end = quote(&self.s[prefix..], markdown)?;
+            (end > 1).then_some(prefix + end)
+        });
+        let width = match quoted {
+            // It goes on in the next line, or is empty.
+            Some(None) => {
+                self.label(Quote);
+                return self.title();
+            }
+            Some(Some(end)) => end + spaces(&self.s[end..]),
+            None => {
+                let comma = self.s.iter().position(|&c| c == 44);
+                name(&self.s[..comma.unwrap_or(self.s.len())])
+            }
+        };
         let titled = self.s.get(width) == Some(&91);
         // Without a title, Mermaid makes one of a name with spaces, and no ID.
-        let spaced = self.s[..trimmed(&self.s[..width])]
-            .iter()
-            .any(|&c| space(c));
-        self.text(if spaced && !titled { Label } else { Id }, width);
+        let spaced = !titled && self.s[..width].iter().any(|&c| space(c));
+        self.text(if spaced { Label } else { Id }, width);
         if width == 0 && (titled || self.done()) {
             self.missing(MissingId)
         }
-        if titled {
+        self.title()
+    }
+    /// Reads a subgraph's title, if it has one after its name.
+    fn title(&mut self) {
+        if self.s.first() == Some(&91) {
             self.take(MermaidToken::Open, 1);
-            self.label(Square);
+            self.label(Title);
         }
     }
     /// What follows `class`, `classDef`, `style`, `linkStyle` or `click`.
@@ -620,10 +670,10 @@ impl Reader<'_, '_, Open> {
         let first = self.s.iter().position(|&c| c == 59 || space(c));
         let first = first.unwrap_or(self.s.len());
         let named = match word {
-            Word::Class => self.names(Reference, MissingTarget),
-            Word::ClassDef => self.names(Value, MissingValue),
+            Word::Class => self.names(Reference, MissingTarget, id(self.s)),
+            Word::ClassDef => self.names(Value, MissingValue, id(self.s)),
             Word::Style => self.name(Reference, MissingTarget, id(self.s)),
-            Word::Click => self.name(Reference, MissingTarget, first),
+            Word::Click => self.names(Reference, MissingTarget, first),
             _ => self.name(Value, MissingValue, first),
         };
         if !named {
@@ -651,9 +701,8 @@ impl Reader<'_, '_, Open> {
         self.text(kind, width);
         width > 0
     }
-    /// The names in an ID, which Mermaid splits at its commas.
-    fn names(&mut self, kind: MermaidToken, missing: MermaidToken) -> bool {
-        let mut left = id(self.s);
+    /// The names in text of a width, which Mermaid splits at its commas.
+    fn names(&mut self, kind: MermaidToken, missing: MermaidToken, mut left: usize) -> bool {
         if left == 0 {
             return self.name(kind, missing, 0);
         }
@@ -802,10 +851,8 @@ impl Reader<'_, '_, Open> {
 
     /// Reads a label and the mark that closes it. Returns whether it is closed.
     fn label(&mut self, close: Closer) -> bool {
-        match self.s {
-            [34, 96, ..] => return self.quoted(close, true, 2),
-            [34, ..] => return self.quoted(close, false, 1),
-            _ => {}
+        if let Some((prefix, markdown)) = opened(self.s) {
+            return self.quoted(close, markdown, prefix);
         }
         let width = close.text(self.s);
         if width == 0 && close.width(self.s) > 0 {
