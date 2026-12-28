@@ -396,6 +396,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - Mermaid takes the next line for what is missing after `click A`. Textify reads each line on its own, and reports it.
   - Mermaid rejects some lines that Textify accepts: a space at the end of the line in `class` and `click`, or two spaces after the name in `click A  f`; a label that starts with `-` in `((…))`; a statement after a color and a `;`, as in `style A fill:#fff; A --> B`; and an emoji, some punctuation or some letters of other scripts in an ID, as in `A—B`.
   - Mermaid accepts more text after a quoted subgraph's name, as in `subgraph "a" b`, and a `^` in the name. Textify reports them.
+  - Mermaid also closes `[/` and `[\` with `]]` or `)]`, and `(-` with `))`. Textify reports that.
   - A diagram inside a flowchart, `mermaid id["Title"] { … }`, isn't read. It is new in Mermaid 13, and Textify reports errors in it.
   - What a statement means isn't checked, such as whether a class or a link's number exists.
 
