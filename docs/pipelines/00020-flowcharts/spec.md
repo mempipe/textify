@@ -19,6 +19,10 @@ Node(A) Open([) Label(Start) Close(]) Arrow(-->) Node(B) Mark(&) Node(C)
 - A node has no line that declares it. `A[Start]` can come after `A --> B`, or twice. So
   `Node` is the ID wherever links or shapes are, and `Reference` where `class`, `style` or
   `click` names it. An editor that renames a node changes both.
+- These say where a name is, not what it names. In `e1@{ animate: true }` and `class e1 hot`,
+  `e1` can be a link's ID. Only the whole chart tells.
+- A line's kind comes from what it starts with, so a `Header`, a `Block`, a `Directive` or a
+  `Trivia` can have links too, as in `end A --> B`.
 
 ### D2 — A link can go on in the next line, as in Mermaid
 

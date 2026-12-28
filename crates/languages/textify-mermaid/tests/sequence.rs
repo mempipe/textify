@@ -180,6 +180,7 @@ fn other_statements() {
         kinds("accDescr {\nA->>\n%% }\n}\nA->>B: x"),
         [Trivia, Trivia, Trivia, Trivia, Message]
     );
+    assert_eq!(kinds("accDescr {\na } A->>B: x"), [Trivia; 2]);
 }
 
 #[test]

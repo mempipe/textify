@@ -774,7 +774,7 @@ impl Mermaid {
     /// Allows host languages to reuse the guest parser over mapped token kinds.
     pub fn classify(
         self,
-        tokens: impl Iterator<Item = Token<MermaidToken>> + Clone,
+        tokens: impl Iterator<Item = Token<MermaidToken>>,
     ) -> Syntax<MermaidSyntax> {
         let mut tokens = tokens.peekable();
         #[cfg(feature = "yaml")]
@@ -804,16 +804,6 @@ impl Mermaid {
                 Space | Comment if first.is_some() => break,
                 // A statement can start after a `;`, or without its first node.
                 Space | Separator | MissingId => {}
-                // Nodes and links can follow a label that ends on this line.
-                Literal => {
-                    first = Some(
-                        match tokens.clone().any(|t| matches!(t.kind, Node | Arrow)) {
-                            true => Node,
-                            false => Literal,
-                        },
-                    );
-                    break;
-                }
                 kind => {
                     first = Some(kind);
                     break;

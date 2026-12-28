@@ -250,7 +250,7 @@ fn a_link_can_go_on_in_the_next_line() {
 fn a_quoted_label_can_span_lines() {
     let body = "A[\"one\n %% c\n two\"] --> B\nC";
     assert_eq!(errors(body), []);
-    assert_eq!(kinds(body), [Nodes, Trivia, Nodes, Nodes]);
+    assert_eq!(kinds(body), [Nodes, Trivia, Trivia, Nodes]);
     assert_eq!(tokens_of(body, 1), "Node(A) Open([) Label(\"one)");
     assert_eq!(tokens_of(body, 2), "Comment(%% c)");
     assert_eq!(
@@ -374,7 +374,7 @@ fn other_statements() {
         assert_eq!(kinds(line), [Trivia]);
     }
     let body = "accDescr {\nA -->\n} A --> B";
-    assert_eq!(kinds(body), [Trivia, Trivia, Nodes]);
+    assert_eq!(kinds(body), [Trivia; 3]);
     assert_eq!(errors(body), []);
 }
 
