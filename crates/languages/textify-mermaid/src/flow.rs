@@ -326,8 +326,8 @@ fn id(s: &[u16]) -> usize {
     }
     n
 }
-/// The length of a subgraph's name, with the space after it. It is like an ID, and can
-/// also have spaces and some keywords.
+/// The length of a subgraph's name, with the space after it. It is like an ID, but
+/// can have spaces and some keywords, and no comma.
 fn name(s: &[u16]) -> usize {
     let mut n = 0;
     while let Some(&c) = s.get(n) {
@@ -339,10 +339,14 @@ fn name(s: &[u16]) -> usize {
             Some((_, width)) => width,
             None if space(c) => spaces(rest),
             None if after(rest, b"default").is_some_and(|rest| boundary(rest, 0)) => break,
-            None => match id(rest) {
-                0 => break,
-                width => width,
-            },
+            None => {
+                let width = id(rest);
+                match rest[..width].iter().position(|&c| c == 44) {
+                    Some(comma) => return n + comma,
+                    None if width == 0 => break,
+                    None => width,
+                }
+            }
         }
     }
     n
@@ -540,7 +544,6 @@ impl Reader<'_, '_, Open> {
                 };
                 self.state.depth = depth;
                 self.take(Block, width);
-                self.space();
                 self.subgraph()
             }
             Some((Word::End, width)) => {
@@ -631,6 +634,8 @@ impl Reader<'_, '_, Open> {
     }
     /// Reads a subgraph's name and title.
     fn subgraph(&mut self) {
+        let wide = spaces(self.s) > 1;
+        self.space();
         let quoted = opened(self.s).map(|(prefix, markdown)| {
             let end = quote(&self.s[prefix..], markdown)?;
             (end > 1).then_some(prefix + end)
@@ -642,14 +647,11 @@ impl Reader<'_, '_, Open> {
                 return self.title();
             }
             Some(Some(end)) => end + spaces(&self.s[end..]),
-            None => {
-                let comma = self.s.iter().position(|&c| c == 44);
-                name(&self.s[..comma.unwrap_or(self.s.len())])
-            }
+            None => name(self.s),
         };
         let titled = self.s.get(width) == Some(&91);
         // Without a title, Mermaid makes one of a name with spaces, and no ID.
-        let spaced = !titled && self.s[..width].iter().any(|&c| space(c));
+        let spaced = !titled && (wide || self.s[..width].iter().any(|&c| space(c)));
         self.text(if spaced { Label } else { Id }, width);
         if width == 0 && (titled || self.done()) {
             self.missing(MissingId)
@@ -658,7 +660,10 @@ impl Reader<'_, '_, Open> {
     }
     /// Reads a subgraph's title, if it has one after its name.
     fn title(&mut self) {
-        if self.s.first() == Some(&91) {
+        // Mermaid reads `[/` as the start of another shape.
+        if let [91, rest @ ..] = self.s
+            && !matches!(rest, [47 | 92, ..])
+        {
             self.take(MermaidToken::Open, 1);
             self.label(Title);
         }

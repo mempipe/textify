@@ -327,6 +327,9 @@ fn subgraphs_nest() {
         ("My group", "Label(My group)"),
         ("\"My group\"", "Label(\"My group\")"),
         ("one ", "Label(one)"),
+        (" one", "Label(one)"),
+        (" one [T]", "Id(one) Open([) Label(T) Close(])"),
+        ("one%%{a: b}%%", "Id(one) Comment(%%{a: b}%%)"),
         ("\"one\" ", "Label(\"one\")"),
     ] {
         let line = format!("subgraph {line}");
@@ -363,6 +366,8 @@ fn a_subgraph_can_have_some_keywords_in_its_name() {
         "a:::hot",
         "a -- b",
         "a--b",
+        "a [/b]",
+        "a, b",
     ] {
         assert_eq!(
             errors(&format!("subgraph {name}\nend")),
@@ -491,7 +496,6 @@ fn what_mermaid_rejects_is_an_error() {
         ("subgraph", vec![T::MissingId, T::MissingClose]),
         ("subgraph x", vec![T::MissingClose]),
         ("subgraph x (y)\nend", vec![T::Unexpected]),
-        ("subgraph a, b\nend", vec![T::Unexpected]),
         ("class", vec![T::MissingTarget]),
         ("class A", vec![T::MissingValue]),
         ("class A, B hot", vec![T::Unexpected]),

@@ -24,9 +24,9 @@ These were done once, and no test keeps them:
   where the README says they differ. Mermaid accepts about half of them. The last 12,000 ran on
   the final code.
 - **Each line is in the right subgraph**, in 30,000 random flowcharts, up to 7 deep.
-- **Edits:** after each of 400,000 random edits, the tree matches a fresh parse.
-- **Other documents:** 69,000 random notes without a flowchart read the same as on `main`. So
-  do 15,029 Markdown and Mermaid files, apart from the 17 with a flowchart.
+- **Edits:** after each of 500,000 random edits, the tree matches a fresh parse.
+- **Other documents:** 90,000 random notes without a flowchart read the same as on `main`. So
+  do 15,030 Markdown and Mermaid files, apart from the 17 with a flowchart.
 - **Speed, memory and size:** the results are in
   [#112](https://github.com/mempipe/textify/pull/112).
 
