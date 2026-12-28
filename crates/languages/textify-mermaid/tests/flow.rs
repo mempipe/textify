@@ -74,8 +74,9 @@ fn a_node_has_its_parts() {
         "Node(A) Open([) Label(Start here) Close(]) Keyword(:::) Value(hot)"
     );
     assert_eq!(
-        tokens("A@{ shape: rect, label: \"a } b\" } --> B"),
-        "Node(A) Literal(@{ shape: rect, label: \"a } b\" }) Arrow(-->) Node(B)"
+        tokens("A@{ shape: rect, label: \"a } b\" } --> B:::hot @{ shape: rect }"),
+        "Node(A) Literal(@{ shape: rect, label: \"a } b\" }) Arrow(-->) Node(B) \
+         Keyword(:::) Value(hot) Literal(@{ shape: rect })"
     );
     // Many units can be in an ID, and so can a word that starts with a keyword.
     for id in [
@@ -191,7 +192,7 @@ fn a_link_can_have_text_and_an_id() {
         "Node(A) Id(e1) Mark(@) Arrow(-->) Node(B)"
     );
     assert_eq!(
-        tokens("e1@{ animate: true }"),
+        tokens("e1 @{ animate: true }"),
         "Node(e1) Literal(@{ animate: true })"
     );
 }
@@ -327,7 +328,7 @@ fn subgraphs_nest() {
         ("My group", "Label(My group)"),
         ("\"My group\"", "Label(\"My group\")"),
         ("one ", "Label(one)"),
-        (" one", "Label(one)"),
+        (" one", "Id(one)"),
         (" one [T]", "Id(one) Open([) Label(T) Close(])"),
         ("one%%{a: b}%%", "Id(one) Comment(%%{a: b}%%)"),
         ("\"one\" ", "Label(\"one\")"),

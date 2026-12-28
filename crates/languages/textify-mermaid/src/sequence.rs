@@ -333,6 +333,11 @@ impl Reader<'_, '_, Open> {
                 spaces(value) == value.len() || self.valued()
             }
             Word::Accessible => self.described().is_some(),
+            Word::Kept => {
+                let rest = &self.s[w.len()..];
+                let next = &rest[spaces(rest)..];
+                next.len() < rest.len() && until(next, NAME_START) > 0
+            }
             _ => true,
         };
         read.then_some((word, w.len()))
@@ -441,7 +446,6 @@ impl Reader<'_, '_, Open> {
         self.take(Participant, width);
         self.space();
         if self.id(Id, MissingId) {
-            self.space();
             self.braces(Within::Config)
         } else {
             self.alias()
@@ -539,10 +543,7 @@ impl Reader<'_, '_, Open> {
         self.space();
         // Mermaid takes no `+` or `-` when a `()` comes before the arrow.
         let marks: &[&[u8]] = &[b"()", b"+", b"-"];
-        // A `-` before `x` or `)` starts another arrow there.
-        if self.arrow().is_none() {
-            self.mark(if both { &marks[..1] } else { marks });
-        }
+        self.mark(if both { &marks[..1] } else { marks });
         let empty = self.done();
         self.reference();
         if !empty {

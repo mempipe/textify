@@ -634,7 +634,6 @@ impl Reader<'_, '_, Open> {
     }
     /// Reads a subgraph's name and title.
     fn subgraph(&mut self) {
-        let wide = spaces(self.s) > 1;
         self.gap();
         let quoted = opened(self.s).map(|(prefix, markdown)| {
             let end = quote(&self.s[prefix..], markdown)?;
@@ -651,7 +650,7 @@ impl Reader<'_, '_, Open> {
         };
         let titled = self.s.get(width) == Some(&91);
         // Without a title, Mermaid makes one of a name with spaces, and no ID.
-        let spaced = !titled && (wide || self.s[..width].iter().any(|&c| space(c)));
+        let spaced = !titled && self.s[..width].iter().any(|&c| space(c));
         self.text(if spaced { Label } else { Id }, width);
         if width == 0 && (titled || self.done()) {
             self.missing(MissingId)
@@ -774,7 +773,8 @@ impl Reader<'_, '_, Open> {
                 self.missing(MissingValue)
             }
         }
-        if self.s.starts_with(&[64, 123]) {
+        if self.s[spaces(self.s)..].starts_with(&[64, 123]) {
+            self.space();
             self.config(false)
         }
     }
