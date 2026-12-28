@@ -436,6 +436,25 @@ fn comments() {
         kinds("A %%{init: {\n  A[x\n}}%%\nB"),
         [Nodes, Trivia, Trivia, Nodes]
     );
+    // A directive leaves what it is in as it was.
+    let directive = "%%{init: {\n\"a\": \"b}\"\n}}%%";
+    for (open, close) in [
+        ("A[\"one", "two\"] --> B"),
+        ("A -- \"one", "two\" --> B"),
+        ("A[\"`one", "two`\"] --> B"),
+        ("A@{ a: \"x", "\"} --> B"),
+        ("accDescr {", "} A --> B"),
+        ("A -->", "B"),
+    ] {
+        for body in [
+            format!("{open}\n{directive}\n{close}"),
+            format!("{open} {directive}\n{close}"),
+        ] {
+            assert_eq!(errors(&body), [], "{body}");
+            assert!(tokens_of(&body, body.lines().count()).ends_with("Node(B)"));
+        }
+    }
+    assert_eq!(tokens("A%%{a: b}%%"), "Node(A) Comment(%%{a: b}%%)");
     // Mermaid takes a comment only on a line of its own.
     assert_eq!(errors("A --> B %% x"), [T::Unexpected]);
 }

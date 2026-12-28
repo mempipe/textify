@@ -56,39 +56,42 @@ pub struct Flow([u8; 2]);
 struct Open {
     depth: u8,
     within: Within,
+    /// Whether a directive goes on, until its `}%%`.
+    directive: bool,
 }
 impl From<Open> for Flow {
     fn from(open: Open) -> Self {
         let within = match open.within {
             Within::Statements(after) => after as u8,
-            Within::Directive(after) => 3 + after as u8,
-            Within::Description => 6,
-            Within::Config(quoted) => 7 + u8::from(quoted),
-            Within::Quote(close) => 9 + 2 * close as u8,
-            Within::Markdown(close) => 10 + 2 * close as u8,
+            Within::Description => 3,
+            Within::Config(quoted) => 4 + u8::from(quoted),
+            Within::Quote(close) => 6 + 2 * close as u8,
+            Within::Markdown(close) => 7 + 2 * close as u8,
         };
-        Self([open.depth, within])
+        Self([open.depth, within << 1 | u8::from(open.directive)])
     }
 }
 impl From<Flow> for Open {
     fn from(Flow([depth, within]): Flow) -> Self {
         const AFTER: [After; 3] = [After::Nothing, After::Node, After::Link];
-        let within = match usize::from(within) {
+        let directive = within & 1 == 1;
+        let within = match usize::from(within >> 1) {
             n @ 0..3 => Within::Statements(AFTER[n]),
-            n @ 3..6 => Within::Directive(AFTER[n - 3]),
-            6 => Within::Description,
-            n @ 7..9 => Within::Config(n == 8),
-            n if n % 2 == 1 => Within::Quote(CLOSERS[(n - 9) / 2]),
-            n => Within::Markdown(CLOSERS[(n - 9) / 2]),
+            3 => Within::Description,
+            n @ 4..6 => Within::Config(n == 5),
+            n if n % 2 == 0 => Within::Quote(CLOSERS[n / 2 - 3]),
+            n => Within::Markdown(CLOSERS[n / 2 - 3]),
         };
-        Self { depth, within }
+        Self {
+            depth,
+            within,
+            directive,
+        }
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Within {
     Statements(After),
-    /// A directive, until its `}%%`.
-    Directive(After),
     /// The text of `accDescr {`, until a `}`.
     Description,
     /// The text of `@{` after a node, until a `}`, and whether a quote is open in it.
@@ -346,6 +349,8 @@ fn name(s: &[u16]) -> usize {
 }
 fn in_id(s: &[u16]) -> bool {
     match s {
+        // A directive.
+        [37, 37, 123, ..] => false,
         [45, next, ..] => !matches!(next, 45 | 46 | 62),
         [
             33..=39 | 42 | 43 | 45..=57 | 63 | 65..=90 | 92 | 95..=122,
@@ -403,17 +408,16 @@ impl Flow {
     }
     /// The state after a line that a directive continues from.
     pub(crate) fn in_directive(self) -> Self {
-        let open = Open::from(self);
-        let within = Within::Directive(match open.within {
-            Within::Statements(after) => after,
-            _ => After::Nothing,
-        });
-        Open { within, ..open }.into()
+        Open {
+            directive: true,
+            ..self.into()
+        }
+        .into()
     }
     /// What is missing if the diagram ends here.
     pub(crate) fn end(self) -> Option<MermaidToken> {
         match Open::from(self).within {
-            Within::Statements(After::Link) | Within::Directive(After::Link) => Some(MissingId),
+            Within::Statements(After::Link) => Some(MissingId),
             Within::Quote(_) | Within::Markdown(_) | Within::Config(_) => Some(MissingClose),
             _ => (self.depth() > 0).then_some(MissingClose),
         }
@@ -429,20 +433,13 @@ pub(crate) fn line(
 ) -> LexerState {
     let state = Open::from(state);
     let mut r = Reader::new(line, state, emit);
-    if let Within::Directive(after) = state.within {
-        if line
-            .windows(DIRECTIVE_END.len())
-            .any(|w| w == DIRECTIVE_END)
-        {
-            r.state.within = Within::Statements(after)
-        }
+    if state.directive {
+        let mut parts = line.windows(DIRECTIVE_END.len());
+        r.state.directive = !parts.any(|w| w == DIRECTIVE_END);
         r.take(Comment, line.len());
         return LexerState::Flow(r.state.into());
     }
-    let directive = match state.within {
-        Within::Statements(_) => open_directive(line).map(|(at, _)| at),
-        _ => None,
-    };
+    let directive = open_directive(line).map(|(at, _)| at);
     // Mermaid removes a line that is a comment, also inside a label.
     if directive.is_none() && line[spaces(line)..].starts_with(&[37, 37]) {
         r.space();
@@ -499,6 +496,7 @@ pub(crate) fn header(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) ->
     let state = Open {
         depth: 0,
         within: Within::Statements(After::Nothing),
+        directive: false,
     };
     let mut r = Reader::new(line, state, emit);
     r.space();
