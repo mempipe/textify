@@ -109,6 +109,17 @@ fn a_participant_has_a_name_and_a_label() {
         tokens("participant W as Web app"),
         "Participant(participant) Id(W) Keyword(as) Label(Web app)"
     );
+    assert_eq!(errors("participant W as\nW->>A: x"), []);
+    // A `#` is in the name, unless a character that can't be follows it.
+    assert_eq!(tokens("actor W # web"), "Participant(actor) Id(W # web)");
+    assert_eq!(
+        tokens("actor W # a # web: app"),
+        "Participant(actor) Id(W # a) Comment(# web: app)"
+    );
+    assert_eq!(
+        tokens("actor W#58; # b, c"),
+        "Participant(actor) Id(W#58;) Comment(# b, c)"
+    );
     // Without a label, a name can hold spaces.
     assert_eq!(tokens("ACTOR Web app"), "Participant(ACTOR) Id(Web app)");
     assert_eq!(
@@ -309,12 +320,10 @@ fn what_mermaid_rejects_is_an_error() {
     assert_eq!(kinds("end\nelse x\nA->>"), [Error, Error, Message]);
 }
 
-/// Mermaid takes the next line as the value of these. Textify reads every line on
-/// its own.
+/// Mermaid takes the next line as the title. Textify reads every line on its own.
 #[test]
-fn a_value_is_on_its_line() {
+fn a_title_is_on_its_line() {
     assert_eq!(errors("title\nA->>B: x"), [T::MissingValue]);
-    assert_eq!(errors("participant A as\nA->>B: x"), [T::MissingLabel]);
 }
 
 #[test]

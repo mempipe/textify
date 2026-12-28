@@ -373,12 +373,12 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - At most 6 blocks can be open at once. A deeper one, and the rest of the diagram after it, is text without errors.
   - A `;` ends a statement, and another can follow. A row is a line, and it starts at most one branch. In `end; loop x`, that is the loop's. In `loop x; opt y`, one branch holds what is in both. In `loop x; end` there is none. Indentation means nothing, so it is `Space` and not `Indent`.
   - Keywords ignore case, and win over a participant's name, as in Mermaid. So `A->>end: x` is an error. While `participant` is being typed, `par` opens a block, and the lines below are in it until the next letter.
-  - A `#` starts a comment, unless it is part of an entity such as `#58;`, or of a name. As in Mermaid, `participant DB # x` names `DB # x`. `%%` starts a comment only at the start of a statement. Entities, `<br/>`, and `wrap:` before a message's text stay in the `Label`.
+  - A `#` starts a comment, unless it is part of an entity such as `#58;`, or of a name. As in Mermaid, `participant DB # x` names `DB # x`, but `participant DB # x: y` names `DB`, because a name can't hold a `:`. `%%` starts a comment only at the start of a statement. Entities, `<br/>`, and `wrap:` before a message's text stay in the `Label`.
   - A directive that starts a line and doesn't close there takes the lines through `}%%`, also after a word argument. A statement after a directive on its line is part of the comment, and a closed directive inside a label is part of the label. Mermaid removes only the directive.
   - An `@{` without its `}` takes the lines below it, up to a `}`. So does `accDescr {`.
   - `accTitle`, `accDescr`, `link`, `links`, `properties` and `details` are kept as text, and so is what is inside `@{ … }`. An error in them isn't reported.
-  - Missing parts are reported: an arrow, a colon, a participant, a block's `end`, and the text after `as` or `title`. For those two, Mermaid takes the next line.
-  - Mermaid ignores a `(`, `)`, `/`, `\`, `<` or `>` on its own at the start of a statement. Textify reports it. Mermaid rejects a space at the end of an `autonumber` line, unless the diagram ends there. Textify accepts it.
+  - Missing parts are reported: an arrow, a colon, a participant, a block's `end`, and the text after `title`. Mermaid takes the next line as that text, also after `A->>title:`. Textify reads each line on its own.
+  - Mermaid ignores a `(`, `)`, `/`, `\`, `<` or `>` on its own at the start of a statement. Textify reports it. Mermaid rejects a space at the end of an `autonumber` line, unless the diagram ends there. Textify accepts it. In a line with a style such as `style="color:#fff;"`, Mermaid ignores the last `;`, so a message after it is part of the text before. Textify reads two messages.
   - What a statement means isn't checked. Mermaid rejects `deactivate A` when `A` isn't active, a message inside a `box`, and `create participant C` without a message to `C` below it. Textify accepts them.
 
 Text a parser doesn't understand is kept as written.

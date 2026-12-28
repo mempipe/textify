@@ -483,7 +483,16 @@ impl<'a, 'e> Reader<'a, 'e> {
             self.missing(missing);
             return false;
         }
-        self.text(kind, if alias || config { word } else { all });
+        let width = match self.s.get(all) {
+            _ if alias || config => word,
+            None | Some(59) => all,
+            // Mermaid takes what it can before a `#`, whose comment can hold the rest.
+            Some(_) => {
+                let hash = |&i: &usize| self.s[i] == 35 && comment(&self.s[i..]);
+                (0..all).rev().find(hash).unwrap_or(all)
+            }
+        };
+        self.text(kind, width);
         config
     }
     fn alias(&mut self) {
@@ -491,10 +500,7 @@ impl<'a, 'e> Reader<'a, 'e> {
         if alias(self.s) {
             self.take(Keyword, 2);
             self.space();
-            match statement(self.s) {
-                0 => self.missing(MissingLabel),
-                width => self.text(Label, width),
-            }
+            self.text(Label, statement(self.s))
         }
     }
     /// Text up to a `}`, which can be on a later line.
