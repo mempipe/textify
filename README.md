@@ -483,4 +483,6 @@ If it passes for you but fails in CI:
 
 ## License
 
-[MIT](LICENSE)
+Copyright (C) 2026 Mempipe Pte. Ltd.
+
+Textify is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
