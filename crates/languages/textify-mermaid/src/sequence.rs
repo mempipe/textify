@@ -24,7 +24,7 @@ enum Word {
     Over,
     Beside,
     Autonumber,
-    /// Only when a value can follow.
+    /// Only with a value, or with nothing after it yet.
     Title,
     /// `accTitle` or `accDescr`, only when a `:` or a `{` follows.
     Accessible,
@@ -233,6 +233,10 @@ fn name(s: &[u16]) -> usize {
     }
     n
 }
+/// Whether an `as` and a label are next.
+fn alias(s: &[u16]) -> bool {
+    starts(s, b"as") && s.get(2).is_none_or(|&c| space(c))
+}
 /// A number that Mermaid reads as one, which space or the line's end follows.
 fn number(s: &[u16]) -> usize {
     let digits = |s: &[u16]| s.iter().take_while(|c| matches!(c, 48..=57)).count();
@@ -338,7 +342,10 @@ impl<'a, 'e> Reader<'a, 'e> {
         let mut words = WORDS.iter();
         let &(w, word) = words.find(|(w, _)| u16::from(w[0]) == first && self.at(w))?;
         let read = match word {
-            Word::Title => self.titled(),
+            Word::Title => {
+                let (value, _) = self.value();
+                spaces(value) == value.len() || self.valued()
+            }
             Word::Accessible => self.described().is_some(),
             _ => true,
         };
@@ -469,9 +476,7 @@ impl<'a, 'e> Reader<'a, 'e> {
         let word = self.s[..all].iter().position(|&c| space(c)).unwrap_or(all);
         let after = &self.s[word..];
         let more = &after[spaces(after)..];
-        let alias = more.len() < after.len()
-            && starts(more, b"as")
-            && more.get(2).is_none_or(|&c| space(c));
+        let alias = more.len() < after.len() && alias(more);
         // Mermaid takes no hyphen or `=` in a name before a `@{`.
         let config = starts(after, b"@{") && !self.s[..word].iter().any(|c| matches!(c, 45 | 61));
         if self.s.first() == Some(&35) && comment(self.s) || all == 0 {
@@ -483,7 +488,7 @@ impl<'a, 'e> Reader<'a, 'e> {
     }
     fn alias(&mut self) {
         self.space();
-        if self.at(b"as") {
+        if alias(self.s) {
             self.take(Keyword, 2);
             self.space();
             match statement(self.s) {
@@ -572,7 +577,11 @@ impl<'a, 'e> Reader<'a, 'e> {
     }
     /// Whether Mermaid reads what is next as something other than a name.
     fn reserved(&self) -> bool {
-        self.word().is_some() || number(self.s) > 0
+        match self.word() {
+            // `A->>title:` is a message without text.
+            Some((Word::Title, _)) => self.valued(),
+            word => word.is_some() || number(self.s) > 0,
+        }
     }
     fn reference(&mut self) {
         match name(self.s) {
@@ -607,11 +616,10 @@ impl<'a, 'e> Reader<'a, 'e> {
         let colon = usize::from(self.s.get(5) == Some(&58));
         (&self.s[5 + colon..], colon)
     }
-    /// Whether `title` has a value, or nothing yet. Otherwise it is a participant.
-    fn titled(&self) -> bool {
+    /// Whether `title` has a value.
+    fn valued(&self) -> bool {
         let (value, _) = self.value();
-        spaces(value) == value.len()
-            || matches!(value, [c, v, ..] if space(*c) && !matches!(v, 35 | 59))
+        value.first().is_some_and(|&c| space(c)) && statement(&value[1..]) > 0
     }
     fn title(&mut self) {
         let (_, colon) = self.value();

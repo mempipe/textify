@@ -152,7 +152,7 @@ fn other_statements() {
     assert_eq!(kinds("title Plan\nautonumber"), [Directive, Directive]);
     // It is a participant when no value follows.
     assert_eq!(kinds("title->>B: x"), [Message]);
-    assert_eq!(errors("A->>title: # c\ntitle #x->>B: y"), []);
+    assert_eq!(errors("A->>title: # c\ntitle #x->>B: y\nA->>title:"), []);
     for text in [
         "accTitle: a; b",
         "accDescr: # a",
@@ -292,8 +292,10 @@ fn what_mermaid_rejects_is_an_error() {
         ("participant D @{ }", vec![T::Unexpected]),
         ("participant a-b@{ }", vec![T::Unexpected]),
         ("participant D@{ }as E", vec![T::Unexpected]),
+        ("participant D@{ } as: E", vec![T::Unexpected]),
         // Other statements start with these.
         ("A->>title: x", vec![T::Unexpected]),
+        ("A->>title: #58;", vec![T::Unexpected]),
         ("A->>accTitle: x", vec![T::Unexpected]),
         ("loop x\nA->>B: x", vec![T::MissingClose]),
         ("end", vec![T::Unexpected]),
