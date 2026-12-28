@@ -1,14 +1,14 @@
 0..15 mermaid.Header < mermaid.Header < mermaid.Document
 15..16 mermaid.Eol < mermaid.Header < mermaid.Document
-16..18 mermaid.Indent < mermaid.Directive < mermaid.Document
+16..18 mermaid.Space < mermaid.Directive < mermaid.Document
 18..23 mermaid.Keyword < mermaid.Directive < mermaid.Document
 23..24 mermaid.Space < mermaid.Directive < mermaid.Document
 24..38 mermaid.Value < mermaid.Directive < mermaid.Document
 38..39 mermaid.Eol < mermaid.Directive < mermaid.Document
-39..41 mermaid.Indent < mermaid.Directive < mermaid.Document
+39..41 mermaid.Space < mermaid.Directive < mermaid.Document
 41..51 mermaid.Keyword < mermaid.Directive < mermaid.Document
 51..52 mermaid.Eol < mermaid.Directive < mermaid.Document
-52..54 mermaid.Indent < mermaid.Participant < mermaid.Document
+52..54 mermaid.Space < mermaid.Participant < mermaid.Document
 54..65 mermaid.Participant < mermaid.Participant < mermaid.Document
 65..66 mermaid.Space < mermaid.Participant < mermaid.Document
 66..67 mermaid.Id < mermaid.Participant < mermaid.Document
@@ -17,14 +17,14 @@
 70..71 mermaid.Space < mermaid.Participant < mermaid.Document
 71..78 mermaid.Label < mermaid.Participant < mermaid.Document
 78..79 mermaid.Eol < mermaid.Participant < mermaid.Document
-79..81 mermaid.Indent < mermaid.Participant < mermaid.Document
+79..81 mermaid.Space < mermaid.Participant < mermaid.Document
 81..87 mermaid.Participant < mermaid.Participant < mermaid.Document
 87..88 mermaid.Space < mermaid.Participant < mermaid.Document
 88..93 mermaid.Participant < mermaid.Participant < mermaid.Document
 93..94 mermaid.Space < mermaid.Participant < mermaid.Document
 94..97 mermaid.Id < mermaid.Participant < mermaid.Document
 97..98 mermaid.Eol < mermaid.Participant < mermaid.Document
-98..100 mermaid.Indent < mermaid.Message < mermaid.Document
+98..100 mermaid.Space < mermaid.Message < mermaid.Document
 100..101 mermaid.Reference < mermaid.Message < mermaid.Document
 101..104 mermaid.Arrow < mermaid.Message < mermaid.Document
 104..105 mermaid.Mark < mermaid.Message < mermaid.Document
@@ -39,7 +39,7 @@
 123..124 mermaid.Reference < mermaid.Message < mermaid.Document
 124..125 mermaid.Colon < mermaid.Message < mermaid.Document
 125..126 mermaid.Eol < mermaid.Message < mermaid.Document
-126..128 mermaid.Indent < mermaid.Note < mermaid.Document
+126..128 mermaid.Space < mermaid.Note < mermaid.Document
 128..132 mermaid.Note < mermaid.Note < mermaid.Document
 132..133 mermaid.Space < mermaid.Note < mermaid.Document
 133..137 mermaid.Keyword < mermaid.Note < mermaid.Document
@@ -51,12 +51,12 @@
 144..145 mermaid.Space < mermaid.Note < mermaid.Document
 145..158 mermaid.Label < mermaid.Note < mermaid.Document
 158..159 mermaid.Eol < mermaid.Note < mermaid.Document
-159..161 mermaid.Indent < mermaid.Block < mermaid.Branch < mermaid.Document
+159..161 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Document
 161..164 mermaid.Block < mermaid.Block < mermaid.Branch < mermaid.Document
 164..165 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Document
 165..170 mermaid.Value < mermaid.Block < mermaid.Branch < mermaid.Document
 170..171 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Document
-171..175 mermaid.Indent < mermaid.Message < mermaid.Branch < mermaid.Document
+171..175 mermaid.Space < mermaid.Message < mermaid.Branch < mermaid.Document
 175..178 mermaid.Reference < mermaid.Message < mermaid.Branch < mermaid.Document
 178..181 mermaid.Arrow < mermaid.Message < mermaid.Branch < mermaid.Document
 181..182 mermaid.Mark < mermaid.Message < mermaid.Branch < mermaid.Document
@@ -67,46 +67,46 @@
 189..190 mermaid.Space < mermaid.Message < mermaid.Branch < mermaid.Document
 190..196 mermaid.Comment < mermaid.Message < mermaid.Branch < mermaid.Document
 196..197 mermaid.Eol < mermaid.Message < mermaid.Branch < mermaid.Document
-197..199 mermaid.Indent < mermaid.Section < mermaid.Branch < mermaid.Branch < mermaid.Document
+197..199 mermaid.Space < mermaid.Section < mermaid.Branch < mermaid.Branch < mermaid.Document
 199..203 mermaid.Section < mermaid.Section < mermaid.Branch < mermaid.Branch < mermaid.Document
 203..204 mermaid.Eol < mermaid.Section < mermaid.Branch < mermaid.Branch < mermaid.Document
-204..208 mermaid.Indent < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+204..208 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 208..212 mermaid.Block < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 212..213 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 213..218 mermaid.Value < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 218..219 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
-219..225 mermaid.Indent < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+219..225 mermaid.Space < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 225..226 mermaid.Reference < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 226..228 mermaid.Arrow < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 228..231 mermaid.Reference < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 231..232 mermaid.Space < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 232..234 mermaid.Unexpected < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 234..235 mermaid.Eol < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
-235..241 mermaid.Indent < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+235..241 mermaid.Space < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 241..242 mermaid.Reference < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 242..245 mermaid.Arrow < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 245..245 mermaid.MissingTarget
 245..246 mermaid.Eol < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
-246..250 mermaid.Indent < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
-250..253 mermaid.Block < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+246..250 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
+250..253 mermaid.BlockEnd < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
 253..254 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Branch < mermaid.Document
-254..258 mermaid.Indent < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
+254..258 mermaid.Space < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
 258..259 mermaid.Reference < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
 259..259 mermaid.MissingArrow
 259..260 mermaid.Eol < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
-260..264 mermaid.Indent < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
+260..264 mermaid.Space < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
 264..265 mermaid.Reference < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
 265..269 mermaid.Unexpected < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
 269..270 mermaid.Eol < mermaid.Message < mermaid.Branch < mermaid.Branch < mermaid.Document
-270..272 mermaid.Indent < mermaid.Block < mermaid.Branch < mermaid.Document
-272..275 mermaid.Block < mermaid.Block < mermaid.Branch < mermaid.Document
+270..272 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Document
+272..275 mermaid.BlockEnd < mermaid.Block < mermaid.Branch < mermaid.Document
 275..276 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Document
-276..278 mermaid.Indent < mermaid.Directive < mermaid.Document
+276..278 mermaid.Space < mermaid.Directive < mermaid.Document
 278..286 mermaid.Keyword < mermaid.Directive < mermaid.Document
 286..287 mermaid.Space < mermaid.Directive < mermaid.Document
 287..288 mermaid.Reference < mermaid.Directive < mermaid.Document
 288..289 mermaid.Eol < mermaid.Directive < mermaid.Document
-289..291 mermaid.Indent < mermaid.Trivia < mermaid.Document
+289..291 mermaid.Space < mermaid.Trivia < mermaid.Document
 291..305 mermaid.Literal < mermaid.Trivia < mermaid.Document
 305..306 mermaid.Eol < mermaid.Trivia < mermaid.Document
 errors

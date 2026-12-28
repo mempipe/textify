@@ -1,5 +1,5 @@
 //! The header says which diagram the lines below it are.
-use MermaidSyntax::{Header, Item, Trivia};
+use MermaidSyntax::{Header, Item, Message, Trivia};
 use textify_mermaid::{Mermaid, MermaidSyntax};
 use textify_syntax::Document;
 
@@ -41,7 +41,7 @@ fn blank_and_comment_lines_can_come_before_the_header() {
     assert_eq!(kinds("  mindmap\n  root\n"), [Header, Item]);
 }
 
-/// Mermaid 11.17.2 accepts the first three, and rejects the others because
+/// Mermaid 11.17.2 accepts the first two, and rejects the others because
 /// they name no diagram it knows, or one in another case. Textify
 /// reads none of them, so it keeps each as text and reports nothing.
 #[test]
@@ -49,7 +49,7 @@ fn a_diagram_textify_does_not_read_is_text() {
     for source in [
         "flowchart LR\n  A[Start] --> B((End))\n",
         "%% note\n\nflowchart TD\n  A --> B\n",
-        "sequenceDiagram A->>B: hi\n  A->>B: hi\n",
+        "sequenceDiagrams\n  A->>B: hi\n",
         "SequenceDiagram\n  A->>B: hi\n",
         "Gantt\n  section S\n",
         "mindma\n  root\n    a[A\n",
@@ -71,6 +71,28 @@ fn a_diagram_textify_does_not_read_is_text() {
             );
         }
     }
+}
+
+/// As in Mermaid, statements and comments can follow this header on its line.
+#[test]
+fn a_sequence_header_ends_after_its_word() {
+    for (rest, read) in [
+        (" ", "Space( )"),
+        (" %% c", "Space( ) Comment(%% c)"),
+        ("# c", "Comment(# c)"),
+        (";", "Separator(;)"),
+        (" loop", "Space( ) Block(loop)"),
+    ] {
+        let source = format!("sequenceDiagram{rest}\nA->>B: hi\n");
+        assert_eq!(kinds(&source), [Header, Message], "{rest}");
+        let header = &tokens(&source)[0];
+        assert_eq!(header, &format!("Header(sequenceDiagram) {read}"));
+    }
+    assert_eq!(kinds("  sequenceDiagram\nA->>B: hi\n"), [Header, Message]);
+    assert_eq!(
+        kinds("sequenceDiagram %%{init: {\n}}%%\nA->>B: hi\n"),
+        [Header, Trivia, Message]
+    );
 }
 
 #[test]

@@ -152,6 +152,7 @@ fn other_statements() {
     assert_eq!(kinds("title Plan\nautonumber"), [Directive, Directive]);
     // It is a participant when no value follows.
     assert_eq!(kinds("title->>B: x"), [Message]);
+    assert_eq!(errors("A->>title: # c\ntitle #x->>B: y"), []);
     for text in [
         "accTitle: a; b",
         "accDescr: # a",
@@ -226,8 +227,8 @@ fn blocks_nest() {
     );
 }
 
-/// A line is in one place, so blocks that open or close in the middle of it have
-/// no branch of their own.
+/// A line is in one place. What it leaves open holds the lines below it, and
+/// other blocks and parts on it have no branch of their own.
 #[test]
 fn blocks_on_one_line() {
     assert_eq!(
@@ -237,6 +238,23 @@ fn blocks_on_one_line() {
     assert_eq!(
         tree("A->>B: 1; loop x; opt y\nA->>B: 2\nend; end\nA->>B: 3\n"),
         "[(A->>B: 1; loop x; opt y)(A->>B: 2)(end; end)](A->>B: 3)"
+    );
+    // What the line closes doesn't hold the lines below it.
+    assert_eq!(
+        tree("loop x\nA->>B: 1\nend; loop y\nA->>B: 2\nend\n"),
+        "[(loop x)(A->>B: 1)][(end; loop y)(A->>B: 2)(end)]"
+    );
+    assert_eq!(
+        tree("alt x\nelse y\nA->>B: 1\nelse z; opt w\nA->>B: 2\nend\nend\n"),
+        "[(alt x)[(else y)(A->>B: 1)][(else z; opt w)(A->>B: 2)(end)](end)]"
+    );
+    assert_eq!(
+        tree("alt x\nloop y\nend; else z\nA->>B: 1\nend\n"),
+        "[(alt x)[(loop y)][(end; else z)(A->>B: 1)](end)]"
+    );
+    assert_eq!(
+        tree("alt x\nelse y; end\nA->>B: 1\n"),
+        "[(alt x)(else y; end)](A->>B: 1)"
     );
     // Mermaid needs no `;` after an `end`.
     assert_eq!(errors("loop x\nend A->>B: 1"), []);
@@ -253,6 +271,7 @@ fn what_mermaid_rejects_is_an_error() {
         ("->>B: x", vec![T::MissingTarget]),
         ("A->>B, C: x", vec![T::Unexpected]),
         ("A()->>+B: x", vec![T::MissingTarget, T::Unexpected]),
+        ("A->>-x: x", vec![T::MissingTarget, T::Unexpected]),
         // A keyword or a number can't be a participant.
         ("A->>end: x", vec![T::Unexpected]),
         ("A->>loop: x", vec![T::Unexpected]),
@@ -268,6 +287,14 @@ fn what_mermaid_rejects_is_an_error() {
         ("Note left of A,B: x", vec![T::Unexpected]),
         ("autonumber x", vec![T::Unexpected]),
         ("autonumber 1 2 3", vec![T::Unexpected]),
+        ("autonumber off 1", vec![T::Unexpected]),
+        // `@{` comes right after a name without a hyphen, and `as` after a space.
+        ("participant D @{ }", vec![T::Unexpected]),
+        ("participant a-b@{ }", vec![T::Unexpected]),
+        ("participant D@{ }as E", vec![T::Unexpected]),
+        // Other statements start with these.
+        ("A->>title: x", vec![T::Unexpected]),
+        ("A->>accTitle: x", vec![T::Unexpected]),
         ("loop x\nA->>B: x", vec![T::MissingClose]),
         ("end", vec![T::Unexpected]),
         ("else x", vec![T::Unexpected]),
@@ -314,8 +341,11 @@ fn below_too_many_blocks_is_text() {
     let errors_at = |n| errors(&nested(n));
     assert_eq!(errors_at(6), [T::MissingTarget]);
     assert_eq!(errors_at(7), []);
+    assert_eq!(
+        tokens_of(&("loop\n".repeat(6) + "end; opt a; loop b; end\nend"), 7),
+        "BlockEnd(end) Separator(;) Block(opt) Value(a) Separator(;) Literal(loop b; end)"
+    );
     let d = diagram(&nested(7));
     assert_eq!(d.line(6).unwrap().1.syntax.kind, Block);
-    assert_eq!(d.line(7).unwrap().1.syntax.kind, Block);
-    assert!((8..d.line_count() - 1).all(|i| d.line(i).unwrap().1.syntax.kind == Trivia));
+    assert!((7..d.line_count() - 1).all(|i| d.line(i).unwrap().1.syntax.kind == Trivia));
 }

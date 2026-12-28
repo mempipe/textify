@@ -335,7 +335,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - Before the header, a directive that starts its line takes the lines through `}%%` or the end of the diagram.
   - In a mindmap or Gantt chart, `%%{` needs a directive name. A line like `%%{}` leaves the next topic or task intact. The name and argument can start on later lines. Textify preserves the directive as comments and resumes the diagram, quoted label, icon or Gantt accessibility description.
   - A word argument such as `dark` in `%%{init: dark` can end without `}%%`. A settings object can span lines until `}%%` or the end of the diagram. Unicode line and paragraph separators also end the value. Textify does not validate settings.
-  - Any header other than `mindmap`, `gantt` or `sequenceDiagram`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` or `sequenceDiagram` followed by a statement on the same line, which Mermaid accepts.
+  - Any header other than `mindmap`, `gantt` or `sequenceDiagram`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts. Statements and comments after `sequenceDiagram` are read.
   - Frontmatter starts on the first line. Both `---` delimiters start at column zero and can have trailing whitespace. Mermaid also accepts indented delimiters. Textify tolerates empty frontmatter.
   - Only a closing delimiter ends frontmatter because a diagram header can be a YAML value. An unclosed block reports `MissingDelimiter` at the end of the diagram.
   - A diagram ends at EOF or just before the closing Markdown fence. At EOF, `diagnostics()` can report a missing delimiter without a corresponding token in the tree. A fence carries that missing token before its backticks.
@@ -369,14 +369,16 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 - **Mermaid sequence diagrams:** each line is messages, a note, a participant, the start or end of a block, another directive, a comment or blank.
   - A message is a `Reference`, an `Arrow`, a `Reference`, a `Colon` and a `Label`. A `+`, `-` or `()` beside the arrow is a `Mark`. All of Mermaid's arrows are read.
   - A participant has an `Id`, and a `Label` after `as`. Where a statement uses it, it is a `Reference`. Mermaid also makes a participant of a name that only a message or a note uses. Textify doesn't list those.
-  - A block is a branch, from its first line to its `end`. In it, each `else`, `and` or `option` starts a branch too, a `Section`, with the lines up to the next one. The lines before the first of them are in the block itself.
-  - At most 6 blocks can be open at once. Below a deeper one, the rest of the diagram is text, without errors.
-  - A `;` ends a statement, and another can follow. A row is a line, so a block that opens or closes after another statement on its line has no branch of its own.
-  - Keywords ignore case, and win over a participant's name, as in Mermaid. So `A->>end: x` is an error. While `participant` is being typed, `par` opens a block.
-  - A `#` starts a comment, unless it is part of an entity such as `#58;`. `%%` does so only at the start of a statement. Entities, `<br/>`, and `wrap:` before a message's text stay in the `Label`.
-  - A directive that starts a line and doesn't close there takes the lines through `}%%`, also after a word argument.
+  - A block is a branch, from its first line to its `end`. In it, each `else`, `and` or `option` starts a branch too, a `Section`, with the lines up to the next one. The lines before the first of them are in the block itself. The keyword that opens a block is a `Block`, and its `end` is a `BlockEnd`.
+  - At most 6 blocks can be open at once. A deeper one, and the rest of the diagram after it, is text without errors.
+  - A `;` ends a statement, and another can follow. A row is a line, and it starts at most one branch. In `end; loop x`, that is the loop's. In `loop x; opt y`, one branch holds what is in both. In `loop x; end` there is none.
+  - Keywords ignore case, and win over a participant's name, as in Mermaid. So `A->>end: x` is an error. While `participant` is being typed, `par` opens a block, and the lines below are in it until the next letter.
+  - A `#` starts a comment, unless it is part of an entity such as `#58;`, or of a name. As in Mermaid, `participant DB # x` names `DB # x`. `%%` starts a comment only at the start of a statement. Entities, `<br/>`, and `wrap:` before a message's text stay in the `Label`.
+  - A directive that starts a line and doesn't close there takes the lines through `}%%`, also after a word argument. A statement after a directive on its line is part of the comment, and a closed directive inside a label is part of the label. Mermaid removes only the directive.
+  - An `@{` without its `}` takes the lines below it, up to a `}`. So does `accDescr {`.
   - `accTitle`, `accDescr`, `link`, `links`, `properties` and `details` are kept as text, and so is what is inside `@{ … }`. An error in them isn't reported.
   - Missing parts are reported: an arrow, a colon, a participant, a block's `end`, and the text after `as` or `title`. For those two, Mermaid takes the next line.
+  - Mermaid ignores a `(`, `)`, `/`, `\`, `<` or `>` on its own at the start of a statement. Textify reports it. Mermaid rejects a space at the end of an `autonumber` line, unless the diagram ends there. Textify accepts it.
   - What a statement means isn't checked. Mermaid rejects `deactivate A` when `A` isn't active, a message inside a `box`, and `create participant C` without a message to `C` below it. Textify accepts them.
 
 Text a parser doesn't understand is kept as written.

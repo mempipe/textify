@@ -63,17 +63,19 @@ pub enum MermaidToken {
     Participant,
     /// The `note` keyword.
     Note,
-    /// The keyword that opens a block, such as `loop`, or its `end`.
+    /// The keyword that opens a block, such as `loop`.
     Block,
     Arrow,
     /// A `+`, `-` or `()` beside an arrow.
     Mark,
     MissingArrow,
+    /// The `end` of a block.
+    BlockEnd,
     #[cfg(feature = "yaml")]
     Yaml(YamlToken),
 }
 use MermaidToken::*;
-const OWN: [MermaidToken; 41] = [
+const OWN: [MermaidToken; 42] = [
     Label,
     Id,
     Open,
@@ -115,6 +117,7 @@ const OWN: [MermaidToken; 41] = [
     Arrow,
     Mark,
     MissingArrow,
+    BlockEnd,
 ];
 #[cfg(feature = "yaml")]
 const KINDS: [MermaidToken; OWN.len() + YamlToken::ALL.len()] = {
@@ -177,6 +180,7 @@ impl TokenKind for MermaidToken {
             Arrow => 38,
             Mark => 39,
             MissingArrow => 40,
+            BlockEnd => 41,
             #[cfg(feature = "yaml")]
             Yaml(k) => OWN.len() as u16 + k.id(),
         }
@@ -187,7 +191,7 @@ impl TokenKind for MermaidToken {
                 matches!(s, [9] | [9, 9]) || (s.len() <= 16 && s.iter().all(|&v| v == 32))
             }
             Open | Close | Fence | Eol | Dashes | Colon | Comma | Tag | Keyword | Section
-            | Separator | Participant | Note | Block | Arrow | Mark => true,
+            | Separator | Participant | Note | Block | BlockEnd | Arrow | Mark => true,
             #[cfg(feature = "yaml")]
             Yaml(k) => k.is_literal(s),
             k => k.is_error(),
@@ -222,7 +226,7 @@ pub enum MermaidSyntax {
     /// A line of messages, usually one.
     Message,
     Note,
-    /// The line that opens a block, or the one that closes it.
+    /// A line that starts by opening or closing a block.
     Block,
     /// A line of frontmatter.
     #[cfg(feature = "yaml")]
@@ -499,12 +503,12 @@ impl Language for Mermaid {
         self.classify(tokens.iter().copied())
     }
     fn place(self, s: &Syntax<MermaidSyntax>, before: &LexerState, after: &LexerState) -> Place {
-        if let LexerState::Sequence(before) = before {
-            return sequence::place(s.kind, *before, after);
-        }
-        match s.kind {
-            MermaidSyntax::Item => Place::Opens(s.level),
-            MermaidSyntax::Section => Place::Opens(0),
+        match (s.kind, before, after) {
+            (MermaidSyntax::Item, ..) => Place::Opens(s.level),
+            (_, LexerState::Sequence(before), _) => sequence::place(s, *before, after),
+            // A block can open on the header's line.
+            (.., LexerState::Sequence(_)) => sequence::place(s, Default::default(), after),
+            (MermaidSyntax::Section, ..) => Place::Opens(0),
             _ => Place::Stays,
         }
     }
@@ -619,18 +623,20 @@ impl Mermaid {
             if !hidden {
                 emit(Comment, text.len() - at);
             }
-            if let Content(mode) | Directive(mode, _) = *state {
-                *state = Directive(mode, part);
+            *state = match *state {
+                Content(mode) | Directive(mode, _) => Directive(mode, part),
+                Sequence(sequence) => Sequence(sequence.in_directive()),
+                state => state,
             }
         }
         emit(Eol, src.len() - line.len());
     }
 }
 
-/// A header with nothing but space after it.
-fn alone(text: &[u16], header: &[u8]) -> bool {
-    text.get(..header.len()).is_some_and(|w| eq(w, header))
-        && text[header.len()..].iter().all(|&c| space(c))
+/// What follows this word, in the same case.
+fn after<'a>(s: &'a [u16], word: &[u8]) -> Option<&'a [u16]> {
+    let (start, rest) = s.split_at_checked(word.len())?;
+    eq(start, word).then_some(rest)
 }
 
 fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) -> LexerState {
@@ -652,8 +658,15 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
     }
     match mode {
         Mode::Head => {
-            emit(Indent, indent);
             let width = line.len() - indent;
+            if let Some(rest) = after(text, SEQUENCE)
+                && boundary(rest, 0)
+            {
+                emit(Space, indent);
+                emit(Header, width - rest.len());
+                return sequence::header(rest, emit);
+            }
+            emit(Indent, indent);
             if text.is_empty() {
                 emit(Literal, width);
                 return Content(Mode::Head);
@@ -665,10 +678,8 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
             emit(Header, width);
             if eq(text, MINDMAP) {
                 Content(Mode::Body)
-            } else if alone(text, GANTT) {
+            } else if after(text, GANTT).is_some_and(|rest| rest.iter().all(|&c| space(c))) {
                 Content(Mode::Gantt)
-            } else if alone(text, SEQUENCE) {
-                Sequence(Default::default())
             } else {
                 Text
             }
@@ -745,13 +756,18 @@ impl Mermaid {
             Some(Label | Id | Open | Unknown) => MermaidSyntax::Item,
             Some(MermaidToken::Participant) => MermaidSyntax::Participant,
             Some(MermaidToken::Note) => MermaidSyntax::Note,
-            Some(Block) => MermaidSyntax::Block,
+            Some(Block | BlockEnd) => MermaidSyntax::Block,
             Some(Reference | MissingTarget) => MermaidSyntax::Message,
             _ => MermaidSyntax::Task,
         };
-        Syntax {
-            kind,
-            level: indent,
-        }
+        // The lines of a sequence diagram have no `Indent`, and only they have blocks.
+        let level = match kind {
+            MermaidSyntax::Item | MermaidSyntax::Task => indent,
+            _ => {
+                let first = first.filter(|&kind| kind != Section);
+                indent + sequence::level(first.into_iter().chain(tokens.map(|t| t.kind)))
+            }
+        };
+        Syntax { kind, level }
     }
 }

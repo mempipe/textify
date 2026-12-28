@@ -16,11 +16,13 @@
 - **A diagram reads the same in a fence**, and a line's state is still four bytes:
   `cargo test -p textify-markdown --test mermaid`.
 - **JavaScript gives the same answers as Rust:** `moon run textify-wasm:test`.
-- **Mermaid 11.17.2 agrees.** On 29,500 random diagrams of one to four statements, both
+- **Mermaid 11.17.2 agrees.** On 53,000 random diagrams of one to four statements, both
   accept or both reject, and find the same messages, except where the README says they
-  differ. Mermaid accepts about 4,100 of them. This was done once, and no test keeps it.
+  differ. Mermaid accepts about 6,200 of them. This was done once, and no test keeps it.
   Diagrams that Mermaid rejects for their meaning were left out.
-- **Other documents:** 15,018 Markdown and Mermaid files have the same tree and errors as
+- **Each message is in the right branch**, in 30,000 random diagrams with blocks that open and
+  close anywhere on a line, alone and in a quoted fence. This was done once too.
+- **Other documents:** 15,017 Markdown and Mermaid files have the same tree and errors as
   on `main`, apart from those with a sequence diagram.
 - **Speed, memory and size:** the results are in
   [#110](https://github.com/mempipe/textify/pull/110).
