@@ -463,20 +463,20 @@ impl Language for Markdown {
     fn place(self, s: &Syntax<MarkdownSyntax>, before: &State, after: &State) -> Place {
         use MarkdownSyntax as N;
         #[cfg(feature = "mermaid")]
-        if let (Mode::Mermaid(_, guest), Mode::Mermaid(_, next)) = (&before.mode, &after.mode) {
-            let line = match s.kind {
-                N::Guest(kind) => Syntax {
-                    kind,
-                    level: s.level,
-                },
-                // The marks of a quote, with no text after them.
-                _ => Syntax {
-                    kind: MermaidSyntax::Trivia,
-                    level: 0,
-                },
-            };
+        let guest = match s.kind {
+            N::Guest(kind) => Some(kind),
+            // It can be a line of a diagram in a quote, with nothing after its marks.
+            N::Trivia => Some(MermaidSyntax::Trivia),
+            // One that opens a fence can be between two diagrams.
+            _ => None,
+        };
+        #[cfg(feature = "mermaid")]
+        if let (Some(kind), Mode::Mermaid(_, was), Mode::Mermaid(_, now)) =
+            (guest, &before.mode, &after.mode)
+        {
+            let level = s.level;
             let inside = base(after) + INSIDE;
-            return match Mermaid.place(&line, guest, next) {
+            return match Mermaid.place(&Syntax { kind, level }, was, now) {
                 Place::Stays => Place::Stays,
                 Place::Opens(level) => Place::Opens(inside + level),
                 Place::Ends(level) => Place::Ends(inside + level),

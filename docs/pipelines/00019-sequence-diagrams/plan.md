@@ -22,6 +22,9 @@
   Diagrams that Mermaid rejects for their meaning were left out.
 - **Each message is in the right branch**, in 30,000 random diagrams with blocks that open and
   close anywhere on a line, alone and in a quoted fence. This was done once too.
+- **Diagrams in lists and quotes:** 180,000 random notes without a sequence diagram have the
+  same tree, tokens and errors as on `main`. After each of a million random edits, a note
+  with one matches a fresh parse. This was done once too.
 - **Other documents:** 15,017 Markdown and Mermaid files have the same tree and errors as
   on `main`, apart from those with a sequence diagram.
 - **Speed, memory and size:** the results are in
