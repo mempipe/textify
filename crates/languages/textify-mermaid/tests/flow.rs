@@ -460,6 +460,23 @@ fn comments() {
         }
     }
     assert_eq!(tokens("A%%{a: b}%%"), "Node(A) Comment(%%{a: b}%%)");
+    // After one that closes on its line, nothing else of the line is read.
+    for (line, found) in [
+        ("A -->", T::MissingId),
+        ("A -->|x|", T::MissingId),
+        ("A &", T::MissingId),
+        ("A --> B &", T::MissingId),
+        ("class", T::MissingTarget),
+        ("class A", T::MissingValue),
+        ("style A", T::MissingValue),
+        ("click A", T::MissingValue),
+        ("subgraph a\nend; subgraph", T::MissingId),
+    ] {
+        let body = format!("{line} %%{{a: b}}%%\nend\n");
+        assert_eq!(errors(&body)[0], found, "{body}");
+    }
+    assert_eq!(errors("A --> %%{a: b}%%\nB"), []);
+    assert_eq!(errors("A %%{a: b}%%\n--> B"), []);
     // Mermaid takes a comment only on a line of its own.
     assert_eq!(errors("A --> B %% x"), [T::Unexpected]);
 }

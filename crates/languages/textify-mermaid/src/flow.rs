@@ -521,8 +521,8 @@ impl Reader<'_, '_, Open> {
     }
     /// Reads a statement or a separator. Returns whether its subgraph fits.
     fn next(&mut self) -> bool {
-        self.space();
-        if self.s.is_empty() || self.comment() {
+        self.gap();
+        if self.s.is_empty() {
             return true;
         }
         let was = self.state.within;
@@ -574,7 +574,7 @@ impl Reader<'_, '_, Open> {
             }
             Some((word, width)) => {
                 self.take(Keyword, width);
-                self.space();
+                self.gap();
                 self.styled(word)
             }
             None => {
@@ -588,13 +588,13 @@ impl Reader<'_, '_, Open> {
         self.rest();
         true
     }
-    /// A directive takes the rest of its line.
-    fn comment(&mut self) -> bool {
-        let found = self.s.starts_with(DIRECTIVE);
-        if found {
+    /// Skips space. A directive after it takes the rest of the line, so that the line
+    /// ends there for what reads on.
+    fn gap(&mut self) {
+        self.space();
+        if self.s.starts_with(DIRECTIVE) {
             self.take(Comment, self.s.len())
         }
-        found
     }
     fn done(&self) -> bool {
         self.s.first().is_none_or(|&c| c == 59)
@@ -605,8 +605,8 @@ impl Reader<'_, '_, Open> {
     }
     /// What Mermaid doesn't expect before the statement ends.
     fn rest(&mut self) {
-        self.space();
-        if !self.done() && !self.comment() {
+        self.gap();
+        if !self.done() {
             let end = self.s.iter().position(|&c| c == 59);
             self.text(Unexpected, end.unwrap_or(self.s.len()))
         }
@@ -635,7 +635,7 @@ impl Reader<'_, '_, Open> {
     /// Reads a subgraph's name and title.
     fn subgraph(&mut self) {
         let wide = spaces(self.s) > 1;
-        self.space();
+        self.gap();
         let quoted = opened(self.s).map(|(prefix, markdown)| {
             let end = quote(&self.s[prefix..], markdown)?;
             (end > 1).then_some(prefix + end)
@@ -702,6 +702,7 @@ impl Reader<'_, '_, Open> {
             self.missing(missing)
         }
         self.text(kind, width);
+        self.gap();
         width > 0
     }
     /// The names in text of a width, which Mermaid splits at its commas.
@@ -719,7 +720,7 @@ impl Reader<'_, '_, Open> {
                 left -= 1
             }
         }
-        self.space();
+        self.gap();
         true
     }
 
@@ -793,14 +794,14 @@ impl Reader<'_, '_, Open> {
     fn more(&mut self) -> bool {
         self.state.within = Within::Statements(After::Node);
         let left = self.s.len();
-        self.space();
+        self.gap();
         // Without space around it, a `&` is part of an ID.
         if self.s.len() < left
             && let [38, rest @ ..] = self.s
             && rest.first().is_none_or(|&c| space(c))
         {
             self.take(Mark, 1);
-            self.space();
+            self.gap();
             return true;
         }
         self.linked()
@@ -841,7 +842,7 @@ impl Reader<'_, '_, Open> {
     }
     /// Reads up to the node that a link leads to, which can be on a later line.
     fn target(&mut self, close: Closer, closed: bool) -> bool {
-        self.space();
+        self.gap();
         if !closed || self.open() {
             return false;
         }
