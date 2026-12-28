@@ -300,9 +300,11 @@ fn what_mermaid_rejects_is_an_error() {
         ("autonumber x", vec![T::Unexpected]),
         ("autonumber 1 2 3", vec![T::Unexpected]),
         ("autonumber off 1", vec![T::Unexpected]),
-        // `@{` comes right after a name without a hyphen, and `as` after a space.
-        ("participant D @{ }", vec![T::Unexpected]),
-        ("participant a-b@{ }", vec![T::Unexpected]),
+        // `@{` comes after a name without a space, and `as` after a space.
+        ("participant D @{ }", vec![]),
+        ("participant a-b @{ }", vec![]),
+        ("participant A=B@{ }", vec![]),
+        ("participant a b@{ }", vec![T::Unexpected]),
         ("participant D@{ }as E", vec![T::Unexpected]),
         ("participant D@{ } as: E", vec![T::Unexpected]),
         // Other statements start with these.

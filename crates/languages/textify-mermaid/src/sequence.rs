@@ -441,6 +441,7 @@ impl Reader<'_, '_, Open> {
         self.take(Participant, width);
         self.space();
         if self.id(Id, MissingId) {
+            self.space();
             self.braces(Within::Config)
         } else {
             self.alias()
@@ -454,8 +455,7 @@ impl Reader<'_, '_, Open> {
         let after = &self.s[word..];
         let more = &after[spaces(after)..];
         let alias = more.len() < after.len() && alias(more);
-        // Mermaid takes no hyphen or `=` in a name before a `@{`.
-        let config = starts(after, b"@{") && !self.s[..word].iter().any(|c| matches!(c, 45 | 61));
+        let config = starts(more, b"@{");
         if self.s.first() == Some(&35) && comment(self.s) || all == 0 {
             self.missing(missing);
             return false;
