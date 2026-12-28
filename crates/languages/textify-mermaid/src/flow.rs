@@ -634,6 +634,10 @@ impl Reader<'_, '_, Open> {
     }
     /// Reads a subgraph's name and title.
     fn subgraph(&mut self) {
+        // It needs no name, but Mermaid expects one after a space.
+        if self.done() {
+            return;
+        }
         self.gap();
         let quoted = opened(self.s).map(|(prefix, markdown)| {
             let end = quote(&self.s[prefix..], markdown)?;

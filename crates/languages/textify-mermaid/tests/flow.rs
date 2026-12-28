@@ -337,6 +337,9 @@ fn subgraphs_nest() {
         assert_eq!(tokens(&line), format!("Block(subgraph) {read}"));
         assert_eq!(errors(&(line + "\nend")), []);
     }
+    for body in ["subgraph\nA\nend", "subgraph;A;end"] {
+        assert_eq!(errors(body), []);
+    }
 }
 
 #[test]
@@ -511,7 +514,10 @@ fn what_mermaid_rejects_is_an_error() {
         ("graph", vec![T::Unexpected]),
         ("direction XX", vec![T::Unexpected]),
         ("end", vec![T::Unexpected]),
-        ("subgraph", vec![T::MissingId, T::MissingClose]),
+        // Mermaid takes one without a name, but not with a space after it.
+        ("subgraph", vec![T::MissingClose]),
+        ("subgraph \nend", vec![T::MissingId]),
+        ("subgraph [T]\nend", vec![T::MissingId]),
         ("subgraph x", vec![T::MissingClose]),
         ("subgraph x (y)\nend", vec![T::Unexpected]),
         ("class", vec![T::MissingTarget]),
