@@ -184,6 +184,7 @@ fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
                 MermaidSyntax::Message => 11,
                 MermaidSyntax::Note => 12,
                 MermaidSyntax::Block => 13,
+                MermaidSyntax::Nodes => 14,
                 MermaidSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
             };
             MERMAID + NODE + n

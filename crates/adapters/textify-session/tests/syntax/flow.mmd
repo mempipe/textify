@@ -1,0 +1,17 @@
+flowchart LR
+  A[Start 🔥] --> B{"Saved
+  or not?"}
+  B -->|yes| C([Done]):::hot & D@{ shape: rect }
+  B e1@-- no --> A; C
+  subgraph later [Later]
+    direction TB
+    subgraph My group
+      C -.->
+    end
+    E[f(x)]
+  end
+  class A,B hot
+  style A fill:#fff;
+  click A "https://a.example" _blank
+  A[open
+  --> end

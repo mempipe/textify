@@ -148,7 +148,7 @@ Each function takes a compiled module:
 
 - **`openEditor`** edits text as `plain`, `mermaid`, `markdown` or `json`. It uses `editor.wasm`. It can also [say what the text is](#read-the-syntax).
 - **`openJson`** edits JSON and inspects its syntax. It uses `json.wasm` or `syntax.wasm`.
-- **`openOutline`** does the same for a Mermaid mindmap, Gantt chart or sequence diagram. It uses `lines.wasm` or `syntax.wasm`.
+- **`openOutline`** does the same for a Mermaid mindmap, Gantt chart, sequence diagram or flowchart. It uses `lines.wasm` or `syntax.wasm`.
 - **`openVersions`** is `openEditor` for a host whose own state never changes, such as CodeMirror's. See [Keep older versions](#keep-older-versions).
 
 ### Read the syntax
@@ -178,7 +178,7 @@ console.log(chart.diagnostics(6, 29))
 - **In a Markdown note, a path goes on** from a topic's parents to its fence and its headings.
 - **To change what you read, pass the version you read it from:** `doc.apply(changes, {base: version})`. If the text has changed since, that throws.
 
-`tree()` returns the document. An element such as a line, a group or a link has `children`, and a token doesn't. The tokens are the whole text, in order. In Mermaid and Markdown, a `Branch` is a line, then everything inside it. That line is a topic, a section, a heading, an opening fence, or the start of a block in a sequence diagram:
+`tree()` returns the document. An element such as a line, a group or a link has `children`, and a token doesn't. The tokens are the whole text, in order. In Mermaid and Markdown, a `Branch` is a line, then everything inside it. That line is a topic, a section, a heading, an opening fence, or the start of a block in a sequence diagram or of a subgraph:
 
 ```js
 const text = 'mindmap\n  Plan\n    Docs\n    Demo\n'
@@ -330,12 +330,12 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - `---` and `...` each open a branch. Lines after a `...` are under it until the next marker.
   - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.
   - An indentation or a nesting depth past 255 counts as 255.
-- **Mermaid:** mindmaps, Gantt charts and sequence diagrams. Checked against Mermaid 11.17.2.
+- **Mermaid:** mindmaps, Gantt charts, sequence diagrams and flowcharts. Checked against Mermaid 11.17.2.
   - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are.
   - Before the header, a directive that starts its line takes the lines through `}%%` or the end of the diagram.
   - In a mindmap or Gantt chart, `%%{` needs a directive name. A line like `%%{}` leaves the next topic or task intact. The name and argument can start on later lines. Textify preserves the directive as comments and resumes the diagram, quoted label, icon or Gantt accessibility description.
   - A word argument such as `dark` in `%%{init: dark` can end without `}%%`. A settings object can span lines until `}%%` or the end of the diagram. Unicode line and paragraph separators also end the value. Textify does not validate settings.
-  - Any header other than `mindmap`, `gantt` or `sequenceDiagram`, such as `flowchart`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts. Statements and comments after `sequenceDiagram` are read.
+  - The headers are `mindmap`, `gantt`, `sequenceDiagram`, `flowchart`, `graph` and `flowchart-elk`. Any other, such as `classDiagram`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts. Statements and comments after `sequenceDiagram` are read, and so are a flowchart's direction and what follows its `;`.
   - Frontmatter starts on the first line. Both `---` delimiters start at column zero and can have trailing whitespace. Mermaid also accepts indented delimiters. Textify tolerates empty frontmatter.
   - Only a closing delimiter ends frontmatter because a diagram header can be a YAML value. An unclosed block reports `MissingDelimiter` at the end of the diagram.
   - A diagram ends at EOF or just before the closing Markdown fence. At EOF, `diagnostics()` can report a missing delimiter without a corresponding token in the tree. A fence carries that missing token before its backticks.
@@ -380,6 +380,21 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - Missing parts are reported: an arrow, a colon, a participant, a block's `end`, and the text after `title`. Mermaid takes the next line as that text, also after `A->>title:`. Textify reads each line on its own.
   - Mermaid ignores a `(`, `)`, `/`, `\`, `<` or `>` on its own at the start of a statement. Textify reports it. Mermaid rejects a space at the end of an `autonumber` line, unless the diagram ends there. Textify accepts it. In a line with a style such as `style="color:#fff;"`, Mermaid ignores the last `;`, so a message after it is part of the text before. Textify reads two messages.
   - What a statement means isn't checked. Mermaid rejects `deactivate A` when `A` isn't active, a message inside a `box`, and `create participant C` without a message to `C` below it. Textify accepts them.
+- **Mermaid flowcharts:** each line is nodes and links, the start or end of a subgraph, another directive, a comment or blank.
+  - A line of nodes and links is a `Nodes`. A node's ID is a `Node`. Its shape is an `Open`, a `Label` and a `Close`, and all shapes in brackets are read. In a quoted label, the quotes are part of the `Label`. A class is a `Keyword` (`:::`) and a `Value`.
+  - A link is an `Arrow`. With text, it is `Arrow`, `Open`, `Label` and `Close` in `-->|text|`, and `Arrow`, `Label` and `Arrow` in `-- text -->`. An ID before it is an `Id` and a `Mark` (`@`). The `&` between two nodes is a `Mark`. All of Mermaid's links are read.
+  - A subgraph is a branch, from its first line to its `end`, and up to 255 can be open at once. `subgraph` is a `Block`, and its `end` a `BlockEnd`. Its name is an `Id`, or a `Label` when it has spaces and no title, because Mermaid then makes an ID of its own.
+  - `class`, `style` and `click` name nodes as `Reference`. What else they hold is a `Value`, and so is what `classDef`, `linkStyle` and `direction` hold.
+  - A `;` ends a statement, and another can follow. As in a sequence diagram, a row is a line and starts at most one branch, and there is no `Indent`.
+  - Keywords have one case, as in Mermaid, and can't be a node's ID. So `A --> end` is an error, and `A --> End` isn't. While `endpoint` is being typed, `end` closes a subgraph until the next letter.
+  - A link can end one line, or start the next one, also with blank lines or comments between. If no node follows, `MissingId` is where the next statement starts. After `-->|text|` or `&`, the node has to be on the same line, as in Mermaid.
+  - Text without quotes ends on its line, in a shape and on a link. Mermaid lets it go on in the next line. Textify reports the missing mark, so that a label someone is typing doesn't take the lines below. A quoted label can span lines, and its later lines are `Literal`.
+  - `accTitle`, `accDescr` and what is inside `@{ … }` are kept as text. An error in them, or in a `Value`, isn't reported.
+  - A `%%` comment has a line of its own. After a statement, Mermaid rejects it, and Textify reports it.
+  - Mermaid reads a whole line as a direction when `direction TB` is anywhere in it, and drops the rest. Textify reads a direction only where a statement starts.
+  - Mermaid takes the next line for what is missing after `class A`, `style A` or `click A`. Textify reads each line on its own, and reports it.
+  - Mermaid rejects some lines that Textify accepts: two spaces in a row, or a space at the end of the line, in a few statements such as `class A hot`; an `@` in a label without a space before it, as in `A[me@x.com]`; and an emoji in an ID.
+  - What a statement means isn't checked, such as whether a class or a link's number exists.
 
 Text a parser doesn't understand is kept as written.
 
@@ -393,7 +408,7 @@ Rust crates, grouped by responsibility in `crates/`:
 - **`languages/`**
   - **`textify-json`**: JSON.
   - **`textify-markdown`**: Markdown, with optional embedded Mermaid and YAML frontmatter.
-  - **`textify-mermaid`**: Mermaid mindmaps, Gantt charts and sequence diagrams, with optional YAML frontmatter.
+  - **`textify-mermaid`**: Mermaid mindmaps, Gantt charts, sequence diagrams and flowcharts, with optional YAML frontmatter.
   - **`textify-yaml`**: a YAML subset.
 - **`extensions/`**
   - **`textify-yrs`**: optional collaboration through Yrs.

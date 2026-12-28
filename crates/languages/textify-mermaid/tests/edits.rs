@@ -55,7 +55,7 @@ const SOURCES: &[&str] = &[
     "mindmap\n  root\n---\n    a\n---\n",
     "---\n{title:\nmindmap\n}\n---\nmindmap\n  root\n    a\n",
     "%% c\n\ngantt\n  section S\n  T :a1, 2026-12-01, 3d\n",
-    "flowchart LR\n  A[x] --> B\n---\nmindmap\n  root\n",
+    "classDiagram\n  A[x] --> B\n---\nmindmap\n  root\n",
     "\u{a0}\n%%{init: {\n  \"theme\": \"dark\"\n}}%%\nmindmap\n  root\n    a\n",
     "gantt\n  dateFormat YYYY-MM-DD\n  section A\n    T :crit, t1, 2026-12-01, 3d\n    U :after t1, 2d; V :1d\n  accDescr {\n  x\n  }\n",
     "mindmap\nroot\n  a[\"x %%{init: {\n \"theme\": 1\n}}%%\"] %%{wrap:\nyes\n    b\n",
@@ -64,6 +64,8 @@ const SOURCES: &[&str] = &[
     "%% c\nsequenceDiagram\npar a; opt b\n  accDescr {\n  end }\n  actor D@{\n \"a\": 1\n} as E\nend; end\nend %%{init: {\n}}%%\nD()->A: #x\n",
     "sequenceDiagram; alt a\nelse b; opt c\nend; else d; loop e\nend; end; loop f\nA->>B: x\nend\n",
     "sequenceDiagram %%{a: {\n}}%%\nloop; loop\nloop; loop\nloop; end; loop\nalt\nend; opt; opt; end\nelse\nend\n",
+    "flowchart LR\n  A[\"x\n y\"]:::c --> B{y}\n subgraph s [S]\n  B-- t -->C & D\n end\n B -->\n  E\n",
+    "graph TD; subgraph a; subgraph b\nA-->|\"`x\n%% c\n`\"| B; end\nC e1@==> D@{\n x: \"}\"\n} --> E\nend A\n --> B %%{a: {\n}}%%\n --> C\n",
     "gantt\r\n  title Plan 🧪\r\n  section 设计\r\n    T :t1, ,\r\n\r\n  %% [task:: t1]\r\n    U :until\r\n  section\r\n",
 ];
 /// Characters that open, close or move a construct.
@@ -121,6 +123,12 @@ const PIECES: &[&str] = &[
     "end\n",
     "->>",
     "@{",
+    "flowchart LR\n",
+    "subgraph x\n",
+    " --> ",
+    "-- ",
+    "[\"",
+    " & ",
 ];
 
 #[test]
@@ -234,7 +242,7 @@ fn changing_the_header() {
     let original = text.clone();
     // Each header is deleted one unit at a time, which leaves the next line
     // as the header for a while, and then the next one is typed.
-    for header in ["gantt", "flowchart LR", "mindmap"] {
+    for header in ["gantt", "flowchart LR", "classDiagram", "mindmap"] {
         let end = text.iter().position(|&c| c == 10).unwrap();
         for _ in 0..end {
             d = replace(&d, &mut text, 0..1, &[])

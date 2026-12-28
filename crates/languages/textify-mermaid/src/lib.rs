@@ -1,4 +1,4 @@
-//! Incremental Mermaid mindmap, Gantt and sequence diagram subsets. Indentation
+//! Incremental Mermaid mindmap, Gantt, sequence diagram and flowchart subsets. Indentation
 //! counts UTF-16 units.
 //!
 //! A diagram may start with frontmatter, between two `---` lines. With the
@@ -63,19 +63,22 @@ pub enum MermaidToken {
     Participant,
     /// The `note` keyword.
     Note,
-    /// The keyword that opens a block, such as `loop`.
+    /// The keyword that opens a block, such as `loop` or `subgraph`.
     Block,
     Arrow,
-    /// A `+`, `-` or `()` beside an arrow.
+    /// A `+`, `-` or `()` beside an arrow, the `@` after a link's ID, or a `&`
+    /// between nodes.
     Mark,
     MissingArrow,
     /// The `end` of a block.
     BlockEnd,
+    /// The ID of a flowchart's node, where a line of nodes and links has it.
+    Node,
     #[cfg(feature = "yaml")]
     Yaml(YamlToken),
 }
 use MermaidToken::*;
-const OWN: [MermaidToken; 42] = [
+const OWN: [MermaidToken; 43] = [
     Label,
     Id,
     Open,
@@ -118,6 +121,7 @@ const OWN: [MermaidToken; 42] = [
     Mark,
     MissingArrow,
     BlockEnd,
+    Node,
 ];
 #[cfg(feature = "yaml")]
 const KINDS: [MermaidToken; OWN.len() + YamlToken::ALL.len()] = {
@@ -181,6 +185,7 @@ impl TokenKind for MermaidToken {
             Mark => 39,
             MissingArrow => 40,
             BlockEnd => 41,
+            Node => 42,
             #[cfg(feature = "yaml")]
             Yaml(k) => OWN.len() as u16 + k.id(),
         }
@@ -228,6 +233,8 @@ pub enum MermaidSyntax {
     Note,
     /// A line that starts by opening or closing a block.
     Block,
+    /// A line of a flowchart's nodes and the links between them.
+    Nodes,
     /// A line of frontmatter.
     #[cfg(feature = "yaml")]
     Yaml(YamlSyntax),
@@ -258,6 +265,18 @@ pub enum LexerState {
     Directive(Mode, DirectivePart),
     /// After a `sequenceDiagram` header.
     Sequence(Sequence),
+    /// After the header of a flowchart.
+    Flow(Flow),
+}
+impl LexerState {
+    /// How many blocks are open, in a diagram that has them.
+    fn depth(&self) -> Option<usize> {
+        match self {
+            Self::Sequence(state) => Some(state.depth()),
+            Self::Flow(state) => Some(state.depth()),
+            _ => None,
+        }
+    }
 }
 
 /// Whitespace around the directive name, colon and argument can include newlines.
@@ -299,9 +318,11 @@ pub enum Quote {
     Markdown,
 }
 
+mod flow;
 mod gantt;
 mod mindmap;
 mod sequence;
+pub use flow::Flow;
 use gantt::GANTT;
 use sequence::SEQUENCE;
 pub use sequence::Sequence;
@@ -503,11 +524,11 @@ impl Language for Mermaid {
         self.classify(tokens.iter().copied())
     }
     fn place(self, s: &Syntax<MermaidSyntax>, before: &LexerState, after: &LexerState) -> Place {
-        match (s.kind, before, after) {
+        match (s.kind, before.depth(), after.depth()) {
             (MermaidSyntax::Item, ..) => Place::Opens(s.level),
-            (_, LexerState::Sequence(before), _) => sequence::place(s, *before, after),
+            (_, Some(before), after) => sequence::place(s, before, after),
             // A block can open on the header's line.
-            (.., LexerState::Sequence(_)) => sequence::place(s, Default::default(), after),
+            (_, None, after @ Some(_)) => sequence::place(s, 0, after),
             (MermaidSyntax::Section, ..) => Place::Opens(0),
             _ => Place::Stays,
         }
@@ -528,6 +549,7 @@ impl Lexer for Mermaid {
                 _ => None,
             },
             Sequence(state) if state.unclosed() => Some(MissingClose),
+            Flow(state) => state.end(),
             Start | Text | Sequence(_) => None,
         }
     }
@@ -588,6 +610,10 @@ impl Mermaid {
                 *state = sequence::line(line, sequence, &mut emit);
                 return emit(Eol, src.len() - line.len());
             }
+            Flow(flow) => {
+                *state = flow::line(line, flow, &mut emit);
+                return emit(Eol, src.len() - line.len());
+            }
             Directive(resume, part) => {
                 if let Some((next, rest)) = directive(line, resume, part) {
                     emit(Comment, line.len());
@@ -626,10 +652,44 @@ impl Mermaid {
             *state = match *state {
                 Content(mode) | Directive(mode, _) => Directive(mode, part),
                 Sequence(sequence) => Sequence(sequence.in_directive()),
+                Flow(flow) => Flow(flow.in_directive()),
                 state => state,
             }
         }
         emit(Eol, src.len() - line.len());
+    }
+}
+
+/// Reads a line of a diagram whose lines hold several statements.
+struct Reader<'a, 'e, S> {
+    s: &'a [u16],
+    state: S,
+    emit: &'e mut dyn FnMut(MermaidToken, usize),
+}
+// Inlined, the first four functions add 6 KB to every Wasm module with Mermaid.
+impl<'a, 'e, S> Reader<'a, 'e, S> {
+    fn new(s: &'a [u16], state: S, emit: &'e mut dyn FnMut(MermaidToken, usize)) -> Self {
+        Self { s, state, emit }
+    }
+    #[inline(never)]
+    fn take(&mut self, kind: MermaidToken, width: usize) {
+        (self.emit)(kind, width);
+        self.s = &self.s[width..]
+    }
+    fn missing(&mut self, kind: MermaidToken) {
+        (self.emit)(kind, 0)
+    }
+    #[inline(never)]
+    fn space(&mut self) {
+        self.take(Space, spaces(self.s))
+    }
+    /// Text of a width that can end with space, if there is any.
+    #[inline(never)]
+    fn text(&mut self, kind: MermaidToken, width: usize) {
+        if width > 0 {
+            self.take(kind, trimmed(&self.s[..width]));
+            self.space()
+        }
     }
 }
 
@@ -665,6 +725,11 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
                 emit(Space, indent);
                 emit(Header, width - rest.len());
                 return sequence::header(rest, emit);
+            }
+            if let Some(n) = flow::keyword(text) {
+                emit(Space, indent);
+                emit(Header, width - text.len() + n);
+                return flow::header(&text[n..], emit);
             }
             emit(Indent, indent);
             if text.is_empty() {
@@ -709,7 +774,7 @@ impl Mermaid {
     /// Allows host languages to reuse the guest parser over mapped token kinds.
     pub fn classify(
         self,
-        tokens: impl Iterator<Item = Token<MermaidToken>>,
+        tokens: impl Iterator<Item = Token<MermaidToken>> + Clone,
     ) -> Syntax<MermaidSyntax> {
         let mut tokens = tokens.peekable();
         #[cfg(feature = "yaml")]
@@ -737,8 +802,18 @@ impl Mermaid {
                 // An empty icon is a directive only if no statement follows.
                 Keyword if tokens.next_if(|t| t.kind == Close).is_some() => first = Some(Keyword),
                 Space | Comment if first.is_some() => break,
-                // A line of a sequence diagram can start with a `;`.
-                Space | Separator => {}
+                // A statement can start after a `;`, or without its first node.
+                Space | Separator | MissingId => {}
+                // Nodes and links can follow a label that ends on this line.
+                Literal => {
+                    first = Some(
+                        match tokens.clone().any(|t| matches!(t.kind, Node | Arrow)) {
+                            true => Node,
+                            false => Literal,
+                        },
+                    );
+                    break;
+                }
                 kind => {
                     first = Some(kind);
                     break;
@@ -757,10 +832,11 @@ impl Mermaid {
             Some(MermaidToken::Participant) => MermaidSyntax::Participant,
             Some(MermaidToken::Note) => MermaidSyntax::Note,
             Some(Block | BlockEnd) => MermaidSyntax::Block,
+            Some(Node | Arrow) => MermaidSyntax::Nodes,
             Some(Reference | MissingTarget) => MermaidSyntax::Message,
             _ => MermaidSyntax::Task,
         };
-        // The lines of a sequence diagram have no `Indent`, and only they have blocks.
+        // Lines of a diagram with blocks have no `Indent`.
         let level = match kind {
             MermaidSyntax::Item | MermaidSyntax::Task => indent,
             _ => {

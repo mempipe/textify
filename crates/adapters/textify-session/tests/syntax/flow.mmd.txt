@@ -1,0 +1,133 @@
+0..9 mermaid.Header < mermaid.Header < mermaid.Document
+9..10 mermaid.Space < mermaid.Header < mermaid.Document
+10..12 mermaid.Value < mermaid.Header < mermaid.Document
+12..13 mermaid.Eol < mermaid.Header < mermaid.Document
+13..15 mermaid.Space < mermaid.Nodes < mermaid.Document
+15..16 mermaid.Node < mermaid.Nodes < mermaid.Document
+16..17 mermaid.Open < mermaid.Nodes < mermaid.Document
+17..25 mermaid.Label < mermaid.Nodes < mermaid.Document
+25..26 mermaid.Close < mermaid.Nodes < mermaid.Document
+26..27 mermaid.Space < mermaid.Nodes < mermaid.Document
+27..30 mermaid.Arrow < mermaid.Nodes < mermaid.Document
+30..31 mermaid.Space < mermaid.Nodes < mermaid.Document
+31..32 mermaid.Node < mermaid.Nodes < mermaid.Document
+32..33 mermaid.Open < mermaid.Nodes < mermaid.Document
+33..39 mermaid.Label < mermaid.Nodes < mermaid.Document
+39..40 mermaid.Eol < mermaid.Nodes < mermaid.Document
+40..50 mermaid.Literal < mermaid.Trivia < mermaid.Document
+50..51 mermaid.Close < mermaid.Trivia < mermaid.Document
+51..52 mermaid.Eol < mermaid.Trivia < mermaid.Document
+52..54 mermaid.Space < mermaid.Nodes < mermaid.Document
+54..55 mermaid.Node < mermaid.Nodes < mermaid.Document
+55..56 mermaid.Space < mermaid.Nodes < mermaid.Document
+56..59 mermaid.Arrow < mermaid.Nodes < mermaid.Document
+59..60 mermaid.Open < mermaid.Nodes < mermaid.Document
+60..63 mermaid.Label < mermaid.Nodes < mermaid.Document
+63..64 mermaid.Close < mermaid.Nodes < mermaid.Document
+64..65 mermaid.Space < mermaid.Nodes < mermaid.Document
+65..66 mermaid.Node < mermaid.Nodes < mermaid.Document
+66..68 mermaid.Open < mermaid.Nodes < mermaid.Document
+68..72 mermaid.Label < mermaid.Nodes < mermaid.Document
+72..74 mermaid.Close < mermaid.Nodes < mermaid.Document
+74..77 mermaid.Keyword < mermaid.Nodes < mermaid.Document
+77..80 mermaid.Value < mermaid.Nodes < mermaid.Document
+80..81 mermaid.Space < mermaid.Nodes < mermaid.Document
+81..82 mermaid.Mark < mermaid.Nodes < mermaid.Document
+82..83 mermaid.Space < mermaid.Nodes < mermaid.Document
+83..84 mermaid.Node < mermaid.Nodes < mermaid.Document
+84..100 mermaid.Literal < mermaid.Nodes < mermaid.Document
+100..101 mermaid.Eol < mermaid.Nodes < mermaid.Document
+101..103 mermaid.Space < mermaid.Nodes < mermaid.Document
+103..104 mermaid.Node < mermaid.Nodes < mermaid.Document
+104..105 mermaid.Space < mermaid.Nodes < mermaid.Document
+105..107 mermaid.Id < mermaid.Nodes < mermaid.Document
+107..108 mermaid.Mark < mermaid.Nodes < mermaid.Document
+108..110 mermaid.Arrow < mermaid.Nodes < mermaid.Document
+110..111 mermaid.Space < mermaid.Nodes < mermaid.Document
+111..113 mermaid.Label < mermaid.Nodes < mermaid.Document
+113..114 mermaid.Space < mermaid.Nodes < mermaid.Document
+114..117 mermaid.Arrow < mermaid.Nodes < mermaid.Document
+117..118 mermaid.Space < mermaid.Nodes < mermaid.Document
+118..119 mermaid.Node < mermaid.Nodes < mermaid.Document
+119..120 mermaid.Separator < mermaid.Nodes < mermaid.Document
+120..121 mermaid.Space < mermaid.Nodes < mermaid.Document
+121..122 mermaid.Node < mermaid.Nodes < mermaid.Document
+122..123 mermaid.Eol < mermaid.Nodes < mermaid.Document
+123..125 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Document
+125..133 mermaid.Block < mermaid.Block < mermaid.Branch < mermaid.Document
+133..134 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Document
+134..139 mermaid.Id < mermaid.Block < mermaid.Branch < mermaid.Document
+139..140 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Document
+140..141 mermaid.Open < mermaid.Block < mermaid.Branch < mermaid.Document
+141..146 mermaid.Label < mermaid.Block < mermaid.Branch < mermaid.Document
+146..147 mermaid.Close < mermaid.Block < mermaid.Branch < mermaid.Document
+147..148 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Document
+148..152 mermaid.Space < mermaid.Directive < mermaid.Branch < mermaid.Document
+152..161 mermaid.Keyword < mermaid.Directive < mermaid.Branch < mermaid.Document
+161..162 mermaid.Space < mermaid.Directive < mermaid.Branch < mermaid.Document
+162..164 mermaid.Value < mermaid.Directive < mermaid.Branch < mermaid.Document
+164..165 mermaid.Eol < mermaid.Directive < mermaid.Branch < mermaid.Document
+165..169 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+169..177 mermaid.Block < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+177..178 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+178..186 mermaid.Label < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+186..187 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+187..193 mermaid.Space < mermaid.Nodes < mermaid.Branch < mermaid.Branch < mermaid.Document
+193..194 mermaid.Node < mermaid.Nodes < mermaid.Branch < mermaid.Branch < mermaid.Document
+194..195 mermaid.Space < mermaid.Nodes < mermaid.Branch < mermaid.Branch < mermaid.Document
+195..199 mermaid.Arrow < mermaid.Nodes < mermaid.Branch < mermaid.Branch < mermaid.Document
+199..200 mermaid.Eol < mermaid.Nodes < mermaid.Branch < mermaid.Branch < mermaid.Document
+200..204 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+204..204 mermaid.MissingId
+204..207 mermaid.BlockEnd < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+207..208 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Branch < mermaid.Document
+208..212 mermaid.Space < mermaid.Nodes < mermaid.Branch < mermaid.Document
+212..213 mermaid.Node < mermaid.Nodes < mermaid.Branch < mermaid.Document
+213..214 mermaid.Open < mermaid.Nodes < mermaid.Branch < mermaid.Document
+214..215 mermaid.Label < mermaid.Nodes < mermaid.Branch < mermaid.Document
+215..218 mermaid.Unexpected < mermaid.Nodes < mermaid.Branch < mermaid.Document
+218..219 mermaid.Close < mermaid.Nodes < mermaid.Branch < mermaid.Document
+219..220 mermaid.Eol < mermaid.Nodes < mermaid.Branch < mermaid.Document
+220..222 mermaid.Space < mermaid.Block < mermaid.Branch < mermaid.Document
+222..225 mermaid.BlockEnd < mermaid.Block < mermaid.Branch < mermaid.Document
+225..226 mermaid.Eol < mermaid.Block < mermaid.Branch < mermaid.Document
+226..228 mermaid.Space < mermaid.Directive < mermaid.Document
+228..233 mermaid.Keyword < mermaid.Directive < mermaid.Document
+233..234 mermaid.Space < mermaid.Directive < mermaid.Document
+234..235 mermaid.Reference < mermaid.Directive < mermaid.Document
+235..236 mermaid.Comma < mermaid.Directive < mermaid.Document
+236..237 mermaid.Reference < mermaid.Directive < mermaid.Document
+237..238 mermaid.Space < mermaid.Directive < mermaid.Document
+238..241 mermaid.Value < mermaid.Directive < mermaid.Document
+241..242 mermaid.Eol < mermaid.Directive < mermaid.Document
+242..244 mermaid.Space < mermaid.Directive < mermaid.Document
+244..249 mermaid.Keyword < mermaid.Directive < mermaid.Document
+249..250 mermaid.Space < mermaid.Directive < mermaid.Document
+250..251 mermaid.Reference < mermaid.Directive < mermaid.Document
+251..252 mermaid.Space < mermaid.Directive < mermaid.Document
+252..261 mermaid.Value < mermaid.Directive < mermaid.Document
+261..262 mermaid.Separator < mermaid.Directive < mermaid.Document
+262..263 mermaid.Eol < mermaid.Directive < mermaid.Document
+263..265 mermaid.Space < mermaid.Directive < mermaid.Document
+265..270 mermaid.Keyword < mermaid.Directive < mermaid.Document
+270..271 mermaid.Space < mermaid.Directive < mermaid.Document
+271..272 mermaid.Reference < mermaid.Directive < mermaid.Document
+272..273 mermaid.Space < mermaid.Directive < mermaid.Document
+273..299 mermaid.Value < mermaid.Directive < mermaid.Document
+299..300 mermaid.Eol < mermaid.Directive < mermaid.Document
+300..302 mermaid.Space < mermaid.Nodes < mermaid.Document
+302..303 mermaid.Node < mermaid.Nodes < mermaid.Document
+303..304 mermaid.Open < mermaid.Nodes < mermaid.Document
+304..308 mermaid.Label < mermaid.Nodes < mermaid.Document
+308..308 mermaid.MissingClose
+308..309 mermaid.Eol < mermaid.Nodes < mermaid.Document
+309..311 mermaid.Space < mermaid.Nodes < mermaid.Document
+311..314 mermaid.Arrow < mermaid.Nodes < mermaid.Document
+314..315 mermaid.Space < mermaid.Nodes < mermaid.Document
+315..318 mermaid.Unexpected < mermaid.Nodes < mermaid.Document
+318..319 mermaid.Eol < mermaid.Nodes < mermaid.Document
+errors
+204..204 mermaid.MissingId
+215..218 mermaid.Unexpected
+308..308 mermaid.MissingClose
+315..318 mermaid.Unexpected
