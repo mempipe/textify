@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Read Mermaid flowcharts
@@ -9,6 +9,7 @@ status: draft
 Textify reads mindmaps, Gantt charts and sequence diagrams. It keeps a flowchart as plain
 text. So an editor built on it can't highlight one, report its errors, or let someone edit
 it as a picture.
+This is [#111](https://github.com/mempipe/textify/issues/111).
 
 ```text
 flowchart LR
