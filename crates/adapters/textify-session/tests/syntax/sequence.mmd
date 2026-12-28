@@ -1,0 +1,19 @@
+sequenceDiagram
+  title Save 🔥 a file
+  autonumber
+  participant W as Web app
+  create actor API
+  W->>+API: Save; API-->>W:
+  Note over W,API: Both #58; two
+  alt saved
+    API--)-W: Done # fine
+  else
+    loop again
+      W-xAPI ()
+      W->>
+    end
+    W
+    W: hi
+  end
+  activate W
+  accTitle: Plan

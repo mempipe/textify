@@ -60,6 +60,10 @@ const SOURCES: &[&str] = &[
     "gantt\n  dateFormat YYYY-MM-DD\n  section A\n    T :crit, t1, 2026-12-01, 3d\n    U :after t1, 2d; V :1d\n  accDescr {\n  x\n  }\n",
     "mindmap\nroot\n  a[\"x %%{init: {\n \"theme\": 1\n}}%%\"] %%{wrap:\nyes\n    b\n",
     "%% c %%{a: {\n}}%% %%{c: {\n}}%%\ngantt %%{b: {\n}}%%\n  A :1d %%{init: {\n x: 1\n}}%%\n  accDescr { %%{a: {\n}}%% }\n  B :1d\n",
+    "sequenceDiagram\n  participant A as Web #58; app\n  A->>+B: x; B-->>A: y\n  alt a\n    Note over A,B: z\n  else b\n    loop c\n    end\n  end\n  B-xA: w\n",
+    "%% c\nsequenceDiagram\npar a; opt b\n  accDescr {\n  end }\n  actor D@{\n \"a\": 1\n} as E\nend; end\nend %%{init: {\n}}%%\nD()->A: #x\n",
+    "sequenceDiagram; alt a\nelse b; opt c\nend; else d; loop e\nend; end; loop f\nA->>B: x\nend\n",
+    "sequenceDiagram %%{a: {\n}}%%\nloop; loop\nloop; loop\nloop; end; loop\nalt\nend; opt; opt; end\nelse\nend\n",
     "gantt\r\n  title Plan 🧪\r\n  section 设计\r\n    T :t1, ,\r\n\r\n  %% [task:: t1]\r\n    U :until\r\n  section\r\n",
 ];
 /// Characters that open, close or move a construct.
@@ -110,6 +114,13 @@ const PIECES: &[&str] = &[
     "%",
     ".",
     "\u{a0}",
+    "sequenceDiagram\n",
+    "loop x\n",
+    "alt ",
+    "else ",
+    "end\n",
+    "->>",
+    "@{",
 ];
 
 #[test]

@@ -462,25 +462,29 @@ impl Language for Markdown {
     }
     fn place(self, s: &Syntax<MarkdownSyntax>, before: &State, after: &State) -> Place {
         use MarkdownSyntax as N;
+        #[cfg(feature = "mermaid")]
+        let guest = match s.kind {
+            N::Guest(kind) => Some(kind),
+            // It can be a line of a diagram in a quote, with nothing after its marks.
+            N::Trivia => Some(MermaidSyntax::Trivia),
+            // One that opens a fence can be between two diagrams.
+            _ => None,
+        };
+        #[cfg(feature = "mermaid")]
+        if let (Some(kind), Mode::Mermaid(_, was), Mode::Mermaid(_, now)) =
+            (guest, &before.mode, &after.mode)
+        {
+            let level = s.level;
+            let inside = base(after) + INSIDE;
+            return match Mermaid.place(&Syntax { kind, level }, was, now) {
+                Place::Stays => Place::Stays,
+                Place::Opens(level) => Place::Opens(inside + level),
+                Place::Ends(level) => Place::Ends(inside + level),
+            };
+        }
         let level = match s.kind {
             _ if self.joins(s) => return Place::Stays,
             N::Fence if s.level == CLOSES => return Place::Ends(base(after) + INSIDE),
-            #[cfg(feature = "mermaid")]
-            N::Guest(kind) => {
-                let Mode::Mermaid(_, guest) = &before.mode else {
-                    unreachable!("guest line outside a diagram")
-                };
-                let Mode::Mermaid(_, next) = &after.mode else {
-                    unreachable!("a diagram ends at a fence")
-                };
-                let level = s.level;
-                let inside = base(after) + INSIDE;
-                return match Mermaid.place(&Syntax { kind, level }, guest, next) {
-                    Place::Stays => Place::Stays,
-                    Place::Opens(level) => Place::Opens(inside + level),
-                    Place::Ends(level) => Place::Ends(inside + level),
-                };
-            }
             #[cfg(feature = "yaml")]
             N::Yaml(_) => return Place::Stays,
             N::Code | N::Delimiter => return Place::Stays,

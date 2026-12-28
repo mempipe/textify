@@ -8,7 +8,7 @@ import {openVersions,openEditor,openJson,openOutline} from '@mempipe/textify'
 const load=name=>new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`@mempipe/textify/${name}.wasm`))))
 const module=load('editor')
 const samples=new URL('../../../crates/adapters/textify-session/tests/syntax/',import.meta.url)
-const languages={'gantt.mmd':'mermaid','mindmap.mmd':'mermaid','frontmatter.mmd':'mermaid',
+const languages={'gantt.mmd':'mermaid','mindmap.mmd':'mermaid','frontmatter.mmd':'mermaid','sequence.mmd':'mermaid',
   'notes.md':'markdown','broken.json':'json','invalid.json':'json'}
 const read=file=>readFileSync(new URL(file,samples),'utf8')
 const name=e=>`${e.language}.${e.kind}`
@@ -79,6 +79,12 @@ test('an outline follows from the tree alone',()=>{
     return [tasks(root),...root.children.filter(c=>c.kind==='Branch')
       .map(b=>[say(find(b.children[0],'Value')),...tasks(b)])]
   }),[['Early'],['Build','Design','Review'],['Test','Try']])
+  assert.deepEqual(outline('sequenceDiagram\n  A->>B: x; B-->>A: y\n  alt ok\n    A-)B:\n  else no\n    loop z\n    end\n  end\n','mermaid',(root,find,say)=>{
+    const part=e=>e.children.flatMap(c=>c.kind==='Message'
+      ?c.children.filter(t=>['Reference','Arrow','Label'].includes(t.kind)).map(say)
+      :c.kind==='Branch'?[[say(find(c.children[0],'Value')),...part(c)]]:[])
+    return part(root)
+  }),['A','->>','B','x','B','-->>','A','y',['ok','A','-)','B',['no',['z']]]])
   // A value, a colon and the last brace are missing.
   assert.deepEqual(outline('{"name": 1, "tags": ["a", {"id": }], "size" {}','json',(root,find,say)=>{
     const members=e=>e.children.flatMap(c=>c.kind==='Member'
@@ -133,10 +139,12 @@ test('a change from an older read is refused',()=>{
 })
 test('an outline has the same names as the editor',()=>{
   const lines=load('lines')
-  const token={Header:'HeaderText',Section:'SectionKeyword'}
+  const token={Header:'HeaderText',Section:'SectionKeyword',Participant:'ParticipantKeyword',
+    Note:'NoteKeyword',Block:'BlockKeyword'}
   for(const source of [
     '---\ntitle: Plan\n---\nmindmap\n  r((R))\n    s[S]:::x\n    ::icon(a)\n  a] b\n  %% note\n~~~\nliteral\n~~~\n',
     'gantt\n  title X\n  %%{init: {}}%%\n  section S\n  Task :crit, a1, after a0, 3d\n  T :2d; U :1d, x\n  weekday monday\n  accDescription C\n',
+    'sequenceDiagram\n  participant A\n  alt x\n    A->>+B: y\n  else\n    A\n  end\n  Note over A: z\n',
   ]){
     const doc=openEditor(module,source,'mermaid'),outline=openOutline(lines,source)
     for(let at=0;at<source.length;at++)

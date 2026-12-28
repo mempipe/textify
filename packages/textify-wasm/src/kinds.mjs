@@ -14,8 +14,10 @@ const mermaid=[
   ['Label','Id','Open','Close','Indent','Unknown','Comment','Literal','Fence','Eol','Dashes',
    'Name','Colon','Comma','Space','Tag','Start','End','Reference','Keyword','Value','Section','Separator',
    'MissingName','MissingColon','MissingId','MissingStart','MissingEnd','MissingTarget','MissingValue',
-   'Unexpected','MissingClose','MissingLabel','MissingDelimiter','Header'],
-  ['Document','Branch','Item','Error','Trivia','Header','Delimiter','Section','Task','Directive']]
+   'Unexpected','MissingClose','MissingLabel','MissingDelimiter','Header',
+   'Participant','Note','Block','Arrow','Mark','MissingArrow','BlockEnd'],
+  ['Document','Branch','Item','Error','Trivia','Header','Delimiter','Section','Task','Directive',
+   'Participant','Message','Note','Block']]
 const yaml=[
   ['Indent','Dash','Key','Colon','Space','Scalar','Quoted','Block','Text','Open','Close','Comma',
    'Comment','Marker','Unknown','Eol'],
