@@ -1,5 +1,5 @@
-//! Incremental Mermaid mindmap and Gantt subsets. Indentation counts UTF-16
-//! units.
+//! Incremental Mermaid mindmap, Gantt and sequence diagram subsets. Indentation
+//! counts UTF-16 units.
 //!
 //! A diagram may start with frontmatter, between two `---` lines. With the
 //! `yaml` feature its lines are lexed as YAML. Without it they are `Literal`.
@@ -32,22 +32,24 @@ pub enum MermaidToken {
     Tag,
     Start,
     End,
-    /// A task that `after` or `until` names.
+    /// A task that `after` or `until` names, or a participant that a statement uses.
     Reference,
-    /// A directive's keyword, or `after` and `until`.
+    /// A directive's keyword, or one inside a statement, such as `after`.
     Keyword,
-    /// A directive's value, or a section's name.
+    /// A directive's value, or the text of a section or a block.
     Value,
-    /// The `section` keyword.
+    /// The `section` keyword, or the one that starts the next part of a block,
+    /// such as `else`.
     Section,
-    /// A `;` or `#` that ends a task's data. Another task follows.
+    /// What ends a statement when another can follow on the line: a `;`, or a
+    /// `#` in a Gantt chart.
     Separator,
     MissingName,
     MissingColon,
     MissingId,
     MissingStart,
     MissingEnd,
-    /// `after` or `until` with no task.
+    /// `after` or `until` with no task, or a statement without a participant.
     MissingTarget,
     MissingValue,
     /// Text Mermaid rejects.
@@ -57,11 +59,21 @@ pub enum MermaidToken {
     MissingDelimiter,
     /// The line that says which diagram this is.
     Header,
+    /// `participant` or `actor`, and `create` before one.
+    Participant,
+    /// The `note` keyword.
+    Note,
+    /// The keyword that opens a block, such as `loop`, or its `end`.
+    Block,
+    Arrow,
+    /// A `+`, `-` or `()` beside an arrow.
+    Mark,
+    MissingArrow,
     #[cfg(feature = "yaml")]
     Yaml(YamlToken),
 }
 use MermaidToken::*;
-const OWN: [MermaidToken; 35] = [
+const OWN: [MermaidToken; 41] = [
     Label,
     Id,
     Open,
@@ -97,6 +109,12 @@ const OWN: [MermaidToken; 35] = [
     MissingLabel,
     MissingDelimiter,
     Header,
+    Participant,
+    Note,
+    Block,
+    Arrow,
+    Mark,
+    MissingArrow,
 ];
 #[cfg(feature = "yaml")]
 const KINDS: [MermaidToken; OWN.len() + YamlToken::ALL.len()] = {
@@ -153,6 +171,12 @@ impl TokenKind for MermaidToken {
             MissingLabel => 32,
             MissingDelimiter => 33,
             Header => 34,
+            Participant => 35,
+            Note => 36,
+            Block => 37,
+            Arrow => 38,
+            Mark => 39,
+            MissingArrow => 40,
             #[cfg(feature = "yaml")]
             Yaml(k) => OWN.len() as u16 + k.id(),
         }
@@ -163,7 +187,7 @@ impl TokenKind for MermaidToken {
                 matches!(s, [9] | [9, 9]) || (s.len() <= 16 && s.iter().all(|&v| v == 32))
             }
             Open | Close | Fence | Eol | Dashes | Colon | Comma | Tag | Keyword | Section
-            | Separator => true,
+            | Separator | Participant | Note | Block | Arrow | Mark => true,
             #[cfg(feature = "yaml")]
             Yaml(k) => k.is_literal(s),
             k => k.is_error(),
@@ -172,7 +196,8 @@ impl TokenKind for MermaidToken {
     fn is_error(self) -> bool {
         match self {
             MissingName | MissingColon | MissingId | MissingStart | MissingEnd | MissingTarget
-            | MissingValue | Unexpected | MissingClose | MissingLabel | MissingDelimiter => true,
+            | MissingValue | Unexpected | MissingClose | MissingLabel | MissingDelimiter
+            | MissingArrow => true,
             #[cfg(feature = "yaml")]
             Yaml(k) => k.is_error(),
             _ => false,
@@ -187,11 +212,18 @@ pub enum MermaidSyntax {
     Header,
     /// A `---` line that opens or closes frontmatter.
     Delimiter,
-    /// A Gantt section. The lines below it belong to it, up to the next one.
+    /// A Gantt section, or the next part of a block in a sequence diagram. The
+    /// lines below it belong to it, up to the next one.
     Section,
     /// A line of Gantt tasks, usually one.
     Task,
     Directive,
+    Participant,
+    /// A line of messages, usually one.
+    Message,
+    Note,
+    /// The line that opens a block, or the one that closes it.
+    Block,
     /// A line of frontmatter.
     #[cfg(feature = "yaml")]
     Yaml(YamlSyntax),
@@ -220,6 +252,8 @@ pub enum LexerState {
     Content(Mode),
     /// The suspended mode and the part of the directive to read next.
     Directive(Mode, DirectivePart),
+    /// After a `sequenceDiagram` header.
+    Sequence(Sequence),
 }
 
 /// Whitespace around the directive name, colon and argument can include newlines.
@@ -263,7 +297,10 @@ pub enum Quote {
 
 mod gantt;
 mod mindmap;
+mod sequence;
 use gantt::GANTT;
+use sequence::SEQUENCE;
+pub use sequence::Sequence;
 #[derive(Clone, Copy)]
 pub struct Mermaid;
 type Sink = TokenSink<MermaidToken>;
@@ -295,6 +332,14 @@ fn space(c: u16) -> bool {
 }
 fn spaces(s: &[u16]) -> usize {
     s.iter().take_while(|&&c| space(c)).count()
+}
+fn trimmed(s: &[u16]) -> usize {
+    s.len() - s.iter().rev().take_while(|&&c| space(c)).count()
+}
+/// A word boundary after the first `n` units, as `\b` in JavaScript.
+fn boundary(s: &[u16], n: usize) -> bool {
+    s.get(n)
+        .is_none_or(|&c| !(c < 128 && (c as u8).is_ascii_alphanumeric() || c == 95))
 }
 const DIRECTIVE: &[u16] = &[37, 37, 123];
 const DIRECTIVE_END: &[u16] = &[125, 37, 37];
@@ -453,7 +498,10 @@ impl Language for Mermaid {
     fn parse(self, _: &[u16], tokens: &[Token<MermaidToken>]) -> Syntax<MermaidSyntax> {
         self.classify(tokens.iter().copied())
     }
-    fn place(self, s: &Syntax<MermaidSyntax>, _: &LexerState, _: &LexerState) -> Place {
+    fn place(self, s: &Syntax<MermaidSyntax>, before: &LexerState, after: &LexerState) -> Place {
+        if let LexerState::Sequence(before) = before {
+            return sequence::place(s.kind, *before, after);
+        }
         match s.kind {
             MermaidSyntax::Item => Place::Opens(s.level),
             MermaidSyntax::Section => Place::Opens(0),
@@ -475,7 +523,8 @@ impl Lexer for Mermaid {
                 Mode::Quote(_) | Mode::Icon => Some(MissingClose),
                 _ => None,
             },
-            Start | Text => None,
+            Sequence(state) if state.unclosed() => Some(MissingClose),
+            Start | Text | Sequence(_) => None,
         }
     }
     fn lex(self, src: &[u16], state: &mut LexerState, tokens: &mut Sink) {
@@ -531,6 +580,10 @@ impl Mermaid {
                 emit(Literal, line.len());
                 return emit(Eol, src.len() - line.len());
             }
+            Sequence(sequence) => {
+                *state = sequence::line(line, sequence, &mut emit);
+                return emit(Eol, src.len() - line.len());
+            }
             Directive(resume, part) => {
                 if let Some((next, rest)) = directive(line, resume, part) {
                     emit(Comment, line.len());
@@ -574,6 +627,12 @@ impl Mermaid {
     }
 }
 
+/// A header with nothing but space after it.
+fn alone(text: &[u16], header: &[u8]) -> bool {
+    text.get(..header.len()).is_some_and(|w| eq(w, header))
+        && text[header.len()..].iter().all(|&c| space(c))
+}
+
 fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) -> LexerState {
     use LexerState::*;
     let leading = spaces(line);
@@ -606,10 +665,10 @@ fn content(line: &[u16], mode: Mode, emit: &mut dyn FnMut(MermaidToken, usize)) 
             emit(Header, width);
             if eq(text, MINDMAP) {
                 Content(Mode::Body)
-            } else if text.get(..GANTT.len()).is_some_and(|w| eq(w, GANTT))
-                && text[GANTT.len()..].iter().all(|&c| space(c))
-            {
+            } else if alone(text, GANTT) {
                 Content(Mode::Gantt)
+            } else if alone(text, SEQUENCE) {
+                Sequence(Default::default())
             } else {
                 Text
             }
@@ -667,6 +726,8 @@ impl Mermaid {
                 // An empty icon is a directive only if no statement follows.
                 Keyword if tokens.next_if(|t| t.kind == Close).is_some() => first = Some(Keyword),
                 Space | Comment if first.is_some() => break,
+                // A line of a sequence diagram can start with a `;`.
+                Space | Separator => {}
                 kind => {
                     first = Some(kind);
                     break;
@@ -682,6 +743,10 @@ impl Mermaid {
             Some(Keyword) => MermaidSyntax::Directive,
             // A Gantt line may start with any of its parts.
             Some(Label | Id | Open | Unknown) => MermaidSyntax::Item,
+            Some(MermaidToken::Participant) => MermaidSyntax::Participant,
+            Some(MermaidToken::Note) => MermaidSyntax::Note,
+            Some(Block) => MermaidSyntax::Block,
+            Some(Reference | MissingTarget) => MermaidSyntax::Message,
             _ => MermaidSyntax::Task,
         };
         Syntax {

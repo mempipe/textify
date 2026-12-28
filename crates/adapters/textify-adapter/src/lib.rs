@@ -67,7 +67,7 @@ mod lines {
     /// The numbers that `openOutline` turns into names. Frontmatter came after the
     /// first tokens, so it follows them, with one number for every YAML line and
     /// one for every YAML token. Gantt charts came next: their lines, then their
-    /// tokens.
+    /// tokens. Those of sequence diagrams follow: their tokens, then their lines.
     fn kind_id(k: Kind<MermaidToken, MermaidSyntax>) -> usize {
         let gantt = MermaidToken::Name.id() as usize;
         match k {
@@ -83,6 +83,10 @@ mod lines {
             Kind::Node(MermaidSyntax::Section) => 20,
             Kind::Node(MermaidSyntax::Task) => 21,
             Kind::Node(MermaidSyntax::Directive) => 22,
+            Kind::Node(MermaidSyntax::Participant) => 53,
+            Kind::Node(MermaidSyntax::Message) => 54,
+            Kind::Node(MermaidSyntax::Note) => 55,
+            Kind::Node(MermaidSyntax::Block) => 56,
             Kind::Token(t) if (t.id() as usize) < gantt => 6 + t.id() as usize,
             Kind::Token(t) => 23 + t.id() as usize - gantt,
         }

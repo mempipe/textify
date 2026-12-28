@@ -58,6 +58,7 @@ const SOURCES: &[&str] = &[
     "\u{feff}---\r\n# A\n--- \t\r\n---",
     "---\n\n# A\n```\nb\n--\n```\n",
     "a\n# A\n\n### B\nb\n```js\n# c\n\nd\n```\n\n## C\n```mermaid\nmindmap\n\n  r\n    s\n```\n# D\n```\n\ne\n",
+    "```mermaid\nsequenceDiagram\n  par a\n    A->>B: x; opt b\n  and c\n  B->>\n  end; end\n```\n- b\n",
     "~~~~ mermaid a\n---\nx: 1\n---\nmindmap\n  r\n~~~\n    s[\"t\n```\n~~~~\n````mermaid \ngantt\n```\n  T :1d\n````\nb\n",
 ];
 /// Characters that open, close or move a construct.
@@ -74,6 +75,8 @@ const PIECES: &[&str] = &[
     "```mermaid\n",
     "mindmap\n",
     "gantt\n",
+    "sequenceDiagram\n",
+    "end\n",
     "~~~\n",
     "~",
     "`",

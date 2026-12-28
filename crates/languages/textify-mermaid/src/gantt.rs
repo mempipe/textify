@@ -1,7 +1,7 @@
 //! Gantt lines, read as Mermaid 11.17.2's lexer reads them. Its keywords
 //! ignore case and win over a task name. A value runs to the end of the line,
 //! or stops at `#` or `;`, as each keyword's rule says.
-use super::{MermaidToken, MermaidToken::*, Mode, eq, space, spaces, starts};
+use super::{MermaidToken, MermaidToken::*, Mode, boundary, eq, space, spaces, starts, trimmed};
 
 pub(crate) const GANTT: &[u8] = b"gantt";
 const TAGS: [&[u8]; 5] = [b"active", b"done", b"crit", b"milestone", b"vert"];
@@ -26,18 +26,10 @@ const VALUED: [(&[u8], &[u16]); 7] = [
     (b"title", &[]),
 ];
 
-/// A word boundary after the first `n` units, as `\b` in JavaScript.
-fn boundary(s: &[u16], n: usize) -> bool {
-    s.get(n)
-        .is_none_or(|&c| !(c < 128 && (c as u8).is_ascii_alphanumeric() || c == 95))
-}
 /// Where Mermaid's lexer starts a token, it skips the rest of the line from a
 /// `%`, or from any unit but `}` before one.
 pub(crate) fn comment(s: &[u16]) -> bool {
     s.first() == Some(&37) || s.get(1) == Some(&37) && s.first() != Some(&125)
-}
-fn trimmed(s: &[u16]) -> usize {
-    s.len() - s.iter().rev().take_while(|&&c| space(c)).count()
 }
 /// `\d\d\d\d-\d\d-\d\d\b`, which Mermaid reads as a date no statement takes.
 fn date(s: &[u16]) -> bool {

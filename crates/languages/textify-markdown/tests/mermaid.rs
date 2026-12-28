@@ -32,6 +32,7 @@ fn reads_as_it_does_alone(open: &str, close: &str) {
         "hello\nmindmap\n  root\n",
         "---\ntitle: Plan\n---\ngantt\n  section S\n",
         "gantt\n  T :a1, 2026-12-01,\n  :1d\n  weekday\n  A :a, b, c, d\n",
+        "sequenceDiagram\n  A->>B: x\n  alt a\n    A->>\n  else b\n    loop c\n    end\n",
     ] {
         let alone = Document::new(Mermaid, &u(diagram));
         let fenced = Document::new(Markdown, &u(&format!("{open}{diagram}{close}")));
