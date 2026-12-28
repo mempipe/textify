@@ -2,8 +2,8 @@
 //! ignore case and win over a participant's name. A `;` ends a statement, and a
 //! `#` starts a comment, unless they are part of an entity such as `#58;`.
 use super::{
-    DIRECTIVE_END, LexerState, MermaidSyntax, MermaidToken, MermaidToken::*, boundary,
-    open_directive, space, spaces, starts, trimmed, word_len,
+    DIRECTIVE_END, LexerState, MermaidSyntax, MermaidToken, MermaidToken::*, Reader, boundary,
+    open_directive, space, spaces, starts, word_len,
 };
 use textify_syntax::{Place, Syntax};
 
@@ -100,13 +100,16 @@ impl Sequence {
             _ => Within::Config,
         }
     }
+    pub(crate) fn depth(self) -> usize {
+        self.blocks().depth()
+    }
     /// The state after a line that a directive continues from.
     pub(crate) fn in_directive(self) -> Self {
         Self::new(self.blocks(), Within::Directive)
     }
     /// Whether the diagram can't end here.
     pub(crate) fn unclosed(self) -> bool {
-        self.blocks().depth() > 0 || self.within() == Within::Config
+        self.depth() > 0 || self.within() == Within::Config
     }
 }
 impl Default for Sequence {
@@ -165,21 +168,17 @@ pub(crate) fn level(kinds: impl Iterator<Item = MermaidToken>) -> usize {
     }
     down
 }
-/// Where a line goes in the tree. A block's branch is at twice the depth it opens
-/// in, and those of its parts are one deeper. After a line that ends a branch, none
-/// can stay.
+/// Where a line goes in the tree, from how many blocks are open before and after it.
+/// A block's branch is at twice the depth it opens in, and those of its parts are one
+/// deeper. After a line that ends a branch, none can stay.
 // Inlined where the tree is built, it adds 3 KB to every Wasm module with Mermaid.
 #[inline(never)]
-pub(crate) fn place(s: &Syntax<MermaidSyntax>, before: Sequence, after: &LexerState) -> Place {
+pub(crate) fn place(s: &Syntax<MermaidSyntax>, before: usize, after: Option<usize>) -> Place {
     let part = s.level == 0 && s.kind == MermaidSyntax::Section;
     let down = s.level + usize::from(part);
-    let at = 2 * before.blocks().depth() - down;
-    let opens = match after {
-        LexerState::Sequence(after) => 2 * after.blocks().depth() > at,
-        // More blocks than fit.
-        _ => true,
-    };
-    if opens {
+    let at = 2 * before - down;
+    // Without a depth, more blocks are open than fit.
+    if after.is_none_or(|after| 2 * after > at) {
         Place::Opens(at)
     } else {
         // A line that closes a block is still in it.
@@ -265,12 +264,12 @@ pub(crate) fn line(
     emit: &mut dyn FnMut(MermaidToken, usize),
 ) -> LexerState {
     let within = state.within();
-    let mut r = Reader::new(line, state, emit);
+    let mut r = Reader::new(line, Open::from(state), emit);
     match within {
         Within::Directive => {
             let mut parts = line.windows(DIRECTIVE_END.len());
             if parts.any(|w| w == DIRECTIVE_END) {
-                r.within = Within::Statements
+                r.state.within = Within::Statements
             }
             r.take(Comment, line.len())
         }
@@ -288,50 +287,37 @@ pub(crate) fn line(
             r.statements();
             if let Some(at) = directive {
                 r.s = &line[at..];
-                r.within = Within::Directive;
+                r.state.within = Within::Directive;
                 r.take(Comment, r.s.len())
             }
         }
     }
-    r.state()
+    r.end()
 }
 /// Reads what follows a `sequenceDiagram` header on its line.
 pub(crate) fn header(line: &[u16], emit: &mut dyn FnMut(MermaidToken, usize)) -> LexerState {
-    let mut r = Reader::new(line, Default::default(), emit);
+    let mut r = Reader::new(line, Open::from(Sequence::default()), emit);
     r.statements();
-    r.state()
+    r.end()
 }
 
-struct Reader<'a, 'e> {
-    s: &'a [u16],
+/// What a line has read so far.
+struct Open {
     blocks: Blocks,
     /// After a block that doesn't fit. Nothing is known about what follows.
     full: bool,
     within: Within,
-    emit: &'e mut dyn FnMut(MermaidToken, usize),
 }
-// Inlined, the first four functions add 6 KB to every Wasm module with Mermaid.
-impl<'a, 'e> Reader<'a, 'e> {
-    #[inline(never)]
-    fn take(&mut self, kind: MermaidToken, width: usize) {
-        (self.emit)(kind, width);
-        self.s = &self.s[width..]
-    }
-    fn missing(&mut self, kind: MermaidToken) {
-        (self.emit)(kind, 0)
-    }
-    #[inline(never)]
-    fn space(&mut self) {
-        self.take(Space, spaces(self.s))
-    }
-    /// Text of a width that can end with space, if there is any.
-    #[inline(never)]
-    fn text(&mut self, kind: MermaidToken, width: usize) {
-        if width > 0 {
-            self.take(kind, trimmed(&self.s[..width]));
-            self.space()
+impl From<Sequence> for Open {
+    fn from(state: Sequence) -> Self {
+        Self {
+            blocks: state.blocks(),
+            full: false,
+            within: state.within(),
         }
     }
+}
+impl Reader<'_, '_, Open> {
     fn at(&self, word: &[u8]) -> bool {
         starts(self.s, word) && boundary(self.s, word.len())
     }
@@ -356,20 +342,11 @@ impl<'a, 'e> Reader<'a, 'e> {
         self.s.first().is_none_or(|&c| c == 59) || comment(self.s)
     }
 
-    fn new(s: &'a [u16], state: Sequence, emit: &'e mut dyn FnMut(MermaidToken, usize)) -> Self {
-        Self {
-            s,
-            blocks: state.blocks(),
-            full: false,
-            within: state.within(),
-            emit,
-        }
-    }
-    fn state(&self) -> LexerState {
-        if self.full {
+    fn end(&self) -> LexerState {
+        if self.state.full {
             LexerState::Text
         } else {
-            LexerState::Sequence(Sequence::new(self.blocks, self.within))
+            LexerState::Sequence(Sequence::new(self.state.blocks, self.state.within))
         }
     }
     fn statements(&mut self) {
@@ -388,21 +365,21 @@ impl<'a, 'e> Reader<'a, 'e> {
         }
         match self.word() {
             Some((Word::Block(parts), width)) => {
-                let Some(blocks) = self.blocks.open(parts) else {
-                    self.full = true;
+                let Some(blocks) = self.state.blocks.open(parts) else {
+                    self.state.full = true;
                     return self.take(Literal, self.s.len());
                 };
-                self.blocks = blocks;
+                self.state.blocks = blocks;
                 self.heading(Block, width)
             }
             Some((Word::Part(parts), width)) => {
-                let fits = self.blocks.parts() == parts;
+                let fits = self.state.blocks.parts() == parts;
                 self.heading(if fits { Section } else { Unexpected }, width)
             }
             Some((Word::End, width)) => {
                 // Mermaid lets a statement follow without a `;`.
-                return if self.blocks.depth() > 0 {
-                    self.blocks = self.blocks.close();
+                return if self.state.blocks.depth() > 0 {
+                    self.state.blocks = self.state.blocks.close();
                     self.take(BlockEnd, width)
                 } else {
                     self.take(Unexpected, width)
@@ -507,7 +484,7 @@ impl<'a, 'e> Reader<'a, 'e> {
     fn braces(&mut self, within: Within) {
         match self.s.iter().position(|&c| c == 125) {
             Some(at) => {
-                self.within = Within::Statements;
+                self.state.within = Within::Statements;
                 self.take(Literal, at + 1);
                 if within == Within::Config {
                     if self.s.first().is_some_and(|&c| space(c)) {
@@ -517,7 +494,7 @@ impl<'a, 'e> Reader<'a, 'e> {
                 }
             }
             None => {
-                self.within = within;
+                self.state.within = within;
                 self.take(Literal, self.s.len())
             }
         }

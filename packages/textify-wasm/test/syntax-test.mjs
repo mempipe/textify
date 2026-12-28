@@ -85,6 +85,13 @@ test('an outline follows from the tree alone',()=>{
       :c.kind==='Branch'?[[say(find(c.children[0],'Value')),...part(c)]]:[])
     return part(root)
   }),['A','->>','B','x','B','-->>','A','y',['ok','A','-)','B',['no',['z']]]])
+  // Every node, and each link with its text and the subgraph it is in.
+  assert.deepEqual(outline('flowchart LR\n  A[Start] --> B\n  subgraph s [Later]\n    B & C -->|yes| D\n  end\n','mermaid',(root,find,say)=>{
+    const part=e=>e.children.flatMap(c=>c.kind==='Nodes'
+      ?c.children.filter(t=>['Node','Arrow','Label'].includes(t.kind)).map(say)
+      :c.kind==='Branch'?[[say(find(c.children[0],'Label')),...part(c)]]:[])
+    return part(root)
+  }),['A','Start','-->','B',['Later','B','C','-->','yes','D']])
   // A value, a colon and the last brace are missing.
   assert.deepEqual(outline('{"name": 1, "tags": ["a", {"id": }], "size" {}','json',(root,find,say)=>{
     const members=e=>e.children.flatMap(c=>c.kind==='Member'
@@ -145,6 +152,7 @@ test('an outline has the same names as the editor',()=>{
     '---\ntitle: Plan\n---\nmindmap\n  r((R))\n    s[S]:::x\n    ::icon(a)\n  a] b\n  %% note\n~~~\nliteral\n~~~\n',
     'gantt\n  title X\n  %%{init: {}}%%\n  section S\n  Task :crit, a1, after a0, 3d\n  T :2d; U :1d, x\n  weekday monday\n  accDescription C\n',
     'sequenceDiagram\n  participant A\n  alt x\n    A->>+B: y\n  else\n    A\n  end\n  Note over A: z\n',
+    'flowchart LR\n  A[x]:::y -->|z| B & C\n  subgraph s [S]\n    A e1@-- t\n  end\n  class A,B c\n',
   ]){
     const doc=openEditor(module,source,'mermaid'),outline=openOutline(lines,source)
     for(let at=0;at<source.length;at++)

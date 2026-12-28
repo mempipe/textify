@@ -1,5 +1,5 @@
 //! The header says which diagram the lines below it are.
-use MermaidSyntax::{Header, Item, Message, Trivia};
+use MermaidSyntax::{Block, Header, Item, Message, Nodes, Trivia};
 use textify_mermaid::{Mermaid, MermaidSyntax};
 use textify_syntax::Document;
 
@@ -47,8 +47,11 @@ fn blank_and_comment_lines_can_come_before_the_header() {
 #[test]
 fn a_diagram_textify_does_not_read_is_text() {
     for source in [
-        "flowchart LR\n  A[Start] --> B((End))\n",
-        "%% note\n\nflowchart TD\n  A --> B\n",
+        "classDiagram\n  A <|-- B\n",
+        "%% note\n\nstateDiagram-v2\n  A --> B\n",
+        "flowchart-v2 LR\n  A --> B\n",
+        "Flowchart LR\n  A --> B\n",
+        "graphs LR\n  A --> B\n",
         "sequenceDiagrams\n  A->>B: hi\n",
         "SequenceDiagram\n  A->>B: hi\n",
         "Gantt\n  section S\n",
@@ -95,9 +98,43 @@ fn a_sequence_header_ends_after_its_word() {
     );
 }
 
+/// Mermaid takes a direction, and then a `;` or the end of the line.
+#[test]
+fn a_flowchart_header_has_a_direction() {
+    for (header, read) in [
+        ("flowchart", "Header(flowchart)"),
+        ("  graph TD", "Space(  ) Header(graph) Space( ) Value(TD)"),
+        (
+            "flowchart-elk LR ",
+            "Header(flowchart-elk) Space( ) Value(LR) Space( )",
+        ),
+        ("graph >", "Header(graph) Space( ) Value(>)"),
+        (
+            "flowchart v;",
+            "Header(flowchart) Space( ) Value(v) Separator(;)",
+        ),
+        ("flowchart lr", "Header(flowchart) Space( ) Unexpected(lr)"),
+        (
+            "graph LR A",
+            "Header(graph) Space( ) Value(LR) Space( ) Unexpected(A)",
+        ),
+        (
+            "graph %%{a: {}}%%",
+            "Header(graph) Space( ) Comment(%%{a: {}}%%)",
+        ),
+    ] {
+        let source = format!("{header}\nA --> B\n");
+        assert_eq!(kinds(&source), [Header, Nodes], "{header}");
+        assert_eq!(tokens(&source)[0], read);
+    }
+    // Statements can follow on the same line.
+    let source = "graph TD;A-->B;subgraph x\nC\nend\n";
+    assert_eq!(kinds(source), [Header, Nodes, Block]);
+}
+
 #[test]
 fn frontmatter_comes_before_any_header() {
-    let source = "---\ntitle: Plan\n---\nflowchart LR\n  A --> B\n";
+    let source = "---\ntitle: Plan\n---\nclassDiagram\n  A --> B\n";
     let kinds = kinds(source);
     assert_eq!(kinds[2..], [MermaidSyntax::Delimiter, Header, Trivia]);
     assert_eq!(tokens(source)[4], "Literal(  A --> B)");
@@ -107,9 +144,9 @@ fn frontmatter_comes_before_any_header() {
 #[test]
 fn a_line_of_text_is_one_token() {
     assert_eq!(
-        tokens("flowchart LR\n  A[x] :a1, 3d\n\n%% c\n"),
+        tokens("classDiagram x\n  A[x] :a1, 3d\n\n%% c\n"),
         [
-            "Header(flowchart LR)",
+            "Header(classDiagram x)",
             "Literal(  A[x] :a1, 3d)",
             "",
             "Literal(%% c)"

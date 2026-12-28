@@ -2,9 +2,10 @@
 // the table.
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
 import {cpus} from 'node:os'
-import {join} from 'node:path'
+import {dirname, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {root, work} from './build.mjs'
 import {fixture} from './fixtures.mjs'
@@ -24,8 +25,13 @@ if (!existsSync(entry)) {
   execFileSync('pnpm', ['--dir', dir, 'install', '--ignore-workspace', '--ignore-scripts'], {cwd: root, stdio: 'inherit'})
 }
 const {default: mermaid} = await import(pathToFileURL(entry))
-// The first call registers the kinds of diagram.
+// It takes at most 500 links by default. The first call registers the kinds of diagram.
+mermaid.initialize({maxEdges: 100_000, maxTextSize: 10_000_000})
 await mermaid.parse('sequenceDiagram\n')
+// Cleaning a label needs a browser. Without it, Mermaid does less than in one.
+const purifier = dirname(createRequire(realpathSync(entry)).resolve('dompurify'))
+const {default: purify} = await import(pathToFileURL(join(purifier, 'purify.es.mjs')))
+Object.assign(purify, {addHook() {}, sanitize: text => text})
 
 // One message in five is in a block with two parts, and one in ten has a note.
 function sequence(count) {
@@ -39,10 +45,21 @@ function sequence(count) {
   }
   return lines.join('\n') + '\n'
 }
+// One link in three has text, and one in ten is in a subgraph. Each has a node of its own.
+function flowchart(count) {
+  const lines = ['flowchart LR', '  n0[Start]']
+  for (let i = 0; i < count; i++) {
+    if (i % 10 === 4) lines.push(`  subgraph s${i} [Part ${i}]`)
+    lines.push(`  n${i >> 1} -->${i % 3 ? '' : '|yes|'} n${i + 1}${['[', '(', '{'][i % 3]}Topic ${i}${[']', ')', '}'][i % 3]}`)
+    if (i % 10 === 4) lines.push('  end')
+  }
+  return lines.join('\n') + '\n'
+}
 const diagrams = [100, 1000, 10000].flatMap(count => {
   const size = count.toLocaleString('en')
   return [
     {name: `Sequence, ${size} messages`, text: sequence(count), count, kind: 'Arrow', read: db => db.getMessages().filter(m => m.from && m.message?.startsWith?.('Topic'))},
+    {name: `Flowchart, ${size} links`, text: flowchart(count), count, kind: 'Arrow', read: db => db.getEdges()},
     // Mermaid needs a browser to read a title.
     {name: `Gantt, ${size} tasks`, text: fixture(`Gantt ${size}`).src.replace(/ *title .*\n/, ''), count, kind: 'Name'},
   ]
@@ -66,7 +83,11 @@ async function time(run) {
 async function grammar(text) {
   const {parser} = await mermaid.mermaidAPI.getDiagramFromText(text)
   const none = () => ({})
-  parser.yy = new Proxy(parser.yy, {get: (db, key) => typeof db[key] === 'function' ? none : db[key]})
+  // A flowchart's header is only read as one the first time.
+  const lex = {firstGraph: () => true}
+  // The parser of flowcharts is around another one.
+  const inner = parser.parser ?? parser
+  inner.yy = new Proxy(inner.yy, {get: (db, key) => key === 'lex' ? lex : typeof db[key] === 'function' ? none : db[key]})
   return () => parser.parse(text)
 }
 

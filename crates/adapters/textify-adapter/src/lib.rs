@@ -68,6 +68,7 @@ mod lines {
     /// first tokens, so it follows them, with one number for every YAML line and
     /// one for every YAML token. Gantt charts came next: their lines, then their
     /// tokens. Those of sequence diagrams follow: their tokens, then their lines.
+    /// Flowcharts add one of each.
     fn kind_id(k: Kind<MermaidToken, MermaidSyntax>) -> usize {
         let gantt = MermaidToken::Name.id() as usize;
         match k {
@@ -87,6 +88,8 @@ mod lines {
             Kind::Node(MermaidSyntax::Message) => 55,
             Kind::Node(MermaidSyntax::Note) => 56,
             Kind::Node(MermaidSyntax::Block) => 57,
+            Kind::Token(MermaidToken::Node) => 58,
+            Kind::Node(MermaidSyntax::Nodes) => 59,
             Kind::Token(t) if (t.id() as usize) < gantt => 6 + t.id() as usize,
             Kind::Token(t) => 23 + t.id() as usize - gantt,
         }
