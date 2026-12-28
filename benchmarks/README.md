@@ -61,6 +61,24 @@ It deletes one character from the middle of a JSON document, types a letter ther
 
 [The recorded results](results/2026-12-23-recovery.md) are from 23 December 2026, before and after two fixes.
 
+## Compare with Mermaid
+
+This reads the same sequence diagrams and Gantt charts with Textify and with [Mermaid](https://mermaid.js.org):
+
+```bash
+moon run benchmarks:mermaid
+```
+
+It installs a fixed version of Mermaid into `target/`, so it isn't a dependency either. It takes about a minute.
+
+- **Open, Mermaid** is `mermaid.parse`, which an application calls to check a diagram. It also stores the diagram for drawing. For each message in a sequence diagram, Mermaid merges its settings again, which takes most of the time.
+- **Mermaid, grammar only** leaves out what it stores, so it is the closest to what Textify does.
+- **Type a letter** includes reading the errors, and in Textify also the tokens around the letter. Mermaid parses the whole text again. Textify's time includes changing the text, and Mermaid's doesn't.
+
+Both find the same number of messages. Gantt charts have no title here, because Mermaid needs a browser to read one.
+
+[The recorded results](results/2026-12-28-mermaid.md) are from 28 December 2026.
+
 ## Compare with an older engine
 
 Two older engines are available for comparison. Their source isn't in this repository. You need `Textify-Pages.zip`, the source archive of the 0.5.0 prototype, or a directory extracted from it. Ask a maintainer for it.
