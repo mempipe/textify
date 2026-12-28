@@ -2,8 +2,6 @@
 
 ### D1 — Blocks are branches, and their parts are sections
 
-Proposed: awaiting operator approval.
-
 The tree of an `alt` with an `else` is:
 
 ```text
@@ -30,8 +28,6 @@ Branch
 
 ### D2 — At most six blocks can be open
 
-Proposed: awaiting operator approval.
-
 To know what an `end` or an `else` belongs to, a line has to remember the open blocks.
 Every line of a note keeps this state, also in notes without a diagram. Only two bytes
 are free in it before it grows, and a larger one takes 2 to 7% more memory for ordinary
@@ -51,8 +47,6 @@ limit.
 
 ### D3 — A participant is an `Id` where it is declared, and a `Reference` where it is used
 
-Proposed: awaiting operator approval.
-
 An editor that renames a participant has to change both, and one that lists them wants only
 the first. In a Gantt chart these two tokens already have these meanings.
 
@@ -60,8 +54,6 @@ A name that is only used in a message has no `Id`. Mermaid makes a participant o
 an application that draws the diagram has to do the same.
 
 ### D4 — A keyword counts as soon as it is a word
-
-Proposed: awaiting operator approval.
 
 The intent says that an unfinished line affects no other line. There is one exception. On
 the way to `participant`, someone types `par`, which opens a block. Until the next letter,

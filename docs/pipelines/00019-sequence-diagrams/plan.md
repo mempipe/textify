@@ -30,4 +30,5 @@
 - **Speed, memory and size:** the results are in
   [#110](https://github.com/mempipe/textify/pull/110).
 
-Not verified: the CodeMirror example wasn't looked at in a browser.
+- **Colors and errors in CodeMirror** were looked at in Chrome, on a page that uses the
+  example's `textify.mjs`. The example's own page wasn't opened.
