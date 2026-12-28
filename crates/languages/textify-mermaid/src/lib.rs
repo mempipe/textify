@@ -524,8 +524,11 @@ impl Language for Mermaid {
         self.classify(tokens.iter().copied())
     }
     fn place(self, s: &Syntax<MermaidSyntax>, before: &LexerState, after: &LexerState) -> Place {
+        // Each topic of a mindmap comes here, and needs no depth.
+        if s.kind == MermaidSyntax::Item {
+            return Place::Opens(s.level);
+        }
         match (s.kind, before.depth(), after.depth()) {
-            (MermaidSyntax::Item, ..) => Place::Opens(s.level),
             (_, Some(before), after) => sequence::place(s, before, after),
             // A block can open on the header's line.
             (_, None, after @ Some(_)) => sequence::place(s, 0, after),
