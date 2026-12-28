@@ -355,7 +355,7 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 - **Mermaid Gantt charts:** each line is a task, a section, a directive, a comment or blank.
   - A task has a name, a colon, tags (`active`, `done`, `crit`, `milestone` and `vert`), and then up to three fields: an ID, a start and an end. As in Mermaid, one field is the end, two are the start and the end, and three are all of them. A field changes its role when another is added before it.
   - Dates and durations stay text. A start can be `after` and task IDs, and an end can be `until` and task IDs. As in Mermaid, the IDs are the ASCII letters, digits, `_`, `-` and spaces that follow, and the rest of the field is kept as text. So `after a.b` names `a`. Textify doesn't check that a date fits `dateFormat`, or that a task ID exists.
-  - The directives are `title`, `dateFormat`, `axisFormat`, `tickInterval`, `todayMarker`, `excludes`, `includes`, `weekday`, `weekend`, `inclusiveEndDates` and `topAxis`. Each has a keyword and a value.
+  - The directives are `title`, `dateFormat`, `axisFormat`, `tickInterval`, `todayMarker`, `excludes`, `includes`, `weekday`, `weekend`, `inclusiveEndDates` and `topAxis`. Each has a keyword, and all but the last two have a value.
   - Keywords ignore case, and win over a task name, as in Mermaid. So `Title page :1d` is a title.
   - `;` or `#` ends a task's data, and another task follows on the same line. Mermaid includes the `;` or `#` in that task's name. Textify keeps it apart. At the start of a line, or after a keyword with no value, nothing ends there, so it is part of the name.
   - As in Mermaid, a comment can also start right after a `;` or `#` that ends the data, or after a keyword with no value.

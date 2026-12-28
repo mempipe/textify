@@ -57,6 +57,7 @@ function flowchart(count) {
   }
   return lines.join('\n') + '\n'
 }
+// The Gantt charts have no title, as in the older results.
 const diagrams = [100, 1000, 10000].flatMap(count => {
   const size = count.toLocaleString('en')
   return [
