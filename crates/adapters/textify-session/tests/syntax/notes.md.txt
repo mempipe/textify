@@ -21,7 +21,8 @@
 51..52 markdown.Eol < markdown.Code < markdown.Branch < markdown.Branch < markdown.Document
 52..55 markdown.EndFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 55..56 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
-56..66 markdown.MermaidFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+56..59 markdown.CodeFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+59..66 markdown.Info < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 66..67 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 67..72 mermaid.Header < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
 72..73 mermaid.Eol < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
@@ -38,7 +39,8 @@
 98..99 mermaid.Eol < mermaid.Task < markdown.Branch < markdown.Branch < markdown.Document
 99..102 markdown.EndFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 102..103 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
-103..113 markdown.MermaidFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+103..106 markdown.CodeFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+106..113 markdown.Info < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 113..114 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
 114..121 mermaid.Header < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
 121..122 mermaid.Eol < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document

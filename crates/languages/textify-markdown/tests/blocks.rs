@@ -573,14 +573,28 @@ fn a_token_leaves_out_the_marks_of_later_lines() {
 #[test]
 fn long_marks_are_whole() {
     let line = |n, text: &str| format!("{}{text}", "`".repeat(n));
-    let code = [line(256, "\n"), line(255, "\n"), line(256, "")].concat();
-    assert_eq!(show(&code).matches("Fence ").count(), 2);
+    for n in [128, 256, 65_535] {
+        for name in ["", "mermaid"] {
+            let code = format!(
+                "{}{name}\n{}\n{}",
+                line(n, ""),
+                line(n - 1, ""),
+                line(n, "")
+            );
+            for code in [code.replace('`', "~"), code] {
+                assert_eq!(show(&code).matches("Fence ").count(), 2);
+                assert_eq!(show(&code).matches("Code ").count(), 1);
+            }
+        }
+    }
     let span = line(64, "a") + &line(64, "");
     assert_eq!(show(&span).matches("CodeSpan").count(), 1);
     let table = ["|a", "|-", "|b"]
         .map(|cell| cell.repeat(70_000))
         .join("\n");
     assert_eq!(show(&table).matches("TableRow").count(), 1);
+    let uneven = "|a".repeat(255) + "\n" + &"|-".repeat(256);
+    assert!(!show(&uneven).contains("Table"));
 }
 /// A diagram that its quote ends has its error before the next line's marks.
 #[cfg(feature = "mermaid")]
@@ -657,6 +671,7 @@ const SOURCES: &[&str] = &[
     "a **b\nc** [d](e\n) `f\ng` *h _i*_\n> # j\n> k\n> ===\n\n-\n\n  l\n-\n  m\n",
     "# A\n- ## B\n  c\n\n  ## D\n- e\n\n```mermaid\nmindmap\n  r\n    s\n```\n> ```mermaid\n> mindmap\n>   r[a\n>     s\n> ```\n\n    f\n",
     "> ```mermaid\n> mindmap\n>   r[\"a\n- [ ] b\n\n- ```mermaid\n  gantt\n  accDescr { a\nc\n",
+    "> ~~~ mermaid a\n> mindmap\n>   r\n> ```\n>     s[\"t\n> ~~~~\n\n- ````mermaid\n  gantt\n  ```\n  T :1d\n  ````\n  b\n",
     "[a]: <b c> 'd\n e'\n[f]:\n/g\n> [a] ![b][a] [c][]\n> x\n> | a \\| b |\n> | - |\n> c\n\n<div>\n*a*\n\n<!-- b\n\nc --> d\ne <b\nc=d> &amp;\n",
     "> [[a#b|c]] *![[d]]*\n> [e\n> [f] `g` [h][i]](j)\n\n| [[k\\|l]] | [m [n]](o) |\n| - | - |\n| [[p|q]] |\n",
     "- [ ] a ~~b~~  \n  c\\\n  d\n- [x] <https://a.b> <a@b.c>\n\n\t- e\n\n\t\tf\n\n### g ##\n<pre>\n\n</pre>\n~~~ js\n\t h\n~~~\n",
@@ -691,6 +706,8 @@ const PIECES: &[&str] = &[
     "`",
     "```\n",
     "```mermaid\n",
+    "~~~ mermaid a\n",
+    "~~~",
     "[",
     "](",
     ")",

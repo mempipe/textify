@@ -37,6 +37,14 @@ fn fence(s: &[u16]) -> Option<(u16, usize)> {
     let n = run(s, c);
     (matches!(c, 96 | 126) && n >= 3 && !(c == 96 && s[n..].contains(&96))).then_some((c, n))
 }
+/// Whether what follows a fence's marks names Mermaid.
+#[cfg(feature = "mermaid")]
+fn mermaid(info: &[u16]) -> bool {
+    // `mermaid`
+    const NAME: &[u16] = &[109, 101, 114, 109, 97, 105, 100];
+    info.strip_prefix(NAME)
+        .is_some_and(|rest| rest.first().is_none_or(|&c| space(c)))
+}
 /// The width of a list marker, what it is, and whether it can end a paragraph.
 fn marker(s: &[u16]) -> Option<(usize, u8, bool)> {
     let digits = s.iter().take_while(|c| (48..58).contains(*c)).count();
@@ -238,7 +246,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
         let ends = |c, len| n < 4 && run(rest, c) >= len && blank(&rest[run(rest, c)..]);
         match mode {
             Mode::Code { tilde, len } => {
-                if ends(if tilde { 126 } else { 96 }, len.into()) {
+                if ends(if tilde { 126 } else { 96 }, u16::from_ne_bytes(len).into()) {
                     emit(Lead::Token(Indent), units);
                     emit(Lead::Token(EndFence), rest.len());
                     state.mode = Mode::Prose
@@ -248,8 +256,11 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
                 return false;
             }
             #[cfg(feature = "mermaid")]
-            Mode::Mermaid(_) => {
-                if ends(96, 3) {
+            Mode::Mermaid(marks, _) => {
+                if ends(
+                    if marks < 0 { 126 } else { 96 },
+                    marks.unsigned_abs().into(),
+                ) {
                     emit(Lead::End, 0);
                     emit(Lead::Token(Indent), units);
                     emit(Lead::Token(EndFence), rest.len());
@@ -269,7 +280,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
         }
     } else {
         #[cfg(feature = "mermaid")]
-        if let Mode::Mermaid(_) = mode {
+        if let Mode::Mermaid(..) = mode {
             emit(Lead::End, 0)
         }
         if matches!(mode, Mode::Code { .. } | Mode::Html(_)) || mode.guest() {
@@ -358,6 +369,7 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
             }
             if let Mode::Paragraph { cells, .. } = mode
                 && here
+                && let cells = u16::from_ne_bytes(cells)
                 && cells > 0
                 && delimiters(rest) == cells
             {
@@ -386,23 +398,19 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
             }
             let (c, len) = fence(rest)?;
             give(Indent, units);
-            #[cfg(feature = "mermaid")]
-            if rest
-                .iter()
-                .copied()
-                .eq(b"```mermaid".iter().map(|&c| u16::from(c)))
-            {
-                give(MermaidFence, rest.len());
-                return Some(Mode::Mermaid(Default::default()));
-            }
             give(CodeFence, len);
             let info = &rest[len..];
             let gap = indent(info);
             give(Indent, gap);
             give(Info, info.len() - gap);
+            #[cfg(feature = "mermaid")]
+            if mermaid(&info[gap..]) && len <= 127 {
+                let marks = if c == 126 { -(len as i8) } else { len as i8 };
+                return Some(Mode::Mermaid(marks, Default::default()));
+            }
             Some(Mode::Code {
                 tilde: c == 126,
-                len: len.try_into().unwrap_or(u16::MAX),
+                len: u16::try_from(len).unwrap_or(u16::MAX).to_ne_bytes(),
             })
         })
         .flatten()
@@ -417,14 +425,14 @@ pub(crate) fn line(s: &[u16], state: &mut State, emit: &mut dyn FnMut(Lead, usiz
         give(More, rest.len());
         lazy = !all;
         Mode::Paragraph {
-            cells: if all { cells(rest) } else { 0 },
+            cells: if all { cells(rest) } else { 0 }.to_ne_bytes(),
             defined: defined && inline::defines(rest),
         }
     } else {
         give(Indent, units);
         give(Text, rest.len());
         Mode::Paragraph {
-            cells: cells(rest),
+            cells: cells(rest).to_ne_bytes(),
             defined: inline::defines(rest),
         }
     };

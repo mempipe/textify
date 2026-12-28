@@ -90,8 +90,6 @@ pub enum MarkdownToken {
     /// What a wiki link has after its first `#`.
     Fragment,
     #[cfg(feature = "mermaid")]
-    MermaidFence,
-    #[cfg(feature = "mermaid")]
     Guest(M),
     #[cfg(feature = "yaml")]
     Yaml(Y),
@@ -131,7 +129,6 @@ const PLAIN: [MarkdownToken; 32] = [
     Target,
     Fragment,
 ];
-const OWN: usize = PLAIN.len() + cfg!(feature = "mermaid") as usize;
 #[cfg(feature = "mermaid")]
 const GUEST: usize = M::ALL.len();
 #[cfg(not(feature = "mermaid"))]
@@ -140,8 +137,8 @@ const GUEST: usize = 0;
 const YAML: usize = Y::ALL.len();
 #[cfg(not(feature = "yaml"))]
 const YAML: usize = 0;
-const KINDS: [MarkdownToken; OWN + GUEST + YAML] = {
-    let mut all = [Text; OWN + GUEST + YAML];
+const KINDS: [MarkdownToken; PLAIN.len() + GUEST + YAML] = {
+    let mut all = [Text; PLAIN.len() + GUEST + YAML];
     let mut i = 0;
     while i < PLAIN.len() {
         all[i] = PLAIN[i];
@@ -149,10 +146,9 @@ const KINDS: [MarkdownToken; OWN + GUEST + YAML] = {
     }
     #[cfg(feature = "mermaid")]
     {
-        all[PLAIN.len()] = MermaidFence;
         let mut i = 0;
         while i < GUEST {
-            all[OWN + i] = Guest(M::ALL[i]);
+            all[PLAIN.len() + i] = Guest(M::ALL[i]);
             i += 1
         }
     }
@@ -160,7 +156,7 @@ const KINDS: [MarkdownToken; OWN + GUEST + YAML] = {
     {
         let mut i = 0;
         while i < YAML {
-            all[OWN + GUEST + i] = Yaml(Y::ALL[i]);
+            all[PLAIN.len() + GUEST + i] = Yaml(Y::ALL[i]);
             i += 1
         }
     }
@@ -203,18 +199,14 @@ impl TokenKind for MarkdownToken {
             Target => 30,
             Fragment => 31,
             #[cfg(feature = "mermaid")]
-            MermaidFence => PLAIN.len() as u16,
-            #[cfg(feature = "mermaid")]
-            Guest(k) => OWN as u16 + k.id(),
+            Guest(k) => PLAIN.len() as u16 + k.id(),
             #[cfg(feature = "yaml")]
-            Yaml(k) => (OWN + GUEST) as u16 + k.id(),
+            Yaml(k) => (PLAIN.len() + GUEST) as u16 + k.id(),
         }
     }
     fn is_literal(self, _s: &[u16]) -> bool {
         match self {
             Eol | Hashes | EndFence | Dashes | QuoteMark | ListMark => true,
-            #[cfg(feature = "mermaid")]
-            MermaidFence => true,
             #[cfg(feature = "mermaid")]
             Guest(k) => k.is_literal(_s),
             #[cfg(feature = "yaml")]
@@ -298,6 +290,8 @@ pub type Front = ();
 const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
 #[cfg(not(feature = "yaml"))]
 const OPENED: Mode = Mode::Front(());
+/// Each line keeps two of these, so they stay at four bytes. That is why a `u16` in
+/// one is two bytes here: its alignment would make them larger.
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
 pub enum Mode {
     /// Before the first line.
@@ -314,7 +308,7 @@ pub enum Mode {
     Gone,
     Paragraph {
         /// The cells of its last line, if that can be a table's header.
-        cells: u16,
+        cells: [u8; 2],
         /// Whether each line so far is a definition. A line below them doesn't
         /// make them a heading.
         defined: bool,
@@ -322,16 +316,18 @@ pub enum Mode {
     Table,
     Code {
         tilde: bool,
-        len: u16,
+        len: [u8; 2],
     },
     Html(HtmlEnd),
     #[cfg(feature = "mermaid")]
-    Mermaid(textify_mermaid::LexerState),
+    /// With the number of marks that opened it, which is negative for `~`. With more
+    /// than 127, a fence is code.
+    Mermaid(i8, textify_mermaid::LexerState),
 }
 impl Mode {
     fn guest(self) -> bool {
         #[cfg(feature = "mermaid")]
-        return matches!(self, Self::Mermaid(_));
+        return matches!(self, Self::Mermaid(..));
         #[cfg(not(feature = "mermaid"))]
         false
     }
@@ -405,8 +401,6 @@ impl Language for Markdown {
                 N::Fence
             }
             #[cfg(feature = "mermaid")]
-            MermaidFence => N::Fence,
-            #[cfg(feature = "mermaid")]
             Guest(_) => {
                 let mapped = t
                     .iter()
@@ -473,10 +467,10 @@ impl Language for Markdown {
             N::Fence if s.level == CLOSES => return Place::Ends(base(after) + INSIDE),
             #[cfg(feature = "mermaid")]
             N::Guest(kind) => {
-                let Mode::Mermaid(guest) = &before.mode else {
+                let Mode::Mermaid(_, guest) = &before.mode else {
                     unreachable!("guest line outside a diagram")
                 };
-                let Mode::Mermaid(next) = &after.mode else {
+                let Mode::Mermaid(_, next) = &after.mode else {
                     unreachable!("a diagram ends at a fence")
                 };
                 let level = s.level;
@@ -764,7 +758,7 @@ impl Lexer for Markdown {
     #[cfg(feature = "mermaid")]
     fn end(self, state: &State) -> Option<MarkdownToken> {
         match &state.mode {
-            Mode::Mermaid(guest) => Mermaid.end(guest).map(Guest),
+            Mode::Mermaid(_, guest) => Mermaid.end(guest).map(Guest),
             _ => None,
         }
     }
@@ -810,9 +804,9 @@ impl Lexer for Markdown {
                     }
                 });
                 #[cfg(feature = "mermaid")]
-                if guest && let Mode::Mermaid(mut guest) = state.mode {
+                if guest && let Mode::Mermaid(fence, mut guest) = state.mode {
                     Mermaid.scan(&src[at..], &mut guest, |k, w| forward(out, Guest(k), w));
-                    state.mode = Mode::Mermaid(guest);
+                    state.mode = Mode::Mermaid(fence, guest);
                     return;
                 }
                 debug_assert!(!guest && at == s.len());

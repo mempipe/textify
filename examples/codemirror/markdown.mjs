@@ -8,7 +8,7 @@ import {openVersions} from '@mempipe/textify'
 const text = {
   Strong: 'strong', Emphasis: 'emphasis', Strikethrough: 'strike', CodeSpan: 'code', Link: 'link', Image: 'link',
   Autolink: 'link', WikiLink: 'link', Embed: 'link', FootnoteReference: 'link', TableHeader: 'strong', Html: 'code', Info: 'label', Entity: 'label', Title: 'label',
-  CodeFence: 'mark', EndFence: 'mark', MermaidFence: 'mark', Rule: 'mark', Underline: 'mark', Delimiters: 'mark',
+  CodeFence: 'mark', EndFence: 'mark', Rule: 'mark', Underline: 'mark', Delimiters: 'mark',
   Hashes: 'mark', QuoteMark: 'mark', ListMark: 'mark', EmphasisMark: 'mark', StrikeMark: 'mark', CodeMark: 'mark',
   LinkMark: 'mark', TaskMark: 'mark', CellMark: 'mark', Escape: 'mark', HardBreak: 'mark',
   Url: 'url', Label: 'label', Id: 'name', Key: 'keyword', Keyword: 'keyword',

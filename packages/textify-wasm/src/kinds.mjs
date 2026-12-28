@@ -4,7 +4,7 @@ const markdown=[
   ['Text','Hashes','Eol','CodeFence','EndFence','Code','Dashes','QuoteMark','ListMark',
    'Indent','More','Underline','Delimiters','Cells','Rule','Indented','Info','Html',
    'EmphasisMark','StrikeMark','CodeMark','LinkMark','Url','Title','Label','Escape','Entity',
-   'HardBreak','TaskMark','CellMark','Target','Fragment','MermaidFence'],
+   'HardBreak','TaskMark','CellMark','Target','Fragment'],
   ['Document','Branch','Heading','Paragraph','Code','Fence','Trivia','Delimiter','Quote',
    'List','OrderedList','Item','Text','SetextHeading','Underline','TableDelimiter','TableRow','Rule',
    'Indented','Html','HtmlBlock','Table','TableHeader','Cell','Definition','Emphasis','Strong',
