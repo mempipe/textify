@@ -69,11 +69,11 @@ This reads the same sequence diagrams and Gantt charts with Textify and with [Me
 moon run benchmarks:mermaid
 ```
 
-It installs a fixed version of Mermaid into `target/`, so it isn't a dependency either. It takes about a minute.
+It installs a fixed version of Mermaid into `target/`, so it isn't a dependency either. The versions of what Mermaid itself depends on aren't fixed. It takes about a minute.
 
 - **Open, Mermaid** is `mermaid.parse`, which an application calls to check a diagram. It also stores the diagram for drawing. For each message in a sequence diagram, Mermaid merges its settings again, which takes most of the time.
 - **Mermaid, grammar only** leaves out what it stores, so it is the closest to what Textify does.
-- **Type a letter** includes reading the errors, and in Textify also the tokens around the letter. Mermaid parses the whole text again. Textify's time includes changing the text, and Mermaid's doesn't.
+- **Type a letter** includes reading the errors, and in Textify also the tokens around the letter. Mermaid parses the whole text again. Textify's time includes changing the text, and Mermaid's doesn't. The letter is in a message's text, which is the best case for Textify. A keyword that opens a block makes it read the lines below again, so that takes up to as long as opening the diagram.
 
 Both find the same number of messages. Gantt charts have no title here, because Mermaid needs a browser to read one.
 

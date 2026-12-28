@@ -26,7 +26,7 @@ const {default: mermaid} = await import(pathToFileURL(entry))
 // The first call registers the kinds of diagram.
 await mermaid.parse('sequenceDiagram\n')
 
-// One message in ten is in a block with two parts, and one in ten has a note.
+// One message in five is in a block with two parts, and one in ten has a note.
 function sequence(count) {
   const lines = ['sequenceDiagram', '  participant W as Web app', '  participant A as API', '  participant D as Data']
   for (let i = 0; i < count; i++) {
