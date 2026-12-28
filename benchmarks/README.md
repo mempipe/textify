@@ -72,7 +72,7 @@ moon run benchmarks:mermaid
 It installs a fixed version of Mermaid into `target/`, so it isn't a dependency either. The versions of what Mermaid itself depends on aren't fixed. It takes about a minute after that.
 
 - **Mermaid, parser only** is the parser that Mermaid's own editor support uses. It returns a tree and the errors, so compare it with opening and reading the tree.
-- **Open, Mermaid** is `mermaid.parse`, which an application calls to check a diagram. It builds no tree when there are no errors, so compare it with opening in Textify.
+- **Open, Mermaid** is `mermaid.parse`, which an application calls to check a diagram. It builds the same tree but doesn't return it.
 - Mermaid keeps the results for the last texts it has seen, and returns them at once, such as after an undo. This measures new texts, so each run adds a comment with a new number.
 - **Type a letter** includes reading the errors, and in Textify also the tokens around the letter. Mermaid parses the whole text again. Textify's time includes changing the text, and Mermaid's doesn't. The letter is in a message's text, which is the best case for Textify. A keyword that opens a block makes it read the lines below again, so that takes up to as long as opening the diagram.
 
