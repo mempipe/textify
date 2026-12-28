@@ -1,0 +1,43 @@
+# Decisions
+
+### D1 — A line of nodes and links is one flat row
+
+Proposed: awaiting operator approval.
+
+The tree of `A[Start] --> B & C` is a `Nodes` line with these tokens:
+
+```text
+Node(A) Open([) Label(Start) Close(]) Arrow(-->) Node(B) Mark(&) Node(C)
+```
+
+- Messages in a sequence diagram and tasks in a Gantt chart have this form too. A row is a
+  line, and only blocks have branches.
+- An application gets the links by reading the tokens in order. A `&` joins the nodes beside
+  it, and an arrow links the nodes before it with those after it.
+- A node's ID has a token of its own, `Node`. Without it, a line such as `A[x]` would have the
+  same tokens as a mindmap's topic, and a row's kind follows from its tokens alone.
+- A node has no line that declares it. `A[Start]` can come after `A --> B`, or twice. So
+  `Node` is the ID wherever links or shapes are, and `Reference` where `class`, `style` or
+  `click` names it. An editor that renames a node changes both.
+
+### D2 — A link can go on in the next line, as in Mermaid
+
+Proposed: awaiting operator approval.
+
+Mermaid reads this as one link from `A` to `B`, and draws it without an error:
+
+```text
+A -->
+B
+```
+
+A line's state remembers whether the last statement ended with a node or a link. So Textify
+reports no error here, and none for a line that starts with a link.
+
+- While someone types `A -->` above `B --> C`, there is no error, because the text is valid. If
+  no node follows, the missing one is reported where the next statement starts, or at the end.
+  Mermaid reports it there too.
+- The other way is to read every line on its own. That is simpler, and an unfinished link
+  always has its error on its own line. But it reports an error in charts that Mermaid draws.
+- An application has to join the lines. A row that ends with an `Arrow` goes on in the next
+  `Nodes` row, and so does one before a row that starts with an `Arrow`.
