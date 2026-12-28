@@ -63,7 +63,7 @@ It deletes one character from the middle of a JSON document, types a letter ther
 
 ## Compare with Mermaid
 
-This reads the same sequence diagrams and Gantt charts with Textify and with [Mermaid](https://mermaid.js.org):
+This reads the same sequence diagrams, flowcharts and Gantt charts with Textify and with [Mermaid](https://mermaid.js.org):
 
 ```bash
 moon run benchmarks:mermaid
@@ -75,7 +75,7 @@ It installs a fixed version of Mermaid into `target/`, so it isn't a dependency 
 - **Mermaid, grammar only** leaves out what it stores, so it is the closest to what Textify does.
 - **Type a letter** includes reading the errors, and in Textify also the tokens around the letter. Mermaid parses the whole text again. Textify's time includes changing the text, and Mermaid's doesn't. The letter is in a message's text, which is the best case for Textify. A keyword that opens a block makes it read the lines below again, so that takes up to as long as opening the diagram.
 
-Both find the same number of messages. Gantt charts have no title here, because Mermaid needs a browser to read one.
+Both find the same number of messages and links. Gantt charts have no title here, because Mermaid needs a browser to read one.
 
 [The recorded results](results/2026-12-28-mermaid.md) are from 28 December 2026.
 

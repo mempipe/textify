@@ -39,10 +39,21 @@ function sequence(count) {
   }
   return lines.join('\n') + '\n'
 }
+// One link in three has text, and one in ten is in a subgraph. Each has a node of its own.
+function flowchart(count) {
+  const lines = ['flowchart LR', '  n0[Start]']
+  for (let i = 0; i < count; i++) {
+    if (i % 10 === 4) lines.push(`  subgraph s${i} [Part ${i}]`)
+    lines.push(`  n${i >> 1} -->${i % 3 ? '' : '|yes|'} n${i + 1}${['[', '(', '{'][i % 3]}Topic ${i}${[']', ')', '}'][i % 3]}`)
+    if (i % 10 === 4) lines.push('  end')
+  }
+  return lines.join('\n') + '\n'
+}
 const diagrams = [100, 1000, 10000].flatMap(count => {
   const size = count.toLocaleString('en')
   return [
     {name: `Sequence, ${size} messages`, text: sequence(count), count, kind: 'Arrow', read: db => db.getMessages().filter(m => m.from && m.message?.startsWith?.('Topic'))},
+    {name: `Flowchart, ${size} links`, text: flowchart(count), count, kind: 'Arrow', read: db => db.getEdges()},
     // Mermaid needs a browser to read a title.
     {name: `Gantt, ${size} tasks`, text: fixture(`Gantt ${size}`).src.replace(/ *title .*\n/, ''), count, kind: 'Name'},
   ]
