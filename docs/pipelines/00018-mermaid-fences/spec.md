@@ -2,8 +2,6 @@
 
 ### D1 — A diagram's fence has the tokens of any fence
 
-Proposed: awaiting operator approval.
-
 The opening line is a `CodeFence` for the marks and an `Info` for the rest, with an
 `Indent` if there is space between them. The one token `MermaidFence` is gone, also from
 the plain ` ```mermaid `.
@@ -15,13 +13,11 @@ the plain ` ```mermaid `.
 - An opening line has one token more, which takes about 20 ns for each diagram. A note of
   nothing but diagrams of one topic opens 2 to 4% slower than on `main`. A copy that kept
   `MermaidFence` for the plain form was as fast as `main` in WebAssembly. The intent asks
-  for no more time than on `main`, so approving this decision accepts that.
+  for no more time than on `main`, so this decision accepts that cost.
 - The other way was to keep `MermaidFence` for the plain form only. A fence would then
   have two forms, to save those 20 ns.
 
 ### D2 — A diagram's fence is remembered in one byte
-
-Proposed: awaiting operator approval.
 
 An open diagram now has to remember its marks, as open code does. Kept simply, that grew
 the state of every line in a note, also in notes without a diagram. In WebAssembly, a
