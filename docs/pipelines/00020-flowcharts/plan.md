@@ -27,7 +27,7 @@ These were done once, and no test keeps them:
 - **Edits:** after each of 600,000 random edits, the tree matches a fresh parse.
 - **Other documents:** 100,000 random notes without a flowchart read the same as on `main`. So
   do 15,030 Markdown and Mermaid files, apart from the 17 with a flowchart.
+- **Colors and errors in CodeMirror:** they look right in Chrome, on a test page that uses the
+  example's `textify.mjs`. The example's own page wasn't opened with a flowchart.
 - **Speed, memory and size:** the results are in
   [#112](https://github.com/mempipe/textify/pull/112).
-
-Not checked: the colors and errors of a flowchart in CodeMirror, in a browser.

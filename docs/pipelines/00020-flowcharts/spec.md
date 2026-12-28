@@ -2,8 +2,6 @@
 
 ### D1 — A line of nodes and links is one flat row
 
-Proposed: awaiting operator approval.
-
 The tree of `A[Start] --> B & C` is a `Nodes` line with these tokens:
 
 ```text
@@ -25,8 +23,6 @@ Node(A) Open([) Label(Start) Close(]) Arrow(-->) Node(B) Mark(&) Node(C)
   `Trivia` can have links too, as in `end A --> B`.
 
 ### D2 — A link can go on in the next line, as in Mermaid
-
-Proposed: awaiting operator approval.
 
 Mermaid reads this as one link from `A` to `B`, and draws it without an error:
 
