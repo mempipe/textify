@@ -330,13 +330,13 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - `---` and `...` each open a branch. Lines after a `...` are under it until the next marker.
   - As frontmatter, its lines are rows in order, not a tree. The level of each row is its indentation.
   - An indentation or a nesting depth past 255 counts as 255.
-- **Mermaid:** mindmaps, Gantt charts, sequence diagrams and flowcharts. Checked against Mermaid 11.17.2.
+- **Mermaid:** mindmaps, Gantt charts, sequence diagrams and flowcharts. Checked against Mermaid 13.0.0.
   - The first line that isn't blank, a comment, a directive or frontmatter is the header. It says which diagram the lines below it are.
   - Before the header, a directive that starts its line takes the lines through `}%%` or the end of the diagram.
   - In a mindmap or Gantt chart, `%%{` needs a directive name. A line like `%%{}` leaves the next topic or task intact. The name and argument can start on later lines. Textify preserves the directive as comments and resumes the diagram, quoted label, icon or Gantt accessibility description.
   - A word argument such as `dark` in `%%{init: dark` can end without `}%%`. A settings object can span lines until `}%%` or the end of the diagram. Unicode line and paragraph separators also end the value. Textify does not validate settings.
-  - The headers are `mindmap`, `gantt`, `sequenceDiagram`, `flowchart`, `graph` and `flowchart-elk`. Any other, such as `classDiagram`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `gantt` followed by a statement on the same line, which Mermaid accepts. Statements and comments after `sequenceDiagram` are read, and so are a flowchart's direction and what follows its `;`.
-  - Frontmatter starts on the first line. Both `---` delimiters start at column zero and can have trailing whitespace. Mermaid also accepts indented delimiters. Textify tolerates empty frontmatter.
+  - The headers are `mindmap`, `gantt`, `sequenceDiagram`, `flowchart`, `graph` and `flowchart-elk`. Any other, such as `classDiagram`, keeps every line below it as text, with no errors. So does a line written before the header, which Mermaid rejects. So does `mindmap` or `gantt` followed by a comment, a topic or a statement on the same line, which Mermaid accepts. Statements and comments after `sequenceDiagram` are read, and so are a flowchart's direction and what follows its `;`.
+  - Frontmatter starts on the first line. Both `---` delimiters start at column zero and can have trailing whitespace. Mermaid also accepts indented delimiters.
   - Only a closing delimiter ends frontmatter because a diagram header can be a YAML value. An unclosed block reports `MissingDelimiter` at the end of the diagram.
   - A diagram ends at EOF or just before the closing Markdown fence. At EOF, `diagnostics()` can report a missing delimiter without a corresponding token in the tree. A fence carries that missing token before its backticks.
   - A directive can also open after other text on a line. If it continues on the next line, the text before it is read as usual and the directive is a comment. If it closes on the same line, it stays part of the surrounding text.
@@ -353,10 +353,9 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - A closed shape with no description reports `MissingLabel`. Whitespace counts as content. Textify keeps unrecognized topics without diagnosing them, including some lines Mermaid rejects, such as `Mindmap ideas`.
   - Textify keeps lines between two `~~~` lines as literal text. Mermaid treats those markers as topics.
 - **Mermaid Gantt charts:** each line is a task, a section, a directive, a comment or blank.
-  - Gantt charts were also checked against Mermaid 13.0.0. It reads them as Mermaid 11.17.2 does, except that it accepts `topAxis`.
   - A task has a name, a colon, tags (`active`, `done`, `crit`, `milestone` and `vert`), and then up to three fields: an ID, a start and an end. As in Mermaid, one field is the end, two are the start and the end, and three are all of them. A field changes its role when another is added before it.
   - Dates and durations stay text. A start can be `after` and task IDs, and an end can be `until` and task IDs. As in Mermaid, the IDs are the ASCII letters, digits, `_`, `-` and spaces that follow, and the rest of the field is kept as text. So `after a.b` names `a`. Textify doesn't check that a date fits `dateFormat`, or that a task ID exists.
-  - The directives are `title`, `dateFormat`, `axisFormat`, `tickInterval`, `todayMarker`, `excludes`, `includes`, `weekday`, `weekend`, `inclusiveEndDates` and `topAxis`. Each has a keyword and a value. Mermaid 11.17.2 rejects `topAxis` because of a bug.
+  - The directives are `title`, `dateFormat`, `axisFormat`, `tickInterval`, `todayMarker`, `excludes`, `includes`, `weekday`, `weekend`, `inclusiveEndDates` and `topAxis`. Each has a keyword and a value.
   - Keywords ignore case, and win over a task name, as in Mermaid. So `Title page :1d` is a title.
   - `;` or `#` ends a task's data, and another task follows on the same line. Mermaid includes the `;` or `#` in that task's name. Textify keeps it apart. At the start of a line, or after a keyword with no value, nothing ends there, so it is part of the name.
   - As in Mermaid, a comment can also start right after a `;` or `#` that ends the data, or after a keyword with no value.
@@ -394,9 +393,10 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - A `%%` comment has a line of its own. After a statement, Mermaid rejects it, and Textify reports it. Mermaid reads a line with only `%%` as a node.
   - A directive that starts a line and doesn't close there takes the lines through `}%%`, also after a word argument. A label or a link that it interrupts goes on in the line below it. What follows a directive on its line is part of the comment, so it can't hold a link or close a label. Mermaid removes only the directive.
   - Mermaid reads a whole line as a direction when `direction TB` is anywhere in it, and drops the rest. Textify reads a direction only where a statement starts.
-  - Mermaid takes the next line for what is missing after `class A`, `style A` or `click A`. Textify reads each line on its own, and reports it.
-  - Mermaid rejects some lines that Textify accepts: two spaces in a row, or a space at the end of the line, in a few statements such as `class A hot`; an `@` in a label without a space before it, as in `A[me@x.com]`; a label that starts with `-` in `((…))`; a statement after a color and a `;`, as in `style A fill:#fff; A --> B`; and an emoji, some punctuation or some letters of other scripts in an ID, as in `A—B`.
+  - Mermaid takes the next line for what is missing after `click A`. Textify reads each line on its own, and reports it.
+  - Mermaid rejects some lines that Textify accepts: a space at the end of the line in `class` and `click`, or two spaces after the name in `click A  f`; a label that starts with `-` in `((…))`; a statement after a color and a `;`, as in `style A fill:#fff; A --> B`; and an emoji, some punctuation or some letters of other scripts in an ID, as in `A—B`.
   - Mermaid accepts more text after a quoted subgraph's name, as in `subgraph "a" b`, and a `^` in the name. Textify reports them.
+  - A diagram inside a flowchart, `mermaid id["Title"] { … }`, isn't read. It is new in Mermaid 13, and Textify reports errors in it.
   - What a statement means isn't checked, such as whether a class or a link's number exists.
 
 Text a parser doesn't understand is kept as written.

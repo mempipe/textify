@@ -1,4 +1,4 @@
-//! Flowcharts. Whether Mermaid 11.17.2 accepts each source was checked with its
+//! Flowcharts. Whether Mermaid 13.0.0 accepts each source was checked with its
 //! parser, and so were the nodes, links and texts it reads.
 use MermaidSyntax::{Block, Directive, Error, Nodes, Trivia};
 use MermaidToken as T;

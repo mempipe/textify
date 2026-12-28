@@ -1,4 +1,4 @@
-//! Mindmap statements follow Mermaid 11.17.2's lexer precedence. Unquoted
+//! Mindmap statements follow Mermaid 13.0.0's lexer precedence. Unquoted
 //! descriptions recover at the line ending so the next topic keeps its parent.
 use super::{MermaidToken, MermaidToken::*, Mode, Quote, space, spaces, starts};
 

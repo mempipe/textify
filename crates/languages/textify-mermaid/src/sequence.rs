@@ -1,4 +1,4 @@
-//! Sequence diagrams, read as Mermaid 11.17.2's lexer reads them. Its keywords
+//! Sequence diagrams, read as Mermaid 13.0.0's lexer reads them. Its keywords
 //! ignore case and win over a participant's name. A `;` ends a statement, and a
 //! `#` starts a comment, unless they are part of an entity such as `#58;`.
 use super::{

@@ -1,4 +1,4 @@
-//! Flowcharts, read as Mermaid 11.17.2's lexer reads them. Its keywords have one
+//! Flowcharts, read as Mermaid 13.0.0's lexer reads them. Its keywords have one
 //! case, and can't be a node's ID. Text without quotes ends on its line here, so
 //! that a shape someone is typing doesn't take the lines below.
 use super::{

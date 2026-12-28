@@ -1,5 +1,4 @@
-//! Gantt charts. Each source was checked with Mermaid 11.17.2: parsed, and
-//! its tasks compiled.
+//! Gantt charts. Each source was checked with Mermaid 13.0.0's parser.
 use MermaidSyntax::{Directive, Error, Header, Section, Task, Trivia};
 use MermaidToken::*;
 use textify_mermaid::{Mermaid, MermaidSyntax, MermaidToken};

@@ -41,7 +41,7 @@ fn blank_and_comment_lines_can_come_before_the_header() {
     assert_eq!(kinds("  mindmap\n  root\n"), [Header, Item]);
 }
 
-/// Mermaid 11.17.2 accepts the first two, and rejects the others because
+/// Mermaid 13.0.0 accepts the first two, and rejects the others because
 /// they name no diagram it knows, or one in another case. Textify
 /// reads none of them, so it keeps each as text and reports nothing.
 #[test]
@@ -154,7 +154,7 @@ fn a_line_of_text_is_one_token() {
     );
 }
 
-/// Mermaid 11.17.2 rejects an unclosed object but accepts a word argument
+/// Mermaid 13.0.0 rejects an unclosed object but accepts a word argument
 /// without a closer. Textify requires the closer before the header in both cases.
 #[test]
 fn a_directive_can_span_lines_before_the_header() {

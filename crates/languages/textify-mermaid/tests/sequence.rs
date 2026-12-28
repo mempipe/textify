@@ -1,4 +1,4 @@
-//! Sequence diagrams. Whether Mermaid 11.17.2 accepts each source was checked
+//! Sequence diagrams. Whether Mermaid 13.0.0 accepts each source was checked
 //! with its parser, and so were the participants and texts it reads.
 use MermaidSyntax::{Block, Directive, Error, Message, Note, Participant, Section, Trivia};
 use MermaidToken as T;

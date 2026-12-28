@@ -1,4 +1,4 @@
-//! Gantt lines, read as Mermaid 11.17.2's lexer reads them. Its keywords
+//! Gantt lines, read as Mermaid 13.0.0's lexer reads them. Its keywords
 //! ignore case and win over a task name. A value runs to the end of the line,
 //! or stops at `#` or `;`, as each keyword's rule says.
 use super::{MermaidToken, MermaidToken::*, Mode, boundary, eq, space, spaces, starts, trimmed};
