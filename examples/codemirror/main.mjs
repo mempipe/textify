@@ -135,12 +135,17 @@ const open = language => EditorState.create({
   ],
 })
 const get = id => document.querySelector(id)
-const select = get('#language'), source = get('#source')
+const select = get('#language'), source = get('#source'), dark = get('#dark')
 const view = new EditorView({state: open(select.value), parent: document.body})
+const setDark = on => document.documentElement.classList.toggle('dark', on)
 select.addEventListener('change', () => {
   view.setState(open(select.value))
-  source.checked = false
-  source.disabled = select.value !== 'live'
+  // Both boxes belong to Live Preview. The other languages here have light colors only.
+  for (const box of [source, dark]) {
+    box.checked = false
+    box.disabled = select.value !== 'live'
+  }
+  setDark(false)
 })
 source.addEventListener('change', () => live.setMode(view, source.checked ? 'source' : 'live'))
-get('#dark').addEventListener('change', event => document.documentElement.classList.toggle('dark', event.target.checked))
+dark.addEventListener('change', () => setDark(dark.checked))
