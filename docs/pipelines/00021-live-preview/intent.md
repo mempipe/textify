@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 ---
 
 # Edit Markdown with Live Preview
