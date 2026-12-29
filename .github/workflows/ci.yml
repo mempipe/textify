@@ -39,7 +39,7 @@ jobs:
             ~/.local/share/pnpm/store
           key: downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.prototools', 'Cargo.lock', 'pnpm-lock.yaml') }}
       # Installs moon, Node and pnpm, and caches them by .prototools.
-      - uses: moonrepo/setup-toolchain@v0
+      - uses: titon/setup-toolchain@v0
         with:
           auto-install: true
       # Without this, parallel cargo tasks would each try to install the
