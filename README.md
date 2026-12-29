@@ -217,7 +217,7 @@ You then have the tokens of the new text. After `openEditor`, the one range is t
 
 In Rust, `textify-session` has the same queries, and `apply_to` takes the version.
 
-[`examples/codemirror`](examples/codemirror) highlights Mermaid and JSON in CodeMirror this way. It shows Markdown by reading `tree` for the visible lines after each edit. To open it, run:
+[`examples/codemirror`](examples/codemirror) highlights Mermaid and JSON in CodeMirror this way. It colors Markdown by reading `tree` for the visible lines after each edit, and also has the [editor with Live Preview](#edit-markdown-with-live-preview). To open it, run:
 
 ```bash
 moon run codemirror:start
@@ -303,6 +303,12 @@ console.log(first.slice(), second.slice())
 Put a version in each state of your editor, and undo needs nothing more.
 
 **Very long lines use a lot of memory.** A version's memory is freed after JavaScript's garbage collector finds that nothing refers to it, and WebAssembly memory never shrinks. In a normal note, 4,000 quick edits stay under 15 MiB. In a note that is one line of 100,000 units, each version has its own copy of that line, and the same edits take about 100 MiB. Edits that change how thousands of lines are read, such as removing the first `>` before a long code block, take about 75 MiB.
+
+## Edit Markdown with Live Preview
+
+[`textify-codemirror`](packages/textify-codemirror/README.md) is a Markdown editor for web pages, built on CodeMirror 6. It shows a note formatted, with its tables, tasks, images and wiki links. When the caret touches an element, its Markdown shows, so what you edit is always the plain text.
+
+Its [README](packages/textify-codemirror/README.md) says how to add it to a page, connect it to your application and change its look.
 
 ## Edit together
 
@@ -426,10 +432,11 @@ Rust crates, grouped by responsibility in `crates/`:
 In `packages/`:
 
 - **`textify-wasm`**: the private JavaScript package `@mempipe/textify`.
+- **`textify-codemirror`**: a Markdown editor with Live Preview for CodeMirror. It is the only package that depends on a UI library.
 
 In `examples/`:
 
-- **`codemirror`**: a CodeMirror editor that Textify highlights. Nothing depends on it.
+- **`codemirror`**: a page with the Live Preview editor, and with editors that Textify highlights. Nothing depends on it.
 
 [`benchmarks/`](benchmarks/README.md) builds, runs and reports the benchmarks.
 

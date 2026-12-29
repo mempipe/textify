@@ -18,7 +18,8 @@ Instructions for coding agents working in this repository. [README.md](README.md
 - `textify-session` and `textify-adapter` are separate on purpose. The session edits text in a language chosen at run time. The adapter inspects syntax and has smaller feature variants.
 - Only `textify-yrs` may depend on Yrs. `moon run textify-yrs:isolation` checks this. Keep JavaScript and UI dependencies out of every Rust crate.
 - In `textify-yrs`, Yrs is the authority and Textify follows it. Write every edit to Yrs first. If the projection can't follow a commit, stop serving it.
-- `packages/textify-wasm/src` runs in browsers. It imports nothing from Node.
+- `packages/textify-wasm/src` runs in browsers. It imports nothing from Node, and no UI library.
+- Only `packages/textify-codemirror` may depend on CodeMirror. If the engine lacks something it needs, add it only in a form that a native editor could use too.
 - `textify-bench` and `benchmarks/` only measure. No other crate or package may depend on them, and no older engine's source belongs in this repository.
 
 ## Behavior to preserve
