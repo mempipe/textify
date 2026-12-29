@@ -4,5 +4,6 @@ $schema: 'https://moonrepo.dev/schemas/toolchains.json'
 # The version comes from rust-toolchain.toml, which rustup and proto read too.
 rust:
   # moon 2.6.5 looks for this in ghcr.io/moonrepo, which is gone since moonrepo
-  # became titon. Remove it once moon's own default is the new address.
+  # became titon. Remove it once moon's own default is the new address. Until
+  # then this also sets the plugin's version, so check it when moon is updated.
   plugin: 'registry://ghcr.io/titon/rust_toolchain:1.0.12'
