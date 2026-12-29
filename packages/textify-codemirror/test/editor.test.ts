@@ -1,6 +1,6 @@
 import { afterEach, expect, onTestFinished, test } from 'vitest'
 import { cursorCharLeft, cursorCharRight, redo, undo } from '@codemirror/commands'
-import { EditorSelection, EditorState, StateEffect } from '@codemirror/state'
+import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { hiddenLineLanding } from '../src/hidden-lines'
 import {
@@ -227,6 +227,38 @@ test('an editor without its own history leaves undo to its host', () => {
   view.dispatch({ changes: { from: 0, insert: 'New ' } })
   expect(undo(view)).toBe(false)
   expect(view.state.doc.toString()).toBe('New text')
+})
+
+test("another person's changes leave my caret and what it shows alone", () => {
+  const source = '# Title\n\nMy **bold** text\n\nTheir line'
+  const { view } = setup(source)
+  const text = () => view.contentDOM.textContent
+  const theirs = (at: string, insert: string) =>
+    view.dispatch({
+      changes: { from: view.state.doc.toString().indexOf(at), insert },
+      annotations: Transaction.remote.of(true),
+    })
+  // I haven't touched the note, so its title stays formatted.
+  theirs('Their', '**New** ')
+  expect(text()).toBe('TitleMy bold textNew Their line')
+
+  view.dispatch({ selection: { anchor: source.indexOf('bold') + 2 } })
+  theirs('# Title', '```js\ncode\n```\n\n')
+  theirs('Their', '| a |\n| - |\n\n')
+  expect(text()).toContain('My **bold** text')
+  const { head } = view.state.selection.main
+  expect(view.state.sliceDoc(head - 2, head + 2)).toBe('bold')
+
+  const fresh = setup(view.state.doc.toString()).view
+  fresh.dispatch({ selection: view.state.selection })
+  expect(view.contentDOM.innerHTML).toBe(fresh.contentDOM.innerHTML)
+})
+
+test('ticking a task in an untouched note leaves its title formatted', () => {
+  const { view } = setup('# Title\n\n- [ ] ship it')
+  view.contentDOM.querySelector<HTMLInputElement>('.md-task-checkbox')!.click()
+  expect(view.state.doc.toString()).toBe('# Title\n\n- [x] ship it')
+  expect(view.contentDOM.textContent).toMatch(/^Title/)
 })
 
 test('typing across formatting boundaries, undo and redo keep the exact edited source', () => {

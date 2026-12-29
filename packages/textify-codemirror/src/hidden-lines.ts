@@ -23,12 +23,13 @@ export const refreshEffect = StateEffect.define<null>()
 export const refreshed = (tr: Transaction) => tr.effects.some((effect) => effect.is(refreshEffect))
 
 /**
- * Whether someone has moved the caret or edited yet. A note opens with its caret at the start,
- * which would show the marks of its title.
+ * Whether the user has moved the caret or typed yet. A note opens with its caret at the start,
+ * which would show the marks of its title. A change that sets no selection is not from the caret:
+ * another person made it, or it ticked a task.
  */
 export const engaged = StateField.define<boolean>({
   create: () => false,
-  update: (value, tr) => value || tr.selection !== undefined || tr.docChanged,
+  update: (value, tr) => value || tr.selection !== undefined,
 })
 
 /** Whether the caret or a selection is on any line from `from` to `to`. */
