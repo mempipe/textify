@@ -1,4 +1,4 @@
-//! Flowcharts. Whether Mermaid 11.17.2 accepts each source was checked with its
+//! Flowcharts. Whether Mermaid 13.0.0 accepts each source was checked with its
 //! parser, and so were the nodes, links and texts it reads.
 use MermaidSyntax::{Block, Directive, Error, Nodes, Trivia};
 use MermaidToken as T;
@@ -74,8 +74,9 @@ fn a_node_has_its_parts() {
         "Node(A) Open([) Label(Start here) Close(]) Keyword(:::) Value(hot)"
     );
     assert_eq!(
-        tokens("A@{ shape: rect, label: \"a } b\" } --> B"),
-        "Node(A) Literal(@{ shape: rect, label: \"a } b\" }) Arrow(-->) Node(B)"
+        tokens("A@{ shape: rect, label: \"a } b\" } --> B:::hot @{ shape: rect }"),
+        "Node(A) Literal(@{ shape: rect, label: \"a } b\" }) Arrow(-->) Node(B) \
+         Keyword(:::) Value(hot) Literal(@{ shape: rect })"
     );
     // Many units can be in an ID, and so can a word that starts with a keyword.
     for id in [
@@ -191,7 +192,7 @@ fn a_link_can_have_text_and_an_id() {
         "Node(A) Id(e1) Mark(@) Arrow(-->) Node(B)"
     );
     assert_eq!(
-        tokens("e1@{ animate: true }"),
+        tokens("e1 @{ animate: true }"),
         "Node(e1) Literal(@{ animate: true })"
     );
 }
@@ -327,7 +328,7 @@ fn subgraphs_nest() {
         ("My group", "Label(My group)"),
         ("\"My group\"", "Label(\"My group\")"),
         ("one ", "Label(one)"),
-        (" one", "Label(one)"),
+        (" one", "Id(one)"),
         (" one [T]", "Id(one) Open([) Label(T) Close(])"),
         ("one%%{a: b}%%", "Id(one) Comment(%%{a: b}%%)"),
         ("\"one\" ", "Label(\"one\")"),
@@ -335,6 +336,9 @@ fn subgraphs_nest() {
         let line = format!("subgraph {line}");
         assert_eq!(tokens(&line), format!("Block(subgraph) {read}"));
         assert_eq!(errors(&(line + "\nend")), []);
+    }
+    for body in ["subgraph\nA\nend", "subgraph;A;end"] {
+        assert_eq!(errors(body), []);
     }
 }
 
@@ -510,7 +514,10 @@ fn what_mermaid_rejects_is_an_error() {
         ("graph", vec![T::Unexpected]),
         ("direction XX", vec![T::Unexpected]),
         ("end", vec![T::Unexpected]),
-        ("subgraph", vec![T::MissingId, T::MissingClose]),
+        // Mermaid takes one without a name, but not with a space after it.
+        ("subgraph", vec![T::MissingClose]),
+        ("subgraph \nend", vec![T::MissingId]),
+        ("subgraph [T]\nend", vec![T::MissingId]),
         ("subgraph x", vec![T::MissingClose]),
         ("subgraph x (y)\nend", vec![T::Unexpected]),
         ("class", vec![T::MissingTarget]),

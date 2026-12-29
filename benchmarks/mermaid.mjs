@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {cpus} from 'node:os'
-import {dirname, join} from 'node:path'
+import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {root, work} from './build.mjs'
 import {fixture} from './fixtures.mjs'
@@ -15,9 +15,9 @@ const {openEditor} = await import(pathToFileURL(join(wasm, 'src/index.mjs')))
 const module = new WebAssembly.Module(readFileSync(join(wasm, 'dist/editor.wasm')))
 
 // Installed under target/, so that it stays out of the workspace.
-const version = '11.17.2'
+const version = '13.0.0'
 const dir = join(work, `mermaid-${version}`)
-const entry = join(dir, 'node_modules/mermaid/dist/mermaid.core.mjs')
+const entry = join(dir, 'node_modules/mermaid/dist/index.js')
 if (!existsSync(entry)) {
   mkdirSync(dir, {recursive: true})
   writeFileSync(join(dir, 'package.json'), JSON.stringify({private: true, dependencies: {mermaid: version}}))
@@ -25,13 +25,15 @@ if (!existsSync(entry)) {
   execFileSync('pnpm', ['--dir', dir, 'install', '--ignore-workspace', '--ignore-scripts'], {cwd: root, stdio: 'inherit'})
 }
 const {default: mermaid} = await import(pathToFileURL(entry))
-// It takes at most 500 links by default. The first call registers the kinds of diagram.
-mermaid.initialize({maxEdges: 100_000, maxTextSize: 10_000_000})
-await mermaid.parse('sequenceDiagram\n')
-// Cleaning a label needs a browser. Without it, Mermaid does less than in one.
-const purifier = dirname(createRequire(realpathSync(entry)).resolve('dompurify'))
-const {default: purify} = await import(pathToFileURL(join(purifier, 'purify.es.mjs')))
-Object.assign(purify, {addHook() {}, sanitize: text => text})
+// The largest diagrams here are over its limits.
+const limits = {maxSourceLength: 10_000_000, maxEdges: 100_000, maxNodes: 100_000}
+mermaid.initialize({limits})
+// Mermaid's own parsers, which its editor support uses. Each returns a tree.
+const mermaidRequire = createRequire(realpathSync(entry))
+const parserOf = async (name, parse) => (await import(pathToFileURL(mermaidRequire.resolve(`@mermaid-js/diagram-${name}/language`))))[parse]
+const parseSequence = await parserOf('sequence', 'parseSequence')
+const parseFlowchart = await parserOf('flowchart', 'parseFlowchart')
+const parseGantt = await parserOf('gantt', 'parseGantt')
 
 // One message in five is in a block with two parts, and one in ten has a note.
 function sequence(count) {
@@ -55,13 +57,13 @@ function flowchart(count) {
   }
   return lines.join('\n') + '\n'
 }
+// The Gantt charts have no title, as in the older results.
 const diagrams = [100, 1000, 10000].flatMap(count => {
   const size = count.toLocaleString('en')
   return [
-    {name: `Sequence, ${size} messages`, text: sequence(count), count, kind: 'Arrow', read: db => db.getMessages().filter(m => m.from && m.message?.startsWith?.('Topic'))},
-    {name: `Flowchart, ${size} links`, text: flowchart(count), count, kind: 'Arrow', read: db => db.getEdges()},
-    // Mermaid needs a browser to read a title.
-    {name: `Gantt, ${size} tasks`, text: fixture(`Gantt ${size}`).src.replace(/ *title .*\n/, ''), count, kind: 'Name'},
+    {name: `Sequence, ${size} messages`, text: sequence(count), count, kind: 'Arrow', parse: parseSequence, type: 'Message'},
+    {name: `Flowchart, ${size} links`, text: flowchart(count), count, kind: 'Arrow', parse: parseFlowchart, type: 'Edge'},
+    {name: `Gantt, ${size} tasks`, text: fixture(`Gantt ${size}`).src.replace(/ *title .*\n/, ''), count, kind: 'Name', parse: parseGantt, type: 'Task'},
   ]
 })
 
@@ -78,25 +80,17 @@ async function time(run) {
   return median(samples)
 }
 
-// Mermaid's parser without what it stores for drawing. Most of that time goes to
-// merging its settings again for each message.
-async function grammar(text) {
-  const {parser} = await mermaid.mermaidAPI.getDiagramFromText(text)
-  const none = () => ({})
-  // A flowchart's header is only read as one the first time.
-  const lex = {firstGraph: () => true}
-  // The parser of flowcharts is around another one.
-  const inner = parser.parser ?? parser
-  inner.yy = new Proxy(inner.yy, {get: (db, key) => key === 'lex' ? lex : typeof db[key] === 'function' ? none : db[key]})
-  return () => parser.parse(text)
-}
+// How many elements of a type are in Mermaid's tree.
+const countOf = (node, type) => (node.type === type) + (node.children ?? []).reduce((sum, child) => sum + countOf(child, type), 0)
 
 const show = ms => ms.toFixed(ms < 0.1 ? 3 : ms < 10 ? 2 : 0)
 const rows = []
-for (const {name, text, count, kind, read} of diagrams) {
+for (const {name, text, count, kind, parse, type} of diagrams) {
   assert.equal(openEditor(module, text, 'mermaid').tokens().filter(t => t.kind === kind).length, count)
   assert.deepEqual(openEditor(module, text, 'mermaid').diagnostics(), [])
-  if (read) assert.equal(read((await mermaid.mermaidAPI.getDiagramFromText(text)).db).length, count)
+  const result = parse(text, limits)
+  assert.equal(countOf(result.ast, type), count)
+  assert.deepEqual(result.diagnostics, [])
 
   const at = text.indexOf(`Topic ${count / 2}`) + 5
   const typed = text.slice(0, at) + 'x' + text.slice(at)
@@ -107,17 +101,19 @@ for (const {name, text, count, kind, read} of diagrams) {
     doc.tokens(...screen)
     doc.diagnostics()
   }
-  let edits = 0
+  let edits = 0, texts = 0
+  // Mermaid keeps what it parsed for a text it has seen.
+  const fresh = text => `${text}%% ${texts++}\n`
   rows.push([name,
     await time(() => openEditor(module, text, 'mermaid')),
     await time(() => openEditor(module, text, 'mermaid').tree()),
-    await time(await grammar(text)),
-    await time(() => mermaid.parse(text)),
+    await time(() => parse(text, limits)),
+    await time(() => mermaid.parse(fresh(text))),
     await time(() => edit(edits++)),
-    await time(i => mermaid.parse(i % 2 ? text : typed)),
+    await time(i => mermaid.parse(fresh(i % 2 ? text : typed))),
   ])
 }
 const git = (...args) => execFileSync('git', args, {cwd: root, encoding: 'utf8'}).trim()
 console.log(`# Textify and Mermaid ${version}\n\n${git('rev-parse', '--short', 'HEAD')}${git('status', '--porcelain') && ', modified'}, ${cpus()[0].model}, Node ${process.version}\n\nMilliseconds, median:\n`)
-const head = ['Diagram', 'Open, Textify', 'Open and read the tree, Textify', 'Mermaid, grammar only', 'Open, Mermaid', 'Type a letter, Textify', 'Type a letter, Mermaid']
+const head = ['Diagram', 'Open, Textify', 'Open and read the tree, Textify', 'Mermaid, parser only', 'Open, Mermaid', 'Type a letter, Textify', 'Type a letter, Mermaid']
 console.log([head, head.map((_, i) => i ? '---:' : '---'), ...rows.map(([name, ...times]) => [name, ...times.map(show)])].map(row => `| ${row.join(' | ')} |`).join('\n'))

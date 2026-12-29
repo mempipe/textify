@@ -1,4 +1,4 @@
-//! Sequence diagrams, read as Mermaid 11.17.2's lexer reads them. Its keywords
+//! Sequence diagrams, read as Mermaid 13.0.0's lexer reads them. Its keywords
 //! ignore case and win over a participant's name. A `;` ends a statement, and a
 //! `#` starts a comment, unless they are part of an entity such as `#58;`.
 use super::{
@@ -333,6 +333,11 @@ impl Reader<'_, '_, Open> {
                 spaces(value) == value.len() || self.valued()
             }
             Word::Accessible => self.described().is_some(),
+            Word::Kept => {
+                let rest = &self.s[w.len()..];
+                let next = &rest[spaces(rest)..];
+                next.len() < rest.len() && until(next, NAME_START) > 0
+            }
             _ => true,
         };
         read.then_some((word, w.len()))
@@ -454,8 +459,7 @@ impl Reader<'_, '_, Open> {
         let after = &self.s[word..];
         let more = &after[spaces(after)..];
         let alias = more.len() < after.len() && alias(more);
-        // Mermaid takes no hyphen or `=` in a name before a `@{`.
-        let config = starts(after, b"@{") && !self.s[..word].iter().any(|c| matches!(c, 45 | 61));
+        let config = starts(more, b"@{");
         if self.s.first() == Some(&35) && comment(self.s) || all == 0 {
             self.missing(missing);
             return false;
@@ -539,10 +543,7 @@ impl Reader<'_, '_, Open> {
         self.space();
         // Mermaid takes no `+` or `-` when a `()` comes before the arrow.
         let marks: &[&[u8]] = &[b"()", b"+", b"-"];
-        // A `-` before `x` or `)` starts another arrow there.
-        if self.arrow().is_none() {
-            self.mark(if both { &marks[..1] } else { marks });
-        }
+        self.mark(if both { &marks[..1] } else { marks });
         let empty = self.done();
         self.reference();
         if !empty {

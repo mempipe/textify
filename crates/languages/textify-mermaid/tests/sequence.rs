@@ -1,4 +1,4 @@
-//! Sequence diagrams. Whether Mermaid 11.17.2 accepts each source was checked
+//! Sequence diagrams. Whether Mermaid 13.0.0 accepts each source was checked
 //! with its parser, and so were the participants and texts it reads.
 use MermaidSyntax::{Block, Directive, Error, Message, Note, Participant, Section, Trivia};
 use MermaidToken as T;
@@ -88,6 +88,31 @@ fn a_message_has_its_parts() {
     }
 }
 
+/// After an arrow, a `-` always deactivates the sender.
+#[test]
+fn a_name_after_a_mark_can_start_as_an_arrow_does() {
+    for line in ["A-->>-xB: hi", "A-->>- xB: hi"] {
+        assert_eq!(
+            tokens(line),
+            "Reference(A) Arrow(-->>) Mark(-) Reference(xB) Colon(:) Label(hi)"
+        );
+    }
+}
+
+/// `links` is a keyword only before what can be a participant.
+#[test]
+fn a_menu_keyword_can_be_a_participant() {
+    for name in ["links", "Link", "properties", "details"] {
+        assert_eq!(
+            tokens(&format!("{name}->>B: x")),
+            format!("Reference({name}) Arrow(->>) Reference(B) Colon(:) Label(x)")
+        );
+        assert_eq!(errors(&format!("A->>{name}: x\nNote over {name}: x")), []);
+        let menu = format!("{name} A: x");
+        assert_eq!(tokens(&menu), format!("Literal({menu})"));
+    }
+}
+
 #[test]
 fn every_arrow_is_read() {
     for arrow in [
@@ -130,6 +155,12 @@ fn a_participant_has_a_name_and_a_label() {
         tokens("participant D@{ \"type\": \"queue\" } as Jobs"),
         "Participant(participant) Id(D) Literal(@{ \"type\": \"queue\" }) Keyword(as) Label(Jobs)"
     );
+    // Settings can follow a space, and any name without one.
+    assert_eq!(
+        tokens("participant web-app @{ }"),
+        "Participant(participant) Id(web-app) Literal(@{ })"
+    );
+    assert_eq!(errors("participant A=B@{ }"), []);
     let body = "participant D@{\n  \"type\": \"queue\"\n} as Jobs\nA->>D: hi";
     assert_eq!(kinds(body), [Participant, Trivia, Trivia, Message]);
     assert_eq!(errors(body), []);
@@ -283,7 +314,7 @@ fn what_mermaid_rejects_is_an_error() {
         ("->>B: x", vec![T::MissingTarget]),
         ("A->>B, C: x", vec![T::Unexpected]),
         ("A()->>+B: x", vec![T::MissingTarget, T::Unexpected]),
-        ("A->>-x: x", vec![T::MissingTarget, T::Unexpected]),
+        ("A->>-)B: x", vec![T::MissingTarget, T::Unexpected]),
         // A keyword or a number can't be a participant.
         ("A->>end: x", vec![T::Unexpected]),
         ("A->>loop: x", vec![T::Unexpected]),
@@ -300,9 +331,8 @@ fn what_mermaid_rejects_is_an_error() {
         ("autonumber x", vec![T::Unexpected]),
         ("autonumber 1 2 3", vec![T::Unexpected]),
         ("autonumber off 1", vec![T::Unexpected]),
-        // `@{` comes right after a name without a hyphen, and `as` after a space.
-        ("participant D @{ }", vec![T::Unexpected]),
-        ("participant a-b@{ }", vec![T::Unexpected]),
+        // A name with a space can't have settings, and `as` comes after one.
+        ("participant a b@{ }", vec![T::Unexpected]),
         ("participant D@{ }as E", vec![T::Unexpected]),
         ("participant D@{ } as: E", vec![T::Unexpected]),
         // Other statements start with these.

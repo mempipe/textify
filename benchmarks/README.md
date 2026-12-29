@@ -69,15 +69,16 @@ This reads the same sequence diagrams, flowcharts and Gantt charts with Textify 
 moon run benchmarks:mermaid
 ```
 
-It installs a fixed version of Mermaid into `target/`, so it isn't a dependency either. The versions of what Mermaid itself depends on aren't fixed. It takes about two minutes.
+It installs a fixed version of Mermaid into `target/`, so it isn't a dependency either. The versions of what Mermaid itself depends on aren't fixed. It takes about a minute after that.
 
-- **Open, Mermaid** is `mermaid.parse`, which an application calls to check a diagram. It also stores the diagram for drawing. For each message in a sequence diagram, Mermaid merges its settings again, which takes most of the time.
-- **Mermaid, grammar only** leaves out what it stores, so it is the closest to what Textify does.
+- **Mermaid, parser only** is the parser that Mermaid's own editor support uses. It returns a tree and the errors, so compare it with opening and reading the tree.
+- **Open, Mermaid** is `mermaid.parse`, which an application calls to check a diagram. It builds the same tree but doesn't return it.
+- Mermaid keeps the results for the last texts it has seen, and returns them at once, such as after an undo. This measures new texts, so each run adds a comment with a new number.
 - **Type a letter** includes reading the errors, and in Textify also the tokens around the letter. Mermaid parses the whole text again. Textify's time includes changing the text, and Mermaid's doesn't. The letter is in a message's text, which is the best case for Textify. A keyword that opens a block makes it read the lines below again, so that takes up to as long as opening the diagram.
 
-Both find the same number of messages and links. Gantt charts have no title here, because Mermaid needs a browser to read one.
+Both find the same number of messages, links and tasks.
 
-[The recorded results](results/2026-12-28-mermaid.md) are from 28 December 2026.
+[The recorded results](results/2026-12-29-mermaid.md) are from 29 December 2026. The [ones before them](results/2026-12-28-mermaid.md) are with Mermaid 11.17.2, whose parser was much slower.
 
 ## Compare with an older engine
 

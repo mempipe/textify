@@ -1,4 +1,4 @@
-//! Flowcharts, read as Mermaid 11.17.2's lexer reads them. Its keywords have one
+//! Flowcharts, read as Mermaid 13.0.0's lexer reads them. Its keywords have one
 //! case, and can't be a node's ID. Text without quotes ends on its line here, so
 //! that a shape someone is typing doesn't take the lines below.
 use super::{
@@ -634,7 +634,10 @@ impl Reader<'_, '_, Open> {
     }
     /// Reads a subgraph's name and title.
     fn subgraph(&mut self) {
-        let wide = spaces(self.s) > 1;
+        // It needs no name, but Mermaid expects one after a space.
+        if self.done() {
+            return;
+        }
         self.gap();
         let quoted = opened(self.s).map(|(prefix, markdown)| {
             let end = quote(&self.s[prefix..], markdown)?;
@@ -651,7 +654,7 @@ impl Reader<'_, '_, Open> {
         };
         let titled = self.s.get(width) == Some(&91);
         // Without a title, Mermaid makes one of a name with spaces, and no ID.
-        let spaced = !titled && (wide || self.s[..width].iter().any(|&c| space(c)));
+        let spaced = !titled && self.s[..width].iter().any(|&c| space(c));
         self.text(if spaced { Label } else { Id }, width);
         if width == 0 && (titled || self.done()) {
             self.missing(MissingId)
@@ -774,7 +777,8 @@ impl Reader<'_, '_, Open> {
                 self.missing(MissingValue)
             }
         }
-        if self.s.starts_with(&[64, 123]) {
+        if self.s[spaces(self.s)..].starts_with(&[64, 123]) {
+            self.space();
             self.config(false)
         }
     }
