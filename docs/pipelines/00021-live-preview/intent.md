@@ -31,9 +31,9 @@ this repository. Textify is its only Markdown parser. This is true when:
   - tables, with a click that puts the caret in that cell's Markdown
   - images, wiki links, embeds and footnotes
 - **Frontmatter and HTML stay visible as text.**
-- **A link, an image or a footnote reference is shown as one only if it leads somewhere.**
-  Textify reads every `[text]` as a link. The editor shows it as one when the note defines
-  its address.
+- **`[text]` and `[^1]` are shown as a link and a footnote only when the note defines them.**
+  Textify always reads them as such, so the editor looks for the definition. A wiki link to
+  a page that doesn't exist is marked as missing.
 - **The arrow keys reach hidden lines**, such as the opening line of a code block.
 - **Typing helps with Markdown.** Enter continues a list or a quote, and Backspace removes
   its mark. Pasting an address over selected text makes it a link.
