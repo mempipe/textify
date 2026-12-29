@@ -1,0 +1,288 @@
+/* Everything is inside the editor's element. Set the --tx- properties on it, or on anything around it,
+   to change its look. The colors follow the page's color-scheme. */
+.tx-markdown-editor {
+  --_text: var(--tx-text, light-dark(#1f2328, #e6e6e6));
+  --_muted: var(--tx-muted, light-dark(#59636e, #a0a6ad));
+  --_faint: var(--tx-faint, light-dark(#818b98, #747b83));
+  --_border: var(--tx-border, light-dark(#d1d9e0, #3d434a));
+  --_panel: var(--tx-panel, light-dark(#f3f5f7, #25292e));
+  --_accent: var(--tx-accent, light-dark(#0b62c4, #6cb0ff));
+  --_danger: var(--tx-danger, light-dark(#c4232c, #ff7b72));
+  --_selection: var(--tx-selection, light-dark(#0b62c433, #6cb0ff44));
+  --_font: var(--tx-font, system-ui, sans-serif);
+  --_code-font: var(--tx-code-font, ui-monospace, Menlo, Consolas, monospace);
+  /* The space beside the text. */
+  --line-padding: var(--tx-line-padding, 40px);
+  height: 100%;
+  color: var(--_text);
+  font: 13px/1.7 var(--_code-font);
+}
+.tx-markdown-editor.cm-focused {
+  outline: none;
+}
+.tx-markdown-editor .cm-scroller {
+  overflow: auto;
+  font: inherit;
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .cm-content {
+  max-width: var(--tx-width, 720px);
+  margin: 0 auto;
+  padding: 24px 0 38px;
+  caret-color: var(--_text);
+}
+.tx-markdown-editor .cm-line {
+  /* CodeMirror measures a selection from the padding of the line. */
+  padding: 0 var(--line-padding);
+}
+.tx-markdown-editor.live-preview {
+  font: 15px/1.7 var(--_font);
+}
+.tx-markdown-editor .md-h1 {
+  font-size: 32px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-h2 {
+  font-size: 21px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-h3,
+.tx-markdown-editor .md-h4,
+.tx-markdown-editor .md-h5,
+.tx-markdown-editor .md-h6 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-em {
+  font-style: italic;
+}
+.tx-markdown-editor .md-strong {
+  font-weight: 650;
+}
+.tx-markdown-editor .md-code {
+  font: 13px var(--_code-font);
+  /* The font shorthand resets ligatures; code must show `=>`, not an arrow. */
+  font-variant-ligatures: none;
+  background: var(--_panel);
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+.tx-markdown-editor .md-strike {
+  text-decoration: line-through;
+  color: var(--_muted);
+}
+.tx-markdown-editor .cm-line.md-codeblock {
+  /* Inset the panel with a gradient: the line's padding has to stay the same for the selection. */
+  --code-inset: calc(var(--line-padding) - 12px);
+  background: linear-gradient(var(--_panel), var(--_panel)) var(--code-inset) 0 /
+    calc(100% - 2 * var(--code-inset)) 100% no-repeat;
+  font: 13px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .cm-line.md-codeblock-first {
+  padding-top: 8px;
+}
+.tx-markdown-editor .cm-line.md-codeblock-last {
+  padding-bottom: 8px;
+}
+.tx-markdown-editor .md-table-wrap {
+  /* Block widgets are measured without margins, so spacing lives in padding. */
+  padding: 6px var(--line-padding);
+  overflow-x: auto;
+  /* Without this the table's width stretches the editor's content, and nothing scrolls. */
+  contain: inline-size;
+  cursor: text;
+}
+.tx-markdown-editor .md-table {
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.tx-markdown-editor .md-table th,
+.tx-markdown-editor .md-table td {
+  /* Cells must not inherit the editor's break-anywhere wrapping, so wide tables scroll sideways. */
+  overflow-wrap: normal;
+  word-break: normal;
+  border: 1px solid var(--_border);
+  padding: 5px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+.tx-markdown-editor .md-table th {
+  background: var(--_panel);
+  font-weight: 600;
+}
+.tx-markdown-editor .cm-line.md-table-line {
+  font: 13px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .cm-line.md-table-header {
+  font-weight: 600;
+}
+.tx-markdown-editor .cm-line.md-table-divider,
+.tx-markdown-editor .md-table-pipe {
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-footnote-ref {
+  /* Line-height 0 keeps the superscript from growing its line. */
+  vertical-align: super;
+  font-size: 0.75em;
+  line-height: 0;
+  color: var(--_muted);
+}
+.tx-markdown-editor .cm-line.md-footnote-def {
+  background: linear-gradient(var(--_border), var(--_border)) var(--line-padding) 0 / 2px
+    100% no-repeat;
+  padding-left: calc(var(--line-padding) + 12px);
+  font-size: 13px;
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-footnote-label {
+  font-weight: 500;
+}
+.tx-markdown-editor .md-html,
+.tx-markdown-editor .cm-line.md-html-block,
+.tx-markdown-editor .cm-line.md-linkdef {
+  font: 12px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-link,
+.tx-markdown-editor .md-link-url,
+.tx-markdown-editor .md-wiki {
+  color: var(--_accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tx-markdown-editor .cm-line.md-quote {
+  background: linear-gradient(var(--_border), var(--_border)) var(--line-padding) 0 / 2px 100%
+    no-repeat;
+  padding-left: calc(var(--line-padding) + 16px);
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-image {
+  /* A block image would push CodeMirror's caret buffers onto empty lines above and below it. */
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: 100%;
+  margin: 8px 0;
+  border: 1px solid var(--_border);
+  border-radius: 6px;
+}
+.tx-markdown-editor .md-image-below {
+  /* Full width puts the image on its own visual line; inline-block keeps the caret buffers on the
+     image's line, for the same reason as .md-image. */
+  display: inline-block;
+  width: 100%;
+  vertical-align: bottom;
+}
+.tx-markdown-editor .md-link-mark {
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-follow {
+  cursor: pointer;
+}
+.tx-markdown-editor[data-alt] .md-follow {
+  cursor: text;
+}
+.tx-markdown-editor .md-wiki-missing {
+  color: var(--_danger);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.tx-markdown-editor .md-embed {
+  /* Inline-block for the same caret-buffer reason as .md-image. */
+  display: inline-block;
+  vertical-align: bottom;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--_border);
+  border-radius: 6px;
+  background: var(--_panel);
+  font-size: 13px;
+  white-space: normal;
+}
+.tx-markdown-editor .md-embed-live {
+  /* Inline-block for the same caret-buffer reason as .md-image. */
+  display: inline-block;
+  vertical-align: bottom;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  /* What the application draws lays out as ordinary page content, not as editor text. */
+  white-space: normal;
+  font-family: var(--_font);
+  cursor: auto;
+}
+.tx-markdown-editor .md-link-external::after {
+  content: '';
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-left: 0.2em;
+  vertical-align: 0;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.tx-markdown-editor .md-embed-placeholder {
+  border: 1px dashed var(--_border);
+}
+.tx-markdown-editor .md-embed-missing {
+  border: 1px dashed var(--_danger);
+  background: color-mix(in srgb, var(--_danger) 10%, transparent);
+}
+.tx-markdown-editor .md-embed-label {
+  display: block;
+  color: var(--_faint);
+  font: 10px var(--_code-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tx-markdown-editor .md-embed-missing .md-embed-label {
+  color: var(--_text);
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.tx-markdown-editor .md-embed-line {
+  display: block;
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-list-marker {
+  display: inline-block;
+  min-width: 16px;
+  color: var(--_muted);
+}
+.tx-markdown-editor .cm-cursor {
+  border-left-color: var(--_text) !important;
+}
+.tx-markdown-editor .cm-selectionBackground,
+.tx-markdown-editor.cm-focused .cm-selectionBackground {
+  background: var(--_selection) !important;
+}
+.tx-markdown-editor .cm-selectionLayer {
+  /* The translucent selection must remain visible over opaque inline-code backgrounds. */
+  z-index: 1 !important;
+  /* Raised above the text, the layer would otherwise take clicks meant for selected text. */
+  pointer-events: none;
+}
+.tx-markdown-editor .cm-content ::selection {
+  background: var(--_selection);
+}
+.tx-markdown-editor .md-task-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0 3px 0 0;
+  vertical-align: middle;
+  accent-color: var(--_accent);
+  cursor: pointer;
+}
+.tx-markdown-editor .md-task-checkbox:focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}

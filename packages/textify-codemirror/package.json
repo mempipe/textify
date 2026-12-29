@@ -1,0 +1,39 @@
+{
+  "name": "@mempipe/textify-codemirror",
+  "version": "0.5.0",
+  "private": true,
+  "description": "A Markdown editor with Live Preview for CodeMirror, on the Textify engine.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mempipe/textify.git",
+    "directory": "packages/textify-codemirror"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./style.css": "./src/style.css"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run --environment jsdom",
+    "bench": "TEXTIFY_BENCH=1 vitest run --environment jsdom large-note"
+  },
+  "dependencies": {
+    "@mempipe/textify": "workspace:*"
+  },
+  "peerDependencies": {
+    "@codemirror/commands": "^6.10.3",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.43.0"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@types/node": "24.12.3",
+    "jsdom": "29.1.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/v2/project.json
+$schema: 'https://moonrepo.dev/schemas/v2/project.json'
+
+dependsOn:
+  - 'textify-wasm'
+
+fileGroups:
+  sources:
+    - 'package.json'
+    - 'tsconfig.json'
+    - 'src/**/*'
+    - 'test/**/*'
+    - '/packages/textify-wasm/package.json'
+    - '/packages/textify-wasm/src/**/*'
+    - '/package.json'
+    - '/pnpm-lock.yaml'
+    - '/pnpm-workspace.yaml'
+    - '/.prototools'
+
+tasks:
+  typecheck:
+    command: 'pnpm run typecheck'
+    inputs:
+      - '@group(sources)'
+
+  test:
+    command: 'pnpm run test'
+    deps:
+      - 'textify-wasm:build'
+    inputs:
+      - '@group(sources)'
+
+  # Times mean nothing on a busy machine, so this only runs when asked for.
+  bench:
+    command: 'pnpm run bench'
+    preset: 'utility'
+    deps:
+      - 'textify-wasm:build'
