@@ -182,11 +182,19 @@ test('items are added and removed in the style of their list', async () => {
 
 test('properties are added and removed', () => {
   const { all, field, press, yaml, form } = setup('a: 1\n# about b\nb:\n  c: 2\nd: 3')
-  press('Remove b')
+  const remove = (name: string) => {
+    all('.md-property-name')
+      .find((node) => node.textContent === name)!
+      .nextElementSibling!.querySelector<HTMLElement>('button, textarea, input')!
+      .focus()
+    press('Remove property')
+  }
+  remove('b')
   expect(yaml()).toBe('a: 1\n# about b\nd: 3')
+  expect(document.activeElement).toBe(field('d'))
   const name = () => all<HTMLInputElement>('.md-property-new')[0]
   const add = (text: string) => {
-    press('+ Add property')
+    press('Add property')
     name().value = text
     key(name(), 'Enter')
   }
@@ -201,12 +209,12 @@ test('properties are added and removed', () => {
   key(field('tags'), 'Enter')
   add('tags')
   expect(document.activeElement).toBe(field('tags'))
-  press('Remove tags')
-  press('+ Add property')
+  remove('tags')
+  press('Add property')
   name().value = 'Escaped'
   key(name(), 'Escape')
   expect(yaml()).not.toContain('Escaped')
-  for (const name of ['a', 'd', 'e: f']) press(`Remove ${name}`)
+  for (const name of ['a', 'd', 'e: f']) remove(name)
   expect(yaml()).toBe('# about b')
   expect(form()).not.toBeNull()
 })
@@ -242,12 +250,12 @@ test('undo in a field goes back over what was typed in it, and keeps the form', 
   redo(view)
   expect(field('a').value).toBe('12')
   // Undoing what added the property takes its field away.
-  press('+ Add property')
+  press('Add property')
   const [name] = all<HTMLInputElement>('.md-property-new')
   name.value = 'b'
   key(name, 'Enter')
   key(field('b'), 'z', { ctrlKey: true })
-  expect(document.activeElement!.textContent).toBe('+ Add property')
+  expect(document.activeElement).toBe(field('tags'))
 })
 
 test("another person's change keeps the field that is in use", () => {

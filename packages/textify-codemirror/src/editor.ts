@@ -13,6 +13,7 @@ import type { MarkdownHost } from './host'
 import { altCursor, preview } from './preview'
 import { pointerAnchor } from './scroll'
 import { markdownSyntax } from './syntax'
+import { activeCell } from './table'
 import { typing } from './typing'
 
 export type EditorMode = 'live' | 'source'
@@ -48,6 +49,7 @@ export function markdownEditor(
   const live = [
     preview(host),
     altCursor,
+    activeCell,
     lineHider(host),
     hiddenLineKeys,
     pointerAnchor,

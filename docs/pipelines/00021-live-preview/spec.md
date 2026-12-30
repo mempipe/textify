@@ -78,7 +78,7 @@ These follow from how Textify reads Markdown:
 
 These are the editor's own:
 
-- **A click on an empty cell** puts the caret at the end of the cell.
+- **A click on a cell of a table** edits it in place ([D9](#d9--a-table-is-edited-in-its-cells)).
 - **An address is pasted as a link** only if it has no spaces.
 - **A card for an embedded page** shows the page's text or its path. It said where to open the
   page in the application, which only that application can say.
@@ -128,3 +128,36 @@ Proposed: awaiting operator approval.
 
 Undoing a change made in the form sets the caret that the change found. That no longer counts as
 the user's own caret in [D5](#d5--only-the-users-own-caret-opens-markdown), or the form would close.
+
+### D9 — A table is edited in its cells
+
+The intent leaves this out too, and the operator asked for it in this pipeline. How it works is
+below.
+
+Proposed: awaiting operator approval.
+
+- **A cell is a text area with the cell's Markdown.** An editor inside the editor would have its
+  own undo and selection, which would have to agree with those of the note.
+- **Only what is typed is written**, into the cell's own place between its pipes. Writing the table
+  again from what is drawn could lose cells that a row has too many of, or what another person
+  typed. A row that has no pipe at its ends gets them when a cell there changes, because text such
+  as `- x` would otherwise make it a list.
+- **The cell in use follows the changes of others.** It is kept as a place in the text. When it is
+  taken away, editing ends.
+- **An arrow key goes into a cell**, and into a field of the properties, and not into the text.
+- **The actions change whole lines.** Moving a row that someone else is typing in can lose what they
+  type in that moment.
+- **Left out:** dragging, selecting several cells, pasting a grid, sorting, and setting widths.
+
+### D10 — Tables and properties are drawn from their own marks
+
+Proposed: awaiting operator approval.
+
+- **Lines, and no boxes.** The rules above and below the properties are the `---` lines. The dash
+  under a table's heading is the column's `:---`. Names of properties have the code font and their
+  colon.
+- **One accent line says where you are**, under the field. A table also marks the column's dash.
+- **Actions are words and signs on one line below the block.** They act on the row or the cell in
+  use, so a mouse, a key and a finger use the same ones, and nothing depends on pointing at an edge.
+- **Nothing moves when they show.** The line is on the empty line that follows the block. Without
+  one, the block makes room.

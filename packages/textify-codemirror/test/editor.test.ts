@@ -928,7 +928,7 @@ test('a table renders with alignment and formatted cells while the caret is outs
     ['A | pipe', 'gone', ''],
   ])
   const cells = view.contentDOM.querySelectorAll<HTMLElement>('table.md-table th')
-  expect(Array.from(cells, (cell) => cell.style.textAlign)).toEqual(['left', 'center', 'right'])
+  expect(Array.from(cells, (cell) => cell.dataset.align)).toEqual(['left', 'center', 'right'])
   expect(view.contentDOM.querySelector('table .md-wiki')?.textContent).toBe('Field guide')
   expect(view.contentDOM.querySelector('table .md-strong')?.textContent).toBe('kept')
   expect(view.contentDOM.querySelector('table .md-strike')?.textContent).toBe('gone')
@@ -977,19 +977,20 @@ test('rows are padded or trimmed to the header, and empty cells stay empty', () 
   ])
 })
 
-test('clicking a rendered cell puts the caret at that cell in the source', () => {
+test('clicking a rendered cell edits its Markdown in place, and leaves the caret alone', () => {
   const source = `Start\n\n${TABLE}\n\nAfter`
   const { view } = setup(source, files)
   const cell = view.contentDOM.querySelectorAll('table.md-table tr')[1].children[1]
   cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-  expect(view.state.selection.main.head).toBe(source.indexOf('**kept**'))
-  expect(view.contentDOM.querySelector('table.md-table')).toBeNull()
+  expect(cell.querySelector('textarea')?.value).toBe('**kept**')
+  expect(document.activeElement).toBe(cell.querySelector('textarea'))
+  expect(view.state.selection.main.head).toBe(0)
 })
 
 test.each([
   ['a secondary press', [2]],
   ['a repeated primary press', [0, 0]],
-])('%s that moves no caret does not steer a later table click', async (_, buttons) => {
+])('%s that moves no caret does not steer a later one', async (_, buttons) => {
   const source = `Start\n\n${TABLE}\n\nAfter`
   const { view } = setup(source, files)
   const after = source.indexOf('After')
@@ -1024,6 +1025,7 @@ test.each([
   measured.length = 0
   const cell = view.contentDOM.querySelectorAll('table.md-table tr')[1].children[1]
   cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  view.dispatch({ selection: { anchor: 0 }, userEvent: 'select.pointer' })
   await frames()
   expect(measured).not.toContain(after)
 })
@@ -1473,7 +1475,7 @@ test('only a followable web link is marked external', () => {
   ).toEqual(['web'])
 })
 
-test('a link in a rendered table follows on click, and Alt-click enters the table source', () => {
+test('a link in a rendered table follows on click, and Alt-click edits its cell', () => {
   const followed: string[] = []
   const source =
     'Start\n\n| Source | Note |\n| --- | --- |\n| [paper](a.pdf?cite=n_1) | [[Field guide]] |'
@@ -1489,7 +1491,7 @@ test('a link in a rendered table follows on click, and Alt-click enters the tabl
   expect(followed).toEqual(['a.pdf?cite=n_1', 'wiki:Field guide'])
   expect(view.contentDOM.querySelector('.md-table')).not.toBeNull()
   press(links[0], { altKey: true })
-  expect(view.contentDOM.querySelector('.md-table')).toBeNull()
+  expect(view.contentDOM.querySelector('textarea')?.value).toBe('[paper](a.pdf?cite=n_1)')
 })
 
 test('a link revealed by the caret is edited, not followed', () => {

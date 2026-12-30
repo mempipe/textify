@@ -9,9 +9,10 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { MarkdownHost } from './host'
+import { entrances } from './fields'
 import { propertiesWidget } from './properties-form'
 import { childOf, endOf, isFence, linesOf, noteOf, type SyntaxNode } from './syntax'
-import { tableWidget } from './table'
+import { activeCell, tableWidget } from './table'
 
 export type TableMode = 'rendered' | 'source'
 
@@ -101,7 +102,11 @@ export const lineHider = (host: MarkdownHost) =>
   StateField.define<DecorationSet>({
     create: (state) => hiddenLines(state, host),
     update: (value, tr) =>
-      tr.docChanged || tr.selection || tr.reconfigured || refreshed(tr)
+      tr.docChanged ||
+      tr.selection ||
+      tr.reconfigured ||
+      refreshed(tr) ||
+      tr.state.field(activeCell) !== tr.startState.field(activeCell, false)
         ? hiddenLines(tr.state, host)
         : value,
     provide: (field) => EditorView.decorations.from(field),
@@ -147,6 +152,16 @@ const enterHiddenLine = (forward: boolean) => (view: EditorView) => {
   const moved = view.moveVertically(main, forward).head
   const target = hiddenLineLanding(view.state, main.head, moved, forward)
   if (target === null) return false
+  // A drawn block has a field that takes the focus instead of the caret.
+  const drawn = Array.from(view.contentDOM.children).find((node) => {
+    if (!entrances.has(node)) return false
+    const from = view.posAtDOM(node)
+    return from <= target && target <= endOf(blocksOf(view.state).find((b) => b.from === from)!)
+  })
+  if (drawn) {
+    entrances.get(drawn)!(forward)
+    return true
+  }
   view.dispatch({ selection: { anchor: target }, scrollIntoView: true, userEvent: 'select' })
   return true
 }

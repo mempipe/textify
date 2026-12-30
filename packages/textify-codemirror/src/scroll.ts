@@ -5,7 +5,7 @@ import { type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
  * estimated height, so this corrects itself after the line is measured. CodeMirror's own
  * scrollIntoView would also scroll the page.
  */
-export function holdPosition(
+function holdPosition(
   view: EditorView,
   pos: number,
   measure: (coords: { top: number; bottom: number }) => number,

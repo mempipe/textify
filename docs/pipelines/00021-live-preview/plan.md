@@ -7,6 +7,7 @@
 5. Show it in the CodeMirror example, and check it in browsers. Done.
 6. Write its README, and change the architecture's rule. Done.
 7. Give frontmatter colors, and show it as a form. Done.
+8. Edit a table in its cells, and give both one look. Done.
 
 ## Verified
 
@@ -20,7 +21,8 @@ These were done once, and no test keeps them.
 **The example in headless Chromium and WebKit on a Mac.** The two gave the same results, and no
 errors in the console:
 
-- the caret in bold text and in code, a click on a table's cell, and a ticked task
+- the caret in bold text and in code, and a ticked task
+- a table: typing in cells, all its keys, a new row, its actions, undo, and a cell of two lines
 - a click on a wiki link and on a heading's link
 - the arrow keys through a table, a code block and an image, down and back up
 - Enter in a numbered list, and twice to end it
@@ -34,10 +36,11 @@ errors in the console:
 **Shared text:** two editors with `y-codemirror.next` shared one note through 3,000 random edits
 and undos. Both always had the same text, and looked the same as an editor that opens it.
 
-**Properties:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and `js-yaml` 4.3.2
-read the same values as the form. Two editors with `y-codemirror.next` shared a note through 4,000
-steps, 1,595 of them in a field. Both always had the same text, and the form that was kept through
-the edits looked the same as a new one.
+**Properties and tables:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and
+`js-yaml` 4.3.2 read the same values as the form. Two editors with `y-codemirror.next` shared a
+note through four runs of 4,000 steps. One run had 4,150 edits in tables and 784 in the form. Both
+editors always had the same text, and the forms and tables that were kept through the edits looked
+the same as new ones.
 
 **Real notes:** 14,122 sections of Markdown files were drawn in both editors, and 41 differ. Those
 we looked at are the differences in [D6](spec.md).
@@ -54,17 +57,17 @@ the slower ones. "Far" is a caret that jumps to another part of the note.
 
 The existing editor parses only near what is on screen while someone types, and the rest later.
 This one reads the whole note each time. With all of that work included, and without a browser,
-typing takes 7 ms here and 8 ms in the existing editor. The properties form adds no time that we
-could measure.
+typing takes 7 ms here and 8 ms in the existing editor. The form and the table editor add no time
+that we could measure.
 
 **What a page downloads**, minified and with gzip, in kB:
 
 | | Existing | This |
 | --- | --- | --- |
 | CodeMirror itself | 88 | 88 |
-| The editor and its parser, JavaScript | 89 | 15 |
+| The editor and its parser, JavaScript | 89 | 19 |
 | `editor.wasm` | – | 156 |
-| Total | 177 | 260 |
+| Total | 177 | 264 |
 
 `editor.wasm` also has Mermaid and JSON, so a page that uses those with Textify loads it once.
 

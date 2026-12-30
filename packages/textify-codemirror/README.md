@@ -82,7 +82,7 @@ The colors follow the page's `color-scheme`. Set it to `light dark` to follow th
 }
 ```
 
-- **Colors:** `--tx-text`, `--tx-muted`, `--tx-faint`, `--tx-border`, `--tx-panel`, `--tx-accent`, `--tx-danger` and `--tx-selection`.
+- **Colors:** `--tx-text`, `--tx-muted`, `--tx-faint`, `--tx-border`, `--tx-panel`, `--tx-accent`, `--tx-danger` and `--tx-selection`. `--tx-background` is behind the actions of a table. Set it if the page's color isn't the browser's own.
 - **Fonts:** `--tx-font` and `--tx-code-font`.
 - **Space:** `--tx-width` is the widest that the text gets. `--tx-line-padding` is the space beside it.
 
@@ -105,12 +105,31 @@ Another person's change leaves your caret, and the Markdown that it shows, alone
 
 ## What it shows
 
-- **Formatted:** headings, emphasis, strikethrough, code, quotes, lists, links, images, wiki links, embeds and footnotes. A task has a checkbox that changes the text. A table is drawn when the caret is outside it.
+- **Formatted:** headings, emphasis, strikethrough, code, quotes, lists, links, images, wiki links, embeds and footnotes. A task has a checkbox that changes the text. A table is drawn, and [edited in its cells](#tables).
 - **As fields:** frontmatter, under the name [Properties](#properties).
 - **As text:** HTML and the definitions of links.
 - **`[text]` and `[^1]` are a link and a footnote only when the note defines them.** The [main README](../../README.md#markdown) says how Textify reads Markdown, and where it differs from CommonMark.
 
 Enter continues a list, a task or a quote, and a second Enter ends it. Below the first item of a list, the second Enter leaves a blank line between the items instead, and a third ends it. Backspace removes the mark. An address pasted over selected text makes a link of it. The arrow keys reach hidden lines, such as the first line of a code block.
+
+## Tables
+
+A click on a cell shows its Markdown, and what you type changes only that cell. The dash under each heading is the column's `:---`, `:---:` or `---:`.
+
+While you are in a cell, a line of actions is below the table. They move, add and remove the row and the column of the cell, and align the column. Pressing the alignment that a column has takes it away. "Edit as text" shows the table's Markdown.
+
+| Key | What it does |
+| --- | --- |
+| Tab, Shift+Tab | The next or the previous cell. Tab in the last cell goes to the actions. |
+| Enter | The cell below. In the last row it adds a row, and in an empty last row it goes on below the table. |
+| Arrow keys | From the edge of a text to the next cell, and from the edge of the table to the note |
+| Alt+F10 | The actions. The left and right arrows go along them. |
+| Escape | The note, below the table |
+
+- **A pipe in a cell is written as `\|`** for you. Pasted line breaks become spaces.
+- **Pipes are never lined up again.** Only the cells that you change are written.
+- **A click on a link opens it.** Hold Alt to edit it.
+- **A table in a quote or a list, or one that is indented, is edited as text.** So are tables with `tables: 'source'`.
 
 ## Properties
 
@@ -129,12 +148,13 @@ The value decides the field:
 
 - **You type text, not YAML.** `a: b` gets the quotes that it needs. `true` or a date gets the field for it when you leave the text.
 - **To make a list, call it `tags`**, or write `[]` as text. An empty `tags` is always a list.
+- **The line of actions below** adds a property, and removes the one you are in. Alt+F10 goes there.
 - **"Edit as text", or a caret in the frontmatter, shows the YAML**, with colors for its keys, marks and comments. The form comes back when the caret leaves. It doesn't show comments.
 - **The form is there only if the note has frontmatter.** Two `---` lines at the top are enough.
 
 ## Limits
 
-- You edit a table as Markdown, not in its cells. A click on a cell puts the caret there.
+- You can't select or paste more than one cell at a time, or drag rows and columns.
 - Code in a fence has no colors, and a Mermaid diagram isn't drawn.
 - Math isn't formatted.
 - A property can't be renamed or moved in the form, only as text.
