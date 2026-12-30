@@ -6,7 +6,7 @@ import {
   StateField,
   Transaction,
 } from '@codemirror/state'
-import { type EditorView, WidgetType } from '@codemirror/view'
+import { EditorView, WidgetType } from '@codemirror/view'
 import {
   backInBlock,
   blockAt,
@@ -157,8 +157,10 @@ export const activeCell = StateField.define<Cell | null>({
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(inBlock)) return effect.value
-      if (effect.is(backInBlock) && effect.value !== null)
-        return cellBelow(tr.state, tr.newSelection.main.head, effect.value)
+      if (effect.is(backInBlock)) {
+        const { line, header } = effect.value
+        return cellBelow(tr.state, line, header)
+      }
     }
     if (tr.state.field(userPlace) !== 'block') return null
     // Tables may not be drawn any more.
@@ -169,14 +171,15 @@ export const activeCell = StateField.define<Cell | null>({
 })
 
 /** Keeps with a change in a block where the user was, for its undo. */
-export const undoPlace = invertedEffects.of(({ docChanged, effects, startState }) => {
-  const known = effects.some((effect) => effect.is(backInBlock))
-  if (!docChanged || known || startState.field(userPlace) !== 'block') return []
+export const undoPlace = invertedEffects.of((tr) => {
+  const { startState } = tr
+  if (!tr.docChanged || tr.isUserEvent('undo') || tr.isUserEvent('redo')) return []
+  if (startState.field(userPlace) !== 'block') return []
   const cell = startState.field(activeCell)
   const table = cell && tableAt(startState, cell.table)
-  return [
-    backInBlock.of(table ? readGrid(startState, table).rows[0].slots[cell.column].from : null),
-  ]
+  const header = table ? readGrid(startState, table).rows[0].slots[cell.column].from : null
+  const line = startState.doc.lineAt(startState.selection.main.head).from
+  return [backInBlock.of({ line, header })]
 })
 
 /** Keeps the same with an undo, for its redo. */
@@ -186,6 +189,21 @@ export const redoPlace = invertedEffects.of(({ effects, changes }) =>
     changes.invertedDesc,
   ),
 )
+
+/** Puts the note's caret where an undo or a redo in a block goes. */
+export const caretBack = EditorView.updateListener.of(({ view, transactions }) => {
+  for (const effect of transactions.flatMap(({ effects }) => effects)) {
+    if (!effect.is(backInBlock) || view.state.field(userPlace) !== 'block') continue
+    const { state } = view
+    const cell = state.field(activeCell)
+    const { from, to } = state.doc.lineAt(effect.value.line)
+    const { head } = state.selection.main
+    const anchor = cell ? caretIn(state, cell)! : from <= head && head <= to ? head : from
+    if (anchor === head) return
+    const effects = inBlock.of(cell)
+    return view.dispatch({ selection: { anchor }, effects, scrollIntoView: true })
+  }
+})
 
 /** What is typed in a cell changes no other, and the cell stays where it is. */
 const TYPING = 'input.type.table'
@@ -201,11 +219,12 @@ function cellAt(state: EditorState, pos: number, old: Cell | null): Cell | null 
   return { table: table.from, row, column: Math.min(column < 0 ? columns : column, columns - 1) }
 }
 
-/** The cell in the row at a place, and in the column whose header is at another. */
-function cellBelow(state: EditorState, pos: number, header: number) {
-  const cell = cellAt(state, pos, null)
-  const column = cell ? columnAt(readGrid(state, tableAt(state, pos)!), header) : -1
-  return cell && column >= 0 ? { ...cell, column } : cell
+/** The cell in the row on a line, and in the column whose header is at a place. */
+function cellBelow(state: EditorState, line: number, header: number | null) {
+  const cell = cellAt(state, line, null)
+  if (!cell || header === null) return cell
+  const column = columnAt(readGrid(state, tableAt(state, line)!), header)
+  return column < 0 ? cell : { ...cell, column }
 }
 
 const columnAt = ({ rows }: Grid, header: number) =>
@@ -375,7 +394,7 @@ class DrawnTable {
           return
         }
         const { state } = view
-        goTo(view, cellAt(state, state.selection.main.head, this.active)!, END)
+        goTo(view, this.active ?? cellAt(state, state.selection.main.head, null)!, END)
       },
     })
   }
@@ -771,12 +790,14 @@ class DrawnTable {
     const { from, to } = grid.rows[row]
     const start = view.state.doc.lineAt(from).from
     // Text right below a table would be a row of it, so an empty line stays between them.
-    view.dispatch({
+    const tr = view.state.update({
       changes: { from: start, to, insert: lines('\n') },
       selection: { anchor: start + 1 },
       scrollIntoView: true,
-      userEvent: 'input.table',
+      annotations: [Transaction.userEvent.of('input.table'), isolateHistory.of('full')],
     })
+    if (!tr.docChanged) return
+    view.dispatch(tr)
     view.focus()
   }
 }

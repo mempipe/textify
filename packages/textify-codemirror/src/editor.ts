@@ -13,7 +13,7 @@ import type { MarkdownHost } from './host'
 import { altCursor, preview } from './preview'
 import { pointerAnchor } from './scroll'
 import { markdownSyntax } from './syntax'
-import { activeCell, redoPlace, undoPlace } from './table'
+import { activeCell, caretBack, redoPlace, undoPlace } from './table'
 import { typing } from './typing'
 
 export type EditorMode = 'live' | 'source'
@@ -64,6 +64,7 @@ export function markdownEditor(
     userPlace,
     activeCell,
     redoPlace,
+    caretBack,
     tableModes.of(tableMode.of(tables)),
     ownHistory ? [history(), keymap.of(historyKeymap)] : [],
     keymap.of(defaultKeymap),

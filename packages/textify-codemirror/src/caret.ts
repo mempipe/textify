@@ -21,12 +21,26 @@ export interface Cell {
  */
 export const inBlock = StateEffect.define<Cell | null>()
 
+/** The places that say where a change in a block was. */
+interface ChangedIn {
+  /** The start of its line. */
+  line: number
+  /** Where the header of the cell's column is. */
+  header: number | null
+}
+
 /**
- * Says the same with an undo, after the changes of others. One place can be the end of two cells that a
- * row doesn't have, so this is where the header of the column is. It is null outside a table.
+ * Says with an undo or a redo that its change was in a block, and moves along with the changes of
+ * others. The caret that the history brings back isn't enough. After a redo it can be from another
+ * change, and cells that a row doesn't have all end at one place.
  */
-export const backInBlock = StateEffect.define<number | null>({
-  map: (header, changes) => (header === null ? null : changes.mapPos(header, 1)),
+export const backInBlock = StateEffect.define<ChangedIn>({
+  map({ line, header }, changes) {
+    // The history takes these for places before the undo, where the text can be shorter. What is
+    // typed is after both, so then they are the same.
+    const move = (pos: number) => changes.mapPos(Math.min(pos, changes.length), 1)
+    return { line: move(line), header: header === null ? null : move(header) }
+  },
 })
 
 /** The event of a caret that moves only because a block is drawn over it. */
@@ -39,15 +53,17 @@ export const UNCOVER = 'select.uncover'
 export const userPlace = StateField.define<'nowhere' | 'text' | 'block'>({
   create: () => 'nowhere',
   update(value, tr) {
-    const covers = () => blockAt(tr.state, tr.newSelection.main.head) !== undefined
-    // The table of an undo may not be drawn any more, so its text shows.
-    if (tr.effects.some((effect) => effect.is(inBlock) || effect.is(backInBlock)))
-      return covers() ? 'block' : 'text'
+    const isIn = (pos: number) => blockAt(tr.state, pos) !== undefined
+    for (const effect of tr.effects) {
+      if (effect.is(inBlock)) return isIn(tr.newSelection.main.head) ? 'block' : 'text'
+      // Its table may not be drawn any more, so its text shows.
+      if (effect.is(backInBlock)) return isIn(effect.value.line) ? 'block' : 'text'
+    }
     if (tr.isUserEvent(UNCOVER)) return 'nowhere'
     if (!tr.selection || value === 'text') return value
     const event = tr.annotation(Transaction.userEvent)
     // The undo that comes with shared text has no event, and sets the caret that its change found.
-    if (value === 'block') return !event && covers() ? value : 'text'
+    if (value === 'block') return !event && isIn(tr.selection.main.head) ? value : 'text'
     const moves = !tr.selection.eq(tr.startState.selection.map(tr.changes))
     return moves || (event && !/^(?:undo|redo)\b/.test(event)) ? 'text' : value
   },

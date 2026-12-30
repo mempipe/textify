@@ -629,6 +629,62 @@ test('undo in plain Markdown goes back to the cell, also in Live Preview', async
   expect(view.dom.querySelector<HTMLElement>('.md-active')!.dataset.column).toBe('1')
 })
 
+test('redo goes to the cell of its change from anywhere', async () => {
+  const doc = '| A | B | C |\n| - | - | - |\n| x |'
+  const { view, click, type, at, area } = setup(doc)
+  click(1, 1)
+  type('pear')
+  undo(view)
+  view.focus()
+  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+  redo(view)
+  await Promise.resolve()
+  expect([at(), area().value]).toEqual([[1, 1], 'pear'])
+})
+
+test('redo shows the text that was changed as text, also from a cell', async () => {
+  const { view, click, at } = setup(TABLE, 'Before\n\n', '')
+  const from = view.state.doc.length - 2
+  view.dispatch({ selection: { anchor: from }, userEvent: 'select' })
+  view.dispatch({ changes: { from, insert: '3' }, userEvent: 'input.type' })
+  view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
+  click(1, 1)
+  undo(view)
+  redo(view)
+  await Promise.resolve()
+  expect(at()).toBeNull()
+  expect(view.dom.querySelector('.md-table')).toBeNull()
+})
+
+test('undo works after someone else writes below a table that got shorter', () => {
+  const { view, click, choose, at } = setup('| A | A long name |\n| - | - |\n|x|', '', '')
+  click(1, 1)
+  choose('Column', 'Delete column')
+  const changes = { from: view.state.doc.length, insert: '\n\nMore' }
+  view.dispatch({ changes, annotations: Transaction.addToHistory.of(false) })
+  undo(view)
+  expect(view.state.doc.toString()).toContain('A long name')
+  expect(at()).not.toBeNull()
+})
+
+test('leaving a table is an undo step of its own, and stops when it is refused', () => {
+  const doc = `${TABLE}\n|  |  |`
+  const { view, click, key, at } = setup(doc, '', '')
+  click(3, 0)
+  key('Enter')
+  view.dispatch(view.state.replaceSelection('Hi'), { userEvent: 'input.type' })
+  undo(view)
+  expect(view.state.doc.toString()).toBe(`${TABLE}\n\n`)
+  undo(view)
+  expect(view.state.doc.toString()).toBe(doc)
+  view.dispatch({
+    effects: StateEffect.appendConfig.of(EditorState.changeFilter.of(() => false)),
+  })
+  click(3, 0)
+  key('Enter')
+  expect([view.state.doc.toString(), at()]).toEqual([doc, [3, 0]])
+})
+
 test('undo of a table edited as text shows its text', async () => {
   const { view, at: cell } = setup(TABLE, 'Before\n')
   view.focus()
