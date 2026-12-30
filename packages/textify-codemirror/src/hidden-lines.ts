@@ -9,7 +9,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { MarkdownHost } from './host'
-import { entrances } from './fields'
+import { drawnAt, UNCOVER, userPlace } from './caret'
 import { propertiesWidget } from './properties-form'
 import { childOf, endOf, isFence, linesOf, noteOf, type SyntaxNode } from './syntax'
 import { activeCell, tableWidget } from './table'
@@ -24,26 +24,9 @@ export const tableMode = Facet.define<TableMode, TableMode>({
 export const refreshEffect = StateEffect.define<null>()
 export const refreshed = (tr: Transaction) => tr.effects.some((effect) => effect.is(refreshEffect))
 
-/** The event of a caret that `uncoverCaret` moves. */
-const OPEN = 'select.open'
-
-/**
- * Whether the user has moved the caret or typed yet. A note opens with its caret at the start,
- * which would show the marks of its title. A change that sets no selection is not from the caret:
- * another person made it, or it ticked a task. Undoing such a change sets the selection it found,
- * which is where the caret still is.
- */
-export const engaged = StateField.define<boolean>({
-  create: () => false,
-  update(value, tr) {
-    if (value || !tr.selection || tr.isUserEvent(OPEN)) return value
-    return tr.isUserEvent('select') || !tr.selection.eq(tr.startState.selection.map(tr.changes))
-  },
-})
-
 /** Whether the caret or a selection is on any line from `from` to `to`. */
 export function lineTouches(state: EditorState) {
-  if (!state.field(engaged)) return () => false
+  if (state.field(userPlace) !== 'text') return () => false
   const active = state.selection.ranges.map(({ from, to }) => ({
     from: state.doc.lineAt(from).from,
     to: state.doc.lineAt(to).to,
@@ -159,13 +142,9 @@ const enterHiddenLine = (forward: boolean) => (view: EditorView) => {
   const target = hiddenLineLanding(view.state, main.head, moved, forward)
   if (target === null) return false
   // A drawn block has a field that takes the focus instead of the caret.
-  const drawn = Array.from(view.contentDOM.children).find((node) => {
-    if (!entrances.has(node)) return false
-    const from = view.posAtDOM(node)
-    return from <= target && target <= endOf(blocksOf(view.state).find((b) => b.from === from)!)
-  })
+  const drawn = drawnAt(view, target)
   if (drawn) {
-    entrances.get(drawn)!(forward)
+    drawn.enter(forward)
     return true
   }
   view.dispatch({ selection: { anchor: target }, scrollIntoView: true, userEvent: 'select' })
@@ -173,31 +152,36 @@ const enterHiddenLine = (forward: boolean) => (view: EditorView) => {
 }
 
 /**
- * A note opens with its caret at the start, where a form or a table can be drawn over it. The keys
- * would then change text that nobody sees, so the caret goes to the first line that shows. Without
- * one, the block shows its text.
+ * Moves a caret that hidden lines cover to the first line that shows. Keys would change text that
+ * nobody sees. Without such a line, the block shows its text.
  */
-export const uncoverCaret = EditorView.domEventHandlers({
-  focus(_event, view) {
-    const { state } = view
-    const { head } = state.selection.main
-    let anchor = head
-    for (const block of blocksOf(state))
-      if (
-        /^(?:Frontmatter|Table)$/.test(block.kind) &&
-        block.from <= anchor &&
-        anchor <= endOf(block) &&
-        isConcealed(state, block)
-      )
-        anchor = endOf(block) + 1
-    if (anchor === head) return
-    const shows = anchor <= state.doc.length
-    view.dispatch({
-      selection: { anchor: shows ? anchor : head },
-      userEvent: shows ? OPEN : 'select',
-    })
-  },
-})
+function uncover(view: EditorView) {
+  const { state } = view
+  if (state.field(userPlace) === 'text') return
+  const { head } = state.selection.main
+  let anchor = head
+  for (const block of blocksOf(state)) {
+    if (block.from > anchor) break
+    if (endOf(block) < anchor || block.kind === 'SetextHeading' || !isConcealed(state, block)) continue
+    const { to } = state.doc.lineAt(isFence(block) ? block.from : endOf(block))
+    if (anchor <= to) anchor = to + 1
+  }
+  if (anchor === head) return
+  const shows = anchor <= state.doc.length
+  view.dispatch({
+    selection: { anchor: shows ? anchor : head },
+    userEvent: shows ? UNCOVER : 'select',
+  })
+}
+
+/** Uncovers the caret of a note that has the focus. A block can also come over it later. */
+export const uncoverCaret = [
+  EditorView.domEventHandlers({ focus: (_event, view) => uncover(view) }),
+  EditorView.updateListener.of(({ view }) => {
+    if (view.hasFocus && view.state.field(userPlace) !== 'text')
+      queueMicrotask(() => view.hasFocus && uncover(view))
+  }),
+]
 
 export const hiddenLineKeys = Prec.high(
   keymap.of([

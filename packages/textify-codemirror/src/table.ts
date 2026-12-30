@@ -2,13 +2,11 @@ import { isolateHistory } from '@codemirror/commands'
 import {
   type ChangeSpec,
   type EditorState,
-  MapMode,
-  StateEffect,
   StateField,
   Transaction,
-  type TransactionSpec,
 } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
+import { blockAt, type Cell, drawnBlocks, inBlock, leave, noteKeys, userPlace } from './caret'
 import { lines } from './change'
 import { autolinkAddress } from './decode'
 import {
@@ -16,15 +14,12 @@ import {
   button,
   closeMenu,
   element,
-  entrances,
   hasRoom,
   isFocused,
   isMac,
   isMenuKey,
   isMenuOpen,
-  leave,
   type MenuItem,
-  noteKeys,
   onLeave,
   openMenu,
   textField,
@@ -39,7 +34,8 @@ import {
   wikiLook,
   wikiParts,
 } from './links'
-import { childOf, childrenOf, endOf, noteOf, type SyntaxNode } from './syntax'
+import { holdStill } from './scroll'
+import { childOf, childrenOf, endOf, type SyntaxNode } from './syntax'
 import {
   addColumn,
   addRow,
@@ -140,47 +136,67 @@ export const isStruck = (node: SyntaxNode) => {
   return to - from === 2
 }
 
-/** The cell that is being edited, in the table that starts at `table`. Row 0 is the header. */
-interface ActiveCell {
-  table: number
-  row: number
-  column: number
+const tableAt = (state: EditorState, pos: number) => {
+  const block = blockAt(state, pos)
+  return block?.kind === 'Table' ? block : undefined
 }
 
-const setActive = StateEffect.define<ActiveCell | null>()
-
-const tableAt = (state: EditorState, pos: number) =>
-  noteOf(state).blocks.find(({ kind, from }) => kind === 'Table' && from === pos)
-
-/** Follows the cell that is being edited through each change, also when a row above it is new. */
-export const activeCell = StateField.define<ActiveCell | null>({
+/** The cell that is being edited. */
+export const activeCell = StateField.define<Cell | null>({
   create: () => null,
   update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(setActive)) return effect.value
-    if (!value || tr.reconfigured) return null
-    // Undo sets a selection too, and so does the undo that comes with shared text.
-    if (tr.isUserEvent('select')) return null
-    if (!tr.docChanged) return value
-    const before = tableAt(tr.startState, value.table)
-    const row = before && readGrid(tr.startState, before).rows[value.row]
-    if (!row) return null
-    const start = row.slots[value.column]?.from ?? row.from
-    // A new cell or row before this one goes before the place.
-    const pos = tr.changes.mapPos(start, 1, MapMode.TrackDel)
-    const table = noteOf(tr.state).blocks.find(
-      ({ kind, from, to }) => kind === 'Table' && pos !== null && from <= pos && pos < to,
-    )
-    if (!table) return null
-    const { rows, columns } = readGrid(tr.state, table)
-    const line = rows.findIndex(({ from, to }) => from <= pos! && pos! <= to)
-    if (line < 0) return null
-    const column = row.slots[value.column]
-      ? rows[line].slots.findIndex(({ to }) => pos! <= to)
-      : value.column
-    if (column < 0 || column >= columns) return null
-    return { table: table.from, row: line, column }
+    for (const effect of tr.effects) if (effect.is(inBlock)) return effect.value
+    if (tr.reconfigured || tr.state.field(userPlace) !== 'block') return null
+    if (tr.selection) return cellAt(tr.state, tr.selection.main.head, value)
+    return value && tr.docChanged && !tr.isUserEvent(TYPING) ? followCell(value, tr) : value
   },
 })
+
+/** What is typed in a cell changes no other, and the cell stays where it is. */
+const TYPING = 'input.type.table'
+
+/** The cell at a place. A row can end before its last cell, which then is the one that was in use. */
+function cellAt(state: EditorState, pos: number, old: Cell | null): Cell | null {
+  const table = tableAt(state, pos)
+  if (!table) return null
+  const { rows, columns } = readGrid(state, table)
+  const row = Math.max(0, rows.findIndex(({ from, to }) => from <= pos && pos <= to))
+  const column = rows[row].slots.findIndex(({ to }) => pos <= to)
+  return {
+    table: table.from,
+    row,
+    column: Math.min(column < 0 ? (old?.column ?? columns) : column, columns - 1),
+  }
+}
+
+/** Where the note's caret is while a cell is edited: at its end. */
+function caretIn(state: EditorState, { table, row, column }: Cell) {
+  const { slots, to } = readGrid(state, tableAt(state, table)!).rows[row]
+  return slots[column]?.to ?? to
+}
+
+/** Follows a cell through a change of someone else, also when a row above it is new. */
+function followCell({ table, row, column }: Cell, { startState, state, changes }: Transaction) {
+  const { rows } = readGrid(startState, tableAt(startState, table)!)
+  const line = rows[row]
+  // The header has the cells that a short row doesn't.
+  const inHeader = !line.slots[column]
+  const slot = (inHeader ? rows[0] : line).slots[column]
+  // What takes a cell or a row away also takes a pipe or a line break.
+  let gone = false
+  changes.iterChangedRanges((from, to) => {
+    for (const range of [slot, line])
+      gone ||= from <= range.from && range.to <= to && to - from > range.to - range.from
+  })
+  // A new cell or row before this one goes before the place.
+  const [lineAt, slotAt] = [line, slot].map(({ from }) => changes.mapPos(from, 1))
+  const next = gone ? undefined : tableAt(state, lineAt)
+  if (!next) return null
+  const grid = readGrid(state, next)
+  const at = grid.rows.findIndex(({ from, to }) => from <= lineAt && lineAt <= to)
+  const to = (inHeader ? grid.rows[0] : grid.rows[at])?.slots.findIndex(({ to }) => slotAt <= to)
+  return at < 0 || to < 0 || to >= grid.columns ? null : { table: next.from, row: at, column: to }
+}
 
 const keyOf = (segments: Segment[], align: Align) => JSON.stringify([segments, align])
 
@@ -190,9 +206,12 @@ const tables = new WeakMap<Element, DrawnTable>()
 type Select = 'all' | number
 const END = Infinity
 
-/** Goes to a cell, with changes if there are any. */
-function goTo(view: EditorView, cell: ActiveCell, select: Select, spec: TransactionSpec = {}) {
-  view.dispatch({ ...spec, effects: setActive.of(cell) })
+/** Puts the user in a cell. */
+function goTo(view: EditorView, cell: Cell, select: Select) {
+  view.dispatch({
+    selection: { anchor: caretIn(view.state, cell) },
+    effects: inBlock.of(cell),
+  })
   for (const node of view.contentDOM.children) tables.get(node)?.focus(select)
 }
 
@@ -203,14 +222,15 @@ export class TableWidget extends WidgetType {
     readonly rows: readonly Segment[][][],
     readonly align: readonly Align[],
     readonly host: MarkdownHost,
-    readonly active: ActiveCell | null = null,
-    /** The Markdown of the active cell. */
+    readonly active: Cell | null = null,
+    /** The Markdown of the active cell, and the spaces around it. */
     readonly text = '',
+    readonly space = { before: ' ', after: ' ' },
     /** Whether the line below is empty, where "Edit as text" shows. */
     readonly room = true,
   ) {
     super()
-    this.look = JSON.stringify([rows, align, text, room])
+    this.look = JSON.stringify([rows, align, text, space, room])
   }
   eq(other: TableWidget) {
     const { active } = other
@@ -254,7 +274,7 @@ class DrawnTable {
   private cells: { dom: HTMLTableCellElement; key: string }[][] = []
   private align: readonly Align[] = []
   private host!: MarkdownHost
-  private active: ActiveCell | null = null
+  private active: Cell | null = null
   /** The cell under the pointer, which has the handles while no cell is edited. */
   private over: { row: number; column: number } | null = null
   private field?: ReturnType<typeof textField> & { box: HTMLElement }
@@ -299,12 +319,19 @@ class DrawnTable {
     if (typeof ResizeObserver === 'function')
       new ResizeObserver(() => this.place()).observe(this.table)
     onLeave(this.dom, () => {
-      if (this.active) view.dispatch({ effects: setActive.of(null) })
+      if (this.active) view.dispatch({ effects: inBlock.of(null) })
     })
-    entrances.set(this.dom, (forward) => this.enter(forward ? 0 : this.cells.length - 1, 0, END))
+    drawnBlocks.set(this.dom, {
+      enter: (forward) => this.enter(forward ? 0 : this.cells.length - 1, 0, END),
+      resume: () => {
+        if (!isFocused(this.dom)) return this.focus(END)
+        this.reveal = true
+        this.place()
+      },
+    })
   }
 
-  show({ rows, align, host, active, text, room }: TableWidget) {
+  show({ rows, align, host, active, text, space, room }: TableWidget) {
     const focused = isFocused(this.dom)
     closeMenu(this.dom)
     this.host = host
@@ -337,12 +364,13 @@ class DrawnTable {
       return
     }
     const { row, column } = active
-    const { area, box, show } = (this.field ??= this.edit(active))
+    const { area, box, show } = (this.field ??= this.edit())
     const name = this.cells[0][column].dom.textContent || `Column ${column + 1}`
     area.setAttribute('aria-label', row ? `${name}, row ${row}` : `Name of ${name}`)
     box.classList.toggle('md-cell-header', row === 0)
     box.dataset.align = align[column] ?? ''
-    show(text)
+    // Not while someone types a space at the end.
+    if (show(text)) this.space = space
     if (focused && !isFocused(this.dom)) area.focus({ preventScroll: true })
   }
 
@@ -363,15 +391,14 @@ class DrawnTable {
   }
 
   /** Makes the text area, which `place` puts over the cell. */
-  private edit({ row, column }: ActiveCell) {
+  private edit() {
     const { view } = this
-    this.space = cellSpace(view.state, this.grid, row, column)
     const box = element(this.box, 'div', 'md-cell-editor')
     const field = textField(box, false, (text) => {
       const { active } = this
       if (!active) return
       const changes = setCell(view.state, this.grid, active.row, active.column, text, this.space)
-      view.dispatch({ changes, userEvent: 'input.type.table' })
+      view.dispatch({ changes, userEvent: TYPING })
     })
     field.area.readOnly = view.state.readOnly
     if (!view.state.readOnly) field.area.setAttribute('aria-keyshortcuts', 'Shift+F10')
@@ -383,7 +410,6 @@ class DrawnTable {
     const { active, field } = this
     if (!active || !field) return
     const { area } = field
-    this.space = cellSpace(this.view.state, this.grid, active.row, active.column)
     // A screen reader says which cell this is only when the focus comes to it.
     area.blur()
     area.focus({ preventScroll: true })
@@ -465,10 +491,14 @@ class DrawnTable {
   private change(edit: (grid: Grid) => ChangeSpec, row: number, column: number) {
     const { view, node } = this
     if (view.state.readOnly) return
-    goTo(view, { table: node.from, row, column }, END, {
+    const table = node.from
+    // Undo comes back to here.
+    if (!this.active) goTo(view, { table, row: 0, column: 0, ...this.over }, END)
+    view.dispatch({
       changes: edit(readGrid(view.state, node)),
       annotations: [Transaction.userEvent.of('input.table'), isolateHistory.of('full')],
     })
+    goTo(view, { table, row, column }, END)
   }
 
   private addRowAfter(row: number, column = this.here?.column ?? 0) {
@@ -476,7 +506,7 @@ class DrawnTable {
   }
 
   private addColumnAfter(column: number) {
-    this.change((grid) => addColumn(grid, column), 0, column + 1)
+    this.change((grid) => addColumn(this.view.state, grid, column), 0, column + 1)
   }
 
   /** Moves a row up or down, if there is a row to change places with. The header stays. */
@@ -569,7 +599,7 @@ class DrawnTable {
             disabled: last.column === 0,
             run: () =>
               this.change(
-                (grid) => removeColumn(grid, column),
+                (grid) => removeColumn(view.state, grid, column),
                 row,
                 Math.min(column, last.column - 1),
               ),
@@ -617,24 +647,22 @@ class DrawnTable {
     const [row, column] = [+cell.dataset.row!, +cell.dataset.column!]
     // Other cells show less than their Markdown, so a place in one isn't the same in the other.
     const plain = cell.textContent === cellText(this.view.state, this.grid, row, column)
+    const { top } = cell.getBoundingClientRect()
     this.enter(row, column, plain ? textOffset(cell, event) : END)
+    holdStill(this.view, top, () => (cell.isConnected ? cell.getBoundingClientRect().top : undefined))
   }
 
   private keydown(event: KeyboardEvent) {
     const { view, active } = this
     if (!active || event.isComposing) return
-    if (noteKeys(view, event)) {
-      // Undoing can take the cell away, or show the text instead of the table.
-      if (!this.dom.isConnected || !this.active) view.focus()
-      return
-    }
+    if (noteKeys(view, event)) return
     const { row, column } = active
     const rows = this.cells.length
     const columns = this.cells[0].length
     const at = row * columns + column
     const last = rows * columns - 1
     const { key } = event
-    const out = (forward: boolean) => leave(view, this.dom, this.grid, forward, [setActive.of(null)])
+    const out = (forward: boolean) => leave(view, this.dom, forward)
     /** Goes to a cell in reading order, or out of the table. */
     const go = (index: number, select: Select) => {
       if (index < 0 || index > last) return out(index > 0)
@@ -644,10 +672,7 @@ class DrawnTable {
     let done = false
     if (key === 'Escape') {
       done = true
-      if (!out(true)) {
-        view.focus()
-        view.dispatch({ effects: setActive.of(null) })
-      }
+      if (!out(true)) view.focus()
     } else if (event.target !== this.field?.area) return
     else if (isMenuKey(event)) {
       done = true
@@ -691,7 +716,6 @@ class DrawnTable {
     view.dispatch({
       changes: { from: start, to, insert: lines('\n') },
       selection: { anchor: start + 1 },
-      effects: setActive.of(null),
       scrollIntoView: true,
       userEvent: 'input.table',
     })
@@ -736,7 +760,9 @@ export function tableWidget(state: EditorState, host: MarkdownHost, table: Synta
   })
   const room = hasRoom(state, endOf(table))
   const active = state.field(activeCell)
-  if (active?.table !== table.from) return new TableWidget(rows, align, host, null, '', room)
-  const text = cellText(state, readGrid(state, table), active.row, active.column)
-  return new TableWidget(rows, align, host, active, text, room)
+  if (active?.table !== table.from) return new TableWidget(rows, align, host, null, '', undefined, room)
+  const grid = readGrid(state, table)
+  const text = cellText(state, grid, active.row, active.column)
+  const space = cellSpace(state, grid, active.row, active.column)
+  return new TableWidget(rows, align, host, active, text, space, room)
 }

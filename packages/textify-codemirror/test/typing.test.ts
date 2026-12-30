@@ -93,6 +93,7 @@ test.each([
   ['|a|', 'www.a.com', '[a](https://www.a.com)'],
   ['**|a|**', 'https://a.com', '**[a](https://a.com)**'],
   ['# |a|', 'mailto:a@b.c', '# [a](mailto:a@b.c)'],
+  ['|a|', 'https://a.com/b)', '[a](<https://a.com/b)>)'],
   ['|a| b', 'some text', 'some text b'],
   // Not in a link, in code, or across a mark.
   ['[|a|](b)', 'https://a.com', '[https://a.com](b)'],

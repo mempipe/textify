@@ -1,8 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, scrollPastEnd } from '@codemirror/view'
+import { userPlace } from './caret'
 import {
-  engaged,
   hiddenLineKeys,
   lineHider,
   refreshEffect,
@@ -60,7 +60,7 @@ export function markdownEditor(
   const extensions: Extension = [
     markdownSyntax(module),
     typing,
-    engaged,
+    userPlace,
     tableModes.of(tableMode.of(tables)),
     ownHistory ? [history(), keymap.of(historyKeymap)] : [],
     keymap.of(defaultKeymap),

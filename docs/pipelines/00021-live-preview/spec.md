@@ -65,10 +65,14 @@ moves the caret or types. In the existing editor any change of the text counted,
 opened when another person typed, or when a click ticked a task. Now a change counts only if it
 also sets the caret, as typing does.
 
-- **The same caret again is not a move**, unless the user made it. An undo sets the caret that it
-  found, and the undo of a library for shared text does so without saying what it is.
-- **No key acts on text that a form or a table covers.** When the text of a note that was only opened
-  gets the focus, the caret goes to the first line that shows. Without one, the block shows its text.
+- **The note's caret is where the user is.** It goes along into a cell or a property, which stays
+  drawn over it. So every undo comes back to the cell, the property or the text of its change, also the
+  undo of a library for shared text, which only knows this caret.
+- **No key acts on a line that is hidden.** When the text gets the focus, a caret under a form, a table
+  or the fence of a code block goes to the first line that shows. Without one, the block shows its
+  text.
+- **Marks in a line can still be hidden at the first key.** Typing at the start of an opened note goes
+  before the `#` of its title. They show at that key, and undo takes it back.
 
 ### D6 — Where it differs from the existing editor
 
@@ -136,9 +140,6 @@ Proposed: awaiting operator approval.
 - **Left out:** moving a property, names and items suggested by the application, and a
   way to add frontmatter to a note that has none.
 
-Undoing a change made in the form sets the caret that the change found. That isn't the user's own
-caret in [D5](#d5--only-the-users-own-caret-opens-markdown), or the form would close.
-
 ### D9 — A table is edited in its cells
 
 The intent leaves this out too, and the operator asked for it in this pipeline. How it works is
@@ -154,7 +155,8 @@ Proposed: awaiting operator approval.
   as `- x` would otherwise make it a list.
 - **The cell in use follows the changes of others.** It is kept as a place in the text. So a menu
   changes only the text that it moves, adds or takes away, and never the cells beside it. When the
-  cell is taken away, or is the one that moves, editing ends.
+  cell is taken away, or is the one that moves, editing ends. A row can end before the cell, and then
+  the header says where it is.
 - **An arrow key goes into a cell**, and into a field of the properties, and not into the text.
 - **A click on a link edits its cell.** Many cells hold only a link, and would have no other place to
   click. Ctrl or Command opens it. On a touch screen, it can't be opened from the table.

@@ -8,7 +8,8 @@ import {
   type WidgetType,
 } from '@codemirror/view'
 import { autolinkAddress } from './decode'
-import { engaged, isConcealed, lineTouches, refreshed, tableMode } from './hidden-lines'
+import { userPlace } from './caret'
+import { isConcealed, lineTouches, refreshed, tableMode } from './hidden-lines'
 import type { MarkdownHost } from './host'
 import { follow, linkLook, linkParts, type Look, type WikiParts, wikiLook, wikiParts } from './links'
 import {
@@ -59,7 +60,7 @@ export function decorations(
   const ranges: Range<Decoration>[] = []
   const touches = lineTouches(state)
   // A caret at either edge counts, so Backspace or Delete there never removes a hidden mark.
-  const reveals = state.field(engaged)
+  const reveals = state.field(userPlace) === 'text'
   const inlineTouches = (from: number, to: number) =>
     reveals &&
     state.selection.ranges.some((range) =>

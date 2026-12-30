@@ -310,7 +310,9 @@ const pasteLink = EditorView.domEventHandlers({
     const text = event.clipboardData?.getData('text/plain')
     if (view.state.readOnly || empty || !text || !/^(?:https?:\/\/|mailto:|xmpp:|www\.)\S*$/.test(text)) return false
     if (!isPlainText(view.state, from, to)) return false
-    const url = text.startsWith('www.') ? `https://${text}` : text
+    const address = text.startsWith('www.') ? `https://${text}` : text
+    // A bracket in the address could end the link.
+    const url = /[()]/.test(address) ? `<${address}>` : address
     view.dispatch({
       changes: [
         { from, insert: '[' },

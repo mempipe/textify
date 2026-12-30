@@ -1,5 +1,5 @@
 import { afterEach, expect, onTestFinished, test } from 'vitest'
-import { cursorCharLeft, cursorCharRight, redo, undo } from '@codemirror/commands'
+import { cursorCharLeft, cursorCharRight, deleteCharForward, redo, undo } from '@codemirror/commands'
 import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { hiddenLineLanding } from '../src/hidden-lines'
@@ -46,6 +46,19 @@ test('a freshly opened note shows formatted until the user moves the caret or ed
   expect(view.contentDOM.textContent).toBe('Title with boldBody')
   view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
   expect(view.contentDOM.textContent).toBe('# Title with boldBody')
+})
+
+test('Delete in an opened note shows what it changed', () => {
+  const { view } = setup('**bold** text')
+  deleteCharForward(view)
+  expect(view.contentDOM.textContent).toBe('*bold** text')
+})
+
+test('the caret of an opened note is not in the hidden line of a code block', () => {
+  const { view } = setup('```js\ncode\n```\n')
+  view.focus()
+  expect(view.state.selection.main.head).toBe(6)
+  expect(view.contentDOM.textContent).toBe('code')
 })
 
 test('a caret reveals only its containing inline construct, leaving same-line siblings formatted', () => {
@@ -977,7 +990,7 @@ test('rows are padded or trimmed to the header, and empty cells stay empty', () 
   ])
 })
 
-test('clicking a rendered cell edits its Markdown in place, and leaves the caret alone', () => {
+test('clicking a rendered cell edits its Markdown in place, and takes the caret along', () => {
   const source = `Start\n\n${TABLE}\n\nAfter`
   const { view } = setup(source, files)
   const cell = view.contentDOM.querySelectorAll('table.md-table tr')[1].children[1]
@@ -985,7 +998,8 @@ test('clicking a rendered cell edits its Markdown in place, and leaves the caret
   const area = view.contentDOM.querySelector('.md-cell-editor textarea') as HTMLTextAreaElement
   expect(area.value).toBe('**kept**')
   expect(document.activeElement).toBe(area)
-  expect(view.state.selection.main.head).toBe(0)
+  const { head } = view.state.selection.main
+  expect(source.slice(0, head).endsWith('**kept** ')).toBe(true)
 })
 
 test.each([

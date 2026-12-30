@@ -19,6 +19,7 @@ import {
   swapColumns,
   swapRows,
 } from '../src/table-edit'
+import { tableWidget } from '../src/table'
 import { createEditor, module } from './setup'
 
 const views: EditorView[] = []
@@ -358,11 +359,11 @@ test("another person's change of the columns or rows leaves the cell that is in 
   const FRAMED = PLAIN.replaceAll('|', ' | ').replace(/^.*$/gm, '| $& |')
   for (const table of [PLAIN, FRAMED])
     for (const [row, column, edit] of [
-      [1, 1, (_, grid) => addColumn(grid, 0)],
-      [1, 1, (_, grid) => addColumn(grid, 1)],
-      [1, 0, (_, grid) => addColumn(grid, -1)],
-      [1, 2, (_, grid) => removeColumn(grid, 1)],
-      [1, 1, (_, grid) => removeColumn(grid, 0)],
+      [1, 1, (state, grid) => addColumn(state, grid, 0)],
+      [1, 1, (state, grid) => addColumn(state, grid, 1)],
+      [1, 0, (state, grid) => addColumn(state, grid, -1)],
+      [1, 2, (state, grid) => removeColumn(state, grid, 1)],
+      [1, 1, (state, grid) => removeColumn(state, grid, 0)],
       [1, 1, (state, grid) => swapColumns(state, grid, 1)],
       [1, 0, (state, grid) => swapRows(state, grid, 1)],
       [2, 0, (_, grid) => addRow(grid, 1)],
@@ -381,13 +382,66 @@ test("another person's change of the columns or rows leaves the cell that is in 
     }
 })
 
-test('the undo that comes with shared text keeps the cell', () => {
-  const { view, click, type, at } = setup()
+test('undo goes back to the cell or the text of its change', () => {
+  const { view, click, type, choose, key, at, hover } = setup()
+  view.dispatch({ changes: { from: 0, insert: '!' }, selection: { anchor: 1 } })
   click(1, 1)
   type('4')
-  // It sets the selection that it kept, in a transaction without an event.
-  view.dispatch({ selection: { anchor: 3 } })
+  click(2, 0)
+  choose('Row', 'Insert below')
+  expect(at()).toEqual([3, 0])
+  key('z', { ctrlKey: true })
+  expect(at()).toEqual([2, 0])
+  key('z', { ctrlKey: true })
   expect(at()).toEqual([1, 1])
+  key('z', { ctrlKey: true })
+  expect(at()).toBeNull()
+  expect(document.activeElement).toBe(view.contentDOM)
+  expect(view.state.selection.main.head).toBe(0)
+  // Also when the button is used from outside the table.
+  hover(2, 1)
+  view.dom.querySelector<HTMLElement>('.md-add-row')!.click()
+  key('z', { ctrlKey: true })
+  expect(at()).toEqual([2, 1])
+})
+
+test('the undo that comes with shared text goes back to its cell', () => {
+  const { view, click, type, at } = setup()
+  click(1, 1)
+  const { head } = view.state.selection.main
+  type('4')
+  click(2, 0)
+  // It sets the selection that it kept, in a transaction without an event.
+  view.dispatch({ selection: { anchor: head } })
+  expect(at()).toEqual([1, 1])
+})
+
+test('a table can be drawn again while a cell is in use', () => {
+  const { view, click } = setup()
+  click(1, 0)
+  const table = noteOf(view.state).blocks.find(({ kind }) => kind === 'Table')!
+  const dom = tableWidget(view.state, {}, table).toDOM(view)
+  expect(dom.querySelector('textarea')!.value).toBe('**Design**')
+})
+
+test("another person's change takes the cell away, or leaves one that its row doesn't have", () => {
+  const { view, click } = setup('| a | b |\n| - | - |\n| c | d |')
+  const grid = () => {
+    const node = noteOf(view.state).blocks.find(({ kind }) => kind === 'Table')!
+    return readGrid(view.state, node)
+  }
+  click(1, 0)
+  view.dispatch({ changes: removeColumn(view.state, grid(), 0) })
+  expect(view.dom.querySelector('textarea')).toBeNull()
+  const short = setup('| a | b | c |\n| - | - | - |\n| d |')
+  short.click(1, 2)
+  const node = noteOf(short.view.state).blocks.find(({ kind }) => kind === 'Table')!
+  short.view.dispatch({
+    changes: addColumn(short.view.state, readGrid(short.view.state, node), 1),
+  })
+  expect(short.at()).toEqual([1, 3])
+  short.type('e')
+  expect(short.text()).toBe('| a | b |  | c |\n| - | - | --- | - |\n| d |  |  | e |')
 })
 
 test('Enter keeps a row that has text in a cell which is not drawn', () => {
@@ -450,6 +504,7 @@ test('any edit gives the table that was meant, and nothing else changes', () => 
     'a|b\n-|-\nc|d\ne',
     '|a|b\n|:-:|-|\n||x\n|\n| y | z | hidden |',
     'one|\n-|\nx',
+    'a | b\n-|-\n1 | path\\\\',
     '| Padded   |  b |\n  |:--------|---:|\n  | cell     |  1 |  ',
   ]
   const extensions = markdownEditor(module).extensions
@@ -492,11 +547,11 @@ test('any edit gives the table that was meant, and nothing else changes', () => 
       changes = swapRows(state, at, row)
       ;[model[row], model[row + 1]] = [model[row + 1], model[row]]
     } else if (kind === 8 && at.columns < 6) {
-      changes = addColumn(at, column)
+      changes = addColumn(state, at, column)
       for (const cells of model) cells.splice(column + 1, 0, '')
       aligns.splice(column + 1, 0, null)
     } else if (kind === 9 && at.columns > 1 && !state.doc.toString().includes('hidden')) {
-      changes = removeColumn(at, column)
+      changes = removeColumn(state, at, column)
       for (const cells of model) cells.splice(column, 1)
       aligns.splice(column, 1)
     } else if (kind === 10 && column < at.columns - 1) {

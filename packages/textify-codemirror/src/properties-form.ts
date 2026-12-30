@@ -1,18 +1,16 @@
 import { isolateHistory } from '@codemirror/commands'
 import { type ChangeSpec, type EditorState, Transaction } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
+import { drawnBlocks, inBlock, leave, noteKeys, userPlace } from './caret'
 import {
   atEdge,
   button,
   closeMenu,
   element,
-  entrances,
   isFocused,
   isMenuKey,
   isMenuOpen,
-  leave,
   type MenuGroup,
-  noteKeys,
   onLeave,
   openMenu,
   textField,
@@ -165,7 +163,7 @@ class Row {
       const text = next()
       const write = save && text && text !== this.property.name && !taken()
       input.replaceWith(name)
-      if (write) form.write(renameProperty(form.view.state, this.property, text))
+      if (write) form.write(renameProperty(form.view.state, this.property, text), this)
       return write ? text : this.property.name
     }
     input.addEventListener('input', () => input.setAttribute('aria-invalid', String(taken())))
@@ -183,7 +181,7 @@ class Row {
     const changes = setType(form.view.state, this.property, type)
     if (!changes) return this.pickDate()
     this.outdated = true
-    form.write(changes)
+    form.write(changes, this)
     form.focusNamed(this.property.name)
   }
 
@@ -198,7 +196,7 @@ class Row {
     const { name } = this.property
     input.addEventListener('change', () => {
       if (input.value < '1') return
-      form.write(setType(form.view.state, this.property, 'date', input.value)!)
+      form.write(setType(form.view.state, this.property, 'date', input.value)!, this)
       form.focusNamed(name)
     })
     input.addEventListener('keydown', (event) => {
@@ -223,7 +221,7 @@ class Row {
     let quote = ''
     const { area, show } = textField(this.field, this.kind === 'lines', (text) => {
       const changes = setText(this.form.view.state, this.property, text, quote)
-      this.form.write(changes, 'input.type.property')
+      this.form.write(changes, this, 'input.type.property')
     })
     this.use(area)
     onLeave(area, () => this.form.refresh())
@@ -242,7 +240,7 @@ class Row {
     const shown = element(label, 'span')
     this.use(input)
     const write = (text: string) =>
-      this.form.write(setText(this.form.view.state, this.property, text))
+      this.form.write(setText(this.form.view.state, this.property, text), this)
     input.addEventListener('change', () => {
       if (kind === 'checkbox') write(String(input.checked))
       // A date being typed is empty at first, and then has a year such as 0002.
@@ -275,9 +273,9 @@ class Row {
     const add = () => {
       const text = input.value.trim()
       input.value = ''
-      if (text) form.write(addItem(form.view.state, this.property, text))
+      if (text) form.write(addItem(form.view.state, this.property, text), this)
     }
-    const remove = (index: number) => form.write(removeItem(this.property, index))
+    const remove = (index: number) => form.write(removeItem(this.property, index), this)
     input.addEventListener('keydown', (event) => {
       if (event.isComposing) return
       if (event.key === 'Enter' || event.key === ',') {
@@ -383,13 +381,19 @@ class Form {
     this.dom.addEventListener('focusin', ({ target }) => {
       const row = this.rows.find(({ dom }) => dom.contains(target as Node))
       if (row) this.current = row
+      this.place(row)
     })
     this.dom.addEventListener('mousedown', (event) => this.mousedown(event))
     this.dom.addEventListener('keydown', (event) => this.keydown(event))
-    entrances.set(this.dom, (forward) => {
-      const row = this.rows.at(forward ? 0 : -1)
-      if (row) row.focus()
-      else this.add.focus()
+    drawnBlocks.set(this.dom, {
+      enter: (forward) => (this.rows.at(forward ? 0 : -1) ?? this.add).focus(),
+      resume: () => {
+        const { head } = view.state.selection.main
+        const row =
+          this.rows.find(({ property: { from, to } }) => from <= head && head <= to) ??
+          this.rows.at(-1)
+        if (!row || !isFocused(row.dom)) (row ?? this.add).focus()
+      },
     })
   }
 
@@ -430,8 +434,19 @@ class Form {
     this.show(propertiesWidget(this.view.state))
   }
 
-  write(changes: ChangeSpec, userEvent = 'input.property') {
+  /** Puts the note's caret after the name of a property, or where a new one goes. */
+  private place(row?: Row) {
+    const { state } = this.view
+    const end = state.doc.lineAt(endOf(noteOf(state).frontmatter!)).from
+    const anchor = row?.property.colon ?? end
+    if (state.field(userPlace) === 'block' && state.selection.main.head === anchor) return
+    this.view.dispatch({ selection: { anchor }, effects: inBlock.of(null) })
+  }
+
+  /** Changes a property. Undo comes back to it. */
+  write(changes: ChangeSpec, row?: Row, userEvent = 'input.property') {
     if (this.readOnly) return
+    this.place(row)
     this.view.dispatch({
       changes,
       annotations: [
@@ -486,7 +501,7 @@ class Form {
 
   private remove(row: Row) {
     const index = this.rows.indexOf(row)
-    this.write(removeProperty(row.property))
+    this.write(removeProperty(row.property), row)
     const next = this.rows[Math.min(index, this.rows.length - 1)]
     if (next) next.focus()
     else this.add.focus()
@@ -523,20 +538,8 @@ class Form {
     const { view } = this
     const { key } = event
     if (event.isComposing) return
-    const used = this.current?.property.name
-    if (noteKeys(view, event)) {
-      // Undoing can take the field away, or show the text instead of the form.
-      if (!this.dom.isConnected) view.focus()
-      else if (!isFocused(this.dom)) {
-        const row = used && this.byName.get(`0 ${used}`)
-        ;(row || this.rows.at(-1) || this.add).focus()
-      }
-      return
-    }
-    const out = (forward: boolean) => {
-      const { frontmatter } = noteOf(view.state)
-      return leave(view, this.dom, { from: frontmatter!.from, to: endOf(frontmatter!) }, forward)
-    }
+    if (noteKeys(view, event)) return
+    const out = (forward: boolean) => leave(view, this.dom, forward)
     const index = this.rows.findIndex(({ dom }) => dom.contains(event.target as Node))
     let done = false
     if (key === 'Escape') {

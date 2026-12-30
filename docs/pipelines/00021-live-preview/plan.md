@@ -34,7 +34,9 @@ errors in the console:
 - both with the arrow keys, in and out again, in a narrow editor, and with taps on an emulated iPhone
 - a table wider than the note: the cell in use comes into sight, and the handles stay there
 - another person's changes around the cell and in its row, its columns and its text
-- keys in a note that was only opened, with a form at its top
+- keys in a note that was only opened, with a form at its top, also after switching to Live Preview
+- undo in a cell and in a property, with a note of 600 paragraphs around them
+- scrolling away from a cell in use, and back
 - the README's first example without a `host`. It asked the network for nothing.
 
 **Shared text:** two editors with `y-codemirror.next` shared one note through 3,000 random edits
@@ -42,7 +44,7 @@ and undos. Both always had the same text, and looked the same as an editor that 
 
 **Properties and tables:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and
 `js-yaml` 4.3.2 read the same values as the form. Two editors with `y-codemirror.next` shared a note
-through five runs of 1,500 steps, with 1,804 actions from the menus. Both editors always had the same
+through four runs of 1,500 steps, with 1,414 actions from the menus. Both editors always had the same
 text, and the forms and tables that were kept through the edits looked the same as new ones. That
 library's undo kept the cell and the form that it was used in.
 

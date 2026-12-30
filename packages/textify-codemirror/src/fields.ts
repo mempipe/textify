@@ -1,9 +1,6 @@
-import { ChangeSet, type EditorState, type StateEffect } from '@codemirror/state'
-import { type EditorView, runScopeHandlers } from '@codemirror/view'
+import { ChangeSet, type EditorState } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import { difference } from './change'
-
-/** What a drawn block does when an arrow key enters it from the line above or below. */
-export const entrances = new WeakMap<Element, (forward: boolean) => void>()
 
 export function element<K extends keyof HTMLElementTagNameMap>(
   parent: HTMLElement,
@@ -89,40 +86,6 @@ export function atEdge(field: Element, key: string) {
   const upOrDown = key === 'ArrowUp' || key === 'ArrowDown'
   if (upOrDown && !(clientHeight > 1.5 * parseFloat(getComputedStyle(field).lineHeight))) return true
   return start === end && start === (key === 'ArrowUp' || key === 'ArrowLeft' ? 0 : value.length)
-}
-
-/**
- * Goes on after a drawn block or before it: into the block that is drawn there, or with the caret on
- * the line. Returns whether there is one.
- */
-export function leave(
-  view: EditorView,
-  block: HTMLElement,
-  { from, to }: { from: number; to: number },
-  forward: boolean,
-  effects: StateEffect<unknown>[] = [],
-) {
-  const next = forward ? block.nextElementSibling : block.previousElementSibling
-  const enter = next && entrances.get(next)
-  if (enter) {
-    enter(forward)
-    return true
-  }
-  const anchor = forward ? to + 1 : from - 1
-  if (anchor < 0 || anchor > view.state.doc.length) return false
-  view.dispatch({ selection: { anchor }, effects, scrollIntoView: true, userEvent: 'select' })
-  view.focus()
-  return true
-}
-
-/**
- * Gives undo and save to the note, which knows what was typed in a field. Returns whether the event
- * was one of them.
- */
-export function noteKeys(view: EditorView, event: KeyboardEvent) {
-  if (!(event.metaKey || event.ctrlKey) || !/^[zys]$/i.test(event.key)) return false
-  if (runScopeHandlers(view, event, 'editor')) event.preventDefault()
-  return true
 }
 
 /** Whether the line below a drawn block is empty, and so has room for what is shown there. */

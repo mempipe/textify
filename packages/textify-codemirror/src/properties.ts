@@ -130,7 +130,7 @@ function readPairs(doc: Text, below: SyntaxNode[]) {
     const name = item && decode(doc.sliceString(key.from, key.to))
     return name ? [name, item.text] : null
   })
-  return pairs.every((pair) => pair !== null) ? pairs : null
+  return pairs.length && pairs.every((pair) => pair !== null) ? pairs : null
 }
 
 function readValue(

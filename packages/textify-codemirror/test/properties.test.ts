@@ -202,6 +202,11 @@ test('names below a name are shown with their texts, and other values as they ar
   expect(all('.md-property-pairs').map((node) => node.textContent)).toEqual(['ijlm n'])
 })
 
+test('a line that is not a property shows its text', () => {
+  const { all } = setup('title:Plan')
+  expect(all('.md-property-yaml').map((node) => node.textContent)).toEqual(['title:Plan'])
+})
+
 test('a property changes its type, and stays that type', async () => {
   const { choose, field, yaml, items, view } = setup(
     'a: Draft # why\ndone: true\ndue: 2027-01-15\ntags: [x, "y, z"] # t\nrows: # r\n  - 1\n  - 2',
@@ -403,10 +408,40 @@ test('the caret of an opened note is not under the form', () => {
 })
 
 test('the undo that comes with shared text keeps the form', () => {
-  const { view, type, form } = setup('a: 1')
+  const { view, type, form, field } = setup('a: 1')
+  field('a').focus()
+  const { head } = view.state.selection.main
   type('a', '2')
-  view.dispatch({ selection: { anchor: 0 } })
+  view.dispatch({ selection: { anchor: head } })
   expect(form()).not.toBeNull()
+})
+
+test('undo goes back to the property or the text of its change', () => {
+  const { view, type, field, form } = setup('a: 1\nb: 2')
+  const end = view.state.doc.length
+  view.dispatch({ selection: { anchor: end } })
+  view.dispatch({ changes: { from: end, insert: '!' }, selection: { anchor: end + 1 } })
+  type('a', '3')
+  type('b', '4')
+  key(field('b'), 'z', { ctrlKey: true })
+  expect(document.activeElement).toBe(field('b'))
+  key(field('b'), 'z', { ctrlKey: true })
+  expect(document.activeElement).toBe(field('a'))
+  key(field('a'), 'z', { ctrlKey: true })
+  expect(document.activeElement).toBe(view.contentDOM)
+  expect(view.state.selection.main.head).toBe(end)
+  expect(form()).not.toBeNull()
+})
+
+test('a form that comes over the caret of an opened note moves it', async () => {
+  const { view, setMode, form } = setup('a: 1', '# Title')
+  setMode(false)
+  view.focus()
+  expect(view.state.selection.main.head).toBe(0)
+  setMode(true)
+  await settled()
+  expect(form()).not.toBeNull()
+  expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('# Title')
 })
 
 test('properties are lines in a note with other line breaks', () => {

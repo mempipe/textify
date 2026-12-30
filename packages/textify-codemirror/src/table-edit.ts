@@ -92,8 +92,8 @@ export function setCell(
   const escaped = text.replace(/\s*\n\s*/g, ' ').replace(/(\\*)\|/g, (pipe, marks: string) =>
     marks.length % 2 ? pipe : `\\${pipe}`,
   )
-  // A backslash would take the pipe after it as text.
-  const cell = before + escaped + (after || (escaped.endsWith('\\') ? ' ' : ''))
+  const written = before + escaped + after
+  const cell = written + pipeAfter(written).slice(0, -1)
   const slot = slots[column]
   if (!slot) {
     // The row ends before this column.
@@ -128,27 +128,34 @@ export function swapRows({ doc }: EditorState, { rows }: Grid, upper: number): C
 }
 
 /** The pipes that a row doesn't have at its ends. Some texts there would change what the line is. */
-const missingEnds = ({ from, to, open, closed }: Row): ChangeSpec => [
+const missingEnds = ({ doc }: EditorState, { from, to, open, closed }: Row): ChangeSpec => [
   open ? [] : { from, insert: '|' },
-  closed ? [] : { from: to, insert: '|' },
+  closed ? [] : { from: to, insert: pipeAfter(doc.sliceString(from, to)) },
 ]
 
-const eachLine = ({ rows, delimiter }: Grid, edit: (row: Row) => ChangeSpec[]): ChangeSpec =>
+/** A backslash would take the pipe after it as text. */
+const pipeAfter = (text: string) => (text.endsWith('\\') ? ' |' : '|')
+
+const eachLine = (
+  state: EditorState,
+  { rows, delimiter }: Grid,
+  edit: (row: Row) => ChangeSpec[],
+): ChangeSpec =>
   [...rows, delimiter].map((row) => {
     const changes = edit(row)
-    return changes.length ? [missingEnds(row), ...changes] : []
+    return changes.length ? [missingEnds(state, row), ...changes] : []
   })
 
-export const addColumn = (grid: Grid, after: number) =>
-  eachLine(grid, (row) => {
+export const addColumn = (state: EditorState, grid: Grid, after: number) =>
+  eachLine(state, grid, (row) => {
     const { slots, to } = row
     if (after >= slots.length) return []
     const from = after < 0 ? (slots[0]?.from ?? to) : Math.min(slots[after].to + 1, to)
     return [{ from, insert: row === grid.delimiter ? ' --- |' : '  |' }]
   })
 
-export const removeColumn = (grid: Grid, column: number) =>
-  eachLine(grid, ({ slots }) => {
+export const removeColumn = (state: EditorState, grid: Grid, column: number) =>
+  eachLine(state, grid, ({ slots }) => {
     if (column >= slots.length) return []
     const { from, to } = slots[column]
     // One of its pipes goes too. The only cell of a row leaves both, or the line would end the table.
@@ -157,13 +164,14 @@ export const removeColumn = (grid: Grid, column: number) =>
   })
 
 /** Swaps a column with the one after it, by moving that one to the left. */
-export const swapColumns = ({ doc }: EditorState, grid: Grid, first: number) =>
-  eachLine(grid, ({ slots }) => {
+export const swapColumns = (state: EditorState, grid: Grid, first: number) =>
+  eachLine(state, grid, ({ slots }) => {
     const [a, b] = slots.slice(first)
     if (!a) return []
     if (!b) return [{ from: a.from, insert: '  |' }]
+    const text = state.sliceDoc(b.from, b.to)
     return [
-      { from: a.from, insert: `${doc.sliceString(b.from, b.to)}|` },
+      { from: a.from, insert: text + pipeAfter(text) },
       { from: a.to, to: b.to },
     ]
   })
