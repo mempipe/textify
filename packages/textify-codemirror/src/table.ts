@@ -202,12 +202,16 @@ export const redoPlace = invertedEffects.of(({ effects, changes }) =>
 )
 
 /**
- * The start of the line that the last undo or redo in a block went to. It is in the state, because an
- * application can change the text again before the caret is there.
+ * The start of the line that an undo or a redo in a block goes to, until the caret is set. It is in
+ * the state, because an application can change the text again before that.
  */
-const lineBack = StateField.define<number>({
-  create: () => 0,
-  update: (line, tr) => placeBack(tr)?.[0] ?? tr.changes.mapPos(line, 1),
+const lineBack = StateField.define<number | null>({
+  create: () => null,
+  update(line, tr) {
+    const back = placeBack(tr)
+    if (back) return back[0] ?? null
+    return line === null || tr.selection ? null : tr.changes.mapPos(line, 1)
+  },
 })
 
 /** Puts the note's caret where an undo or a redo in a block goes. */
@@ -217,9 +221,10 @@ export const caretBack = [
   Prec.lowest(
     EditorView.updateListener.of(({ view, transactions }) => {
       const { state } = view
-      if (state.field(userPlace) !== 'block' || !transactions.some(placeBack)) return
+      const line = state.field(lineBack)
+      if (line === null || state.field(userPlace) !== 'block' || !transactions.some(placeBack)) return
       const cell = state.field(activeCell)
-      const { from, to } = state.doc.lineAt(state.field(lineBack))
+      const { from, to } = state.doc.lineAt(line)
       const { head } = state.selection.main
       const anchor = cell ? caretIn(state, cell)! : from <= head && head <= to ? head : from
       if (anchor === head) return

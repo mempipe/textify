@@ -768,6 +768,22 @@ test('undo works after a program replaces the note right after typing in a cell'
   expect(view.state.doc.toString()).toBe('New!')
 })
 
+test('the note takes changes after undo and redo of a program that replaced it in two steps', () => {
+  for (const next of ['shorter', '', '| a |\n| - |']) {
+    const { view, click } = setup()
+    const old = view.state.doc.toString()
+    click(2, 1)
+    view.dispatch({ changes: { from: 0, to: old.length } })
+    view.dispatch({ changes: { from: 0, insert: next } })
+    undo(view)
+    expect(view.state.doc.toString()).toBe(old)
+    redo(view)
+    view.dispatch({ selection: { anchor: next.length }, userEvent: 'select' })
+    view.dispatch({ changes: { from: next.length, insert: 'abc' }, userEvent: 'input.type' })
+    expect(view.state.doc.toString()).toBe(`${next}abc`)
+  }
+})
+
 test('undo works after someone else writes below a table that got shorter', () => {
   const { view, click, choose, at } = setup('| A | A long name |\n| - | - |\n|x|', '', '')
   click(1, 1)

@@ -67,7 +67,8 @@ clicks, keys, menus, undo and a change of the mode. Half used the editor's own u
 `y-codemirror.next`. The cell in use always showed the note's text, and the text never had the focus
 with its caret under a drawn block. The steps cut no emoji in half, because Yjs replaces the halves.
 In 72 more runs an application added or took away an empty line at the top on each change of the text.
-They used the editor's own undo, and gave the same result.
+They used the editor's own undo, and gave the same result. So did 100 runs in which a program often
+replaced the whole note, in one step or in two, with undo and redo right after it.
 
 **Real notes:** 14,122 sections of Markdown files were drawn in both editors, and 41 differ. Those
 we looked at are the differences in [D6](spec.md).

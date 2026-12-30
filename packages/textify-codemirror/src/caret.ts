@@ -43,8 +43,8 @@ export type Place = readonly number[]
 type Kept = readonly { near: number; by: number }[]
 
 /**
- * The history joins a change that a program makes right after typing with it, and leaves the places
- * from before that change as they were. So they can be past the end of a text that got shorter.
+ * The history joins changes that a program makes right after each other, and leaves the places of the
+ * first as they were. So they can be outside a text that got shorter.
  */
 const move = (pos: number, changes: ChangeDesc) =>
   changes.mapPos(Math.min(pos, changes.length), 1)
@@ -70,10 +70,14 @@ export const backInBlock = StateEffect.define<{ to: Kept; back: Place }>({
   }),
 })
 
-/** Where an undo or a redo goes in a block, if it is one of a change that was in one. */
+/**
+ * Where an undo or a redo goes in a block, if it is one of a change that was in one. A place that
+ * isn't in the text is none.
+ */
 export function placeBack({ effects, changes }: Transaction) {
   const effect = effects.find((effect) => effect.is(backInBlock))
-  return effect && found(effect.value.to, changes)
+  const place = effect && found(effect.value.to, changes)
+  return place?.every((pos) => 0 <= pos && pos <= changes.newLength) ? place : undefined
 }
 
 /** The event of a caret that moves only because a block is drawn over it. */
