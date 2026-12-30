@@ -6,6 +6,7 @@
 4. Make `tree()` faster, until typing fits the time allowed. Done.
 5. Show it in the CodeMirror example, and check it in browsers. Done.
 6. Write its README, and change the architecture's rule. Done.
+7. Give frontmatter colors. Done.
 
 ## Verified
 
@@ -25,6 +26,7 @@ errors in the console:
 - Enter in a numbered list, and twice to end it
 - switching to plain Markdown and back, which kept the line at the top
 - a selection over a table and a code block, in dark colors
+- frontmatter's colors, light and dark, also on a line typed into it
 - the README's first example without a `host`. It asked the network for nothing.
 
 **Shared text:** two editors with `y-codemirror.next` shared one note through 3,000 random edits

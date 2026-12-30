@@ -94,3 +94,13 @@ All the existing tests pass except these four, which had to change:
 
 One line in another test looked at Lezer's own tree, and is gone. Names and comments that named
 the application are neutral now.
+
+### D7 — Frontmatter stays text, and has colors
+
+The existing editor shows it like the text of the note. Here its lines have the code font, its
+keys are muted, and its marks and comments are faint. The values keep the color of the text,
+because they are what people read. The colors are the ones that the style sheet already has.
+
+- Nothing is hidden, so the caret changes nothing in it.
+- Links and emphasis inside a value aren't read, as before.
+- Folding it, and fields to edit it with, are separate work.

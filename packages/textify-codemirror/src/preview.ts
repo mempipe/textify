@@ -46,6 +46,8 @@ const CLASSES: Record<string, string> = {
   CodeSpan: 'md-code',
 }
 
+const YAML_MARK = /^(?:Dashes|Colon|Dash|Comma|Open|Close|Block|Marker|Comment)$/
+
 /** Formats what is in or beside the range, and hides the marks of what the caret doesn't touch. */
 export function decorations(
   state: EditorState,
@@ -314,6 +316,13 @@ export function decorations(
         visit(children, node)
       }
     }
+  }
+  for (const row of note.frontmatter) {
+    if (row.to < range.from || row.from > range.to) continue
+    line(row.from, 'md-frontmatter')
+    for (const { kind, from, to } of row.children!)
+      if (kind === 'Key') mark(from, to, 'md-frontmatter-key')
+      else if (YAML_MARK.test(kind)) mark(from, to, 'md-frontmatter-mark')
   }
   visit(note.blocks, null)
   return Decoration.set(ranges, true)

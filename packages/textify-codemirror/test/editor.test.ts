@@ -868,6 +868,26 @@ test.each(['---\ntitle: Field notes\ntags: [a, b]\n---', '+++\ntitle = "Field no
   },
 )
 
+test('frontmatter has colors for its keys, marks and comments, and keeps its text', () => {
+  const frontmatter = '---\ntitle: "A **b**" # why\ntags:\n  - [a, b]\n---'
+  const source = `${frontmatter}\n\n---\n\nkey: value`
+  const { view, setMode } = setup(source)
+  const texts = (selector: string) =>
+    Array.from(view.contentDOM.querySelectorAll(selector), (node) => node.textContent)
+  const expectColors = () => {
+    expect(texts('.md-frontmatter')).toEqual(frontmatter.split('\n'))
+    expect(texts('.md-frontmatter-key')).toEqual(['title', 'tags'])
+    expect(texts('.md-frontmatter-mark')).toEqual(
+      ['---', ':', '# why', ':', '-', '[', ',', ']', '---'],
+    )
+  }
+  expectColors()
+  view.dispatch({ selection: { anchor: source.indexOf('A **b**') } })
+  expectColors()
+  setMode(false)
+  expect(texts('[class*=md-frontmatter]')).toEqual([])
+})
+
 test('only a closed frontmatter at the very start counts as frontmatter', () => {
   const later = 'Intro\n\n---\ntitle\n---\n\nAfter'
   const { view } = setup(later)

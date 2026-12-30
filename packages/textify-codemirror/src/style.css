@@ -142,6 +142,16 @@
 .tx-markdown-editor .md-footnote-label {
   font-weight: 500;
 }
+.tx-markdown-editor .cm-line.md-frontmatter {
+  font: 13px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .md-frontmatter-key {
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-frontmatter-mark {
+  color: var(--_faint);
+}
 .tx-markdown-editor .md-html,
 .tx-markdown-editor .cm-line.md-html-block,
 .tx-markdown-editor .cm-line.md-linkdef {

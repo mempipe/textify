@@ -106,7 +106,7 @@ Another person's change leaves your caret, and the Markdown that it shows, alone
 ## What it shows
 
 - **Formatted:** headings, emphasis, strikethrough, code, quotes, lists, links, images, wiki links, embeds and footnotes. A task has a checkbox that changes the text. A table is drawn when the caret is outside it.
-- **As text:** frontmatter, HTML and the definitions of links.
+- **As text:** HTML, the definitions of links, and frontmatter. Frontmatter has colors for its keys, marks and comments.
 - **`[text]` and `[^1]` are a link and a footnote only when the note defines them.** The [main README](../../README.md#markdown) says how Textify reads Markdown, and where it differs from CommonMark.
 
 Enter continues a list, a task or a quote, and a second Enter ends it. Below the first item of a list, the second Enter leaves a blank line between the items instead, and a third ends it. Backspace removes the mark. An address pasted over selected text makes a link of it. The arrow keys reach hidden lines, such as the first line of a code block.

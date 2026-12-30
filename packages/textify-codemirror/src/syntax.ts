@@ -6,6 +6,8 @@ export type { SyntaxNode }
 
 /** What a whole note defines, read from its tree. */
 export interface Note {
+  /** The lines of the frontmatter, with its two marks. */
+  frontmatter: readonly SyntaxNode[]
   /** The blocks that no quote, list or footnote holds, in order. Frontmatter isn't one. */
   blocks: readonly SyntaxNode[]
   /** The address of each `[label]: address`, by `referenceKey`. */
@@ -95,6 +97,7 @@ export function linesOf(doc: Text, node: SyntaxNode) {
 }
 
 function readNote(tree: SyntaxNode, doc: Text): Note {
+  const frontmatter: SyntaxNode[] = []
   const blocks: SyntaxNode[] = []
   const links = new Map<string, string>()
   const footnotes = new Set<string>()
@@ -116,12 +119,16 @@ function readNote(tree: SyntaxNode, doc: Text): Note {
   }
   eachChild(tree, (node) => {
     // Frontmatter's lines are the only YAML here, and its two marks the only `Delimiter`s.
-    if (node.language === 'yaml' || node.kind === 'Delimiter') return
+    if (node.language === 'yaml' || node.kind === 'Delimiter') {
+      frontmatter.push(node)
+      return
+    }
     blocks.push(node)
     visit(node)
   })
   let slugs: Map<string, number> | undefined
   return {
+    frontmatter,
     blocks,
     links,
     footnotes,

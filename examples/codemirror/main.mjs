@@ -9,7 +9,12 @@ import sketch from './sketch.svg?url&no-inline'
 import {textify} from './textify.mjs'
 
 const docs = {
-  live: `# Launch plan
+  live: `---
+owner: "[[Ana]]" # who to ask
+tags: [launch, plan]
+---
+
+# Launch plan
 
 Move the caret into **bold text**, a [link](https://example.com) or \`code\` to see its Markdown.
 
