@@ -54,13 +54,14 @@ the block beside it needs. Every possible selection in these notes was deleted t
 time the text went, and a block above it stayed the same. So did 19,053 random deletions with two or
 three carets and selections.
 
-**Undo and redo:** 130 runs of 700 random steps with 13,531 undos and 4,642 redos, in both modes, with
-3,102 changes by someone else in between. Each undo and redo went to the cell, the property or the text
-that it changed, and gave the text from before or after that change. Undo of a new, moved or deleted row
-or column went to the cell it came from, and redo to the cell it led to. In 7 runs someone else wrote
-exactly where a deleted row was. Then its place among the new text is a matter of choice.
+**Undo and redo:** 130 runs of up to 700 random steps with 11,326 undos and 3,978 redos, in both modes,
+with 3,191 changes by someone else in between. These were above, between and inside the tables. Each undo
+and redo went to the cell, the property or the text that it changed, and gave the text from before or
+after that change. Undo of a new, moved or deleted row or column went to the cell it came from, and redo
+to the cell it led to. 48 runs ended early, because someone else had written inside a row or a column that
+an undo took back, or exactly where a redo put one. CodeMirror's history decides where such text goes.
 
-**The caret and the focus:** two editors shared a note through 36 runs of 1,200 random steps, such as
+**The caret and the focus:** two editors shared a note through 72 runs of 1,200 random steps, such as
 clicks, keys, menus, undo and a change of the mode. Half used the editor's own undo, and half that of
 `y-codemirror.next`. The cell in use always showed the note's text, and the text never had the focus
 with its caret under a drawn block. The steps cut no emoji in half, because Yjs replaces the halves.

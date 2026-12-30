@@ -669,6 +669,31 @@ test('undo goes to where a new row or column came from, and redo to where it led
   }
 })
 
+test('undo and redo of a row or a column go to its cell after others wrote in the row above', () => {
+  for (const [part, label, led] of [
+    ['Column', 'Insert left', [0, 1]],
+    ['Column', 'Move left', [2, 0]],
+    ['Column', 'Delete column', [2, 0]],
+    ['Row', 'Delete row', [1, 1]],
+  ] as const) {
+    const { view, click, choose, at } = setup()
+    const write = () => {
+      const from = view.state.doc.toString().indexOf('Design') + 6
+      const annotations = Transaction.addToHistory.of(false)
+      view.dispatch({ changes: { from, insert: ' and more of it' }, annotations })
+    }
+    click(2, 1)
+    choose(part, label)
+    expect(at(), label).toEqual(led)
+    write()
+    undo(view)
+    expect(at(), label).toEqual([2, 1])
+    write()
+    redo(view)
+    expect(at(), label).toEqual(led)
+  }
+})
+
 test('a listener of the application gets a redo before the caret that follows it', () => {
   // The history has another place for the caret, because the row doesn't have the cell.
   const { view, click, type } = setup('| A | B | C |\n| - | - | - |\n| x |')
@@ -703,6 +728,20 @@ test('redo shows the text that was changed as text, also from a cell', async () 
   await Promise.resolve()
   expect(at()).toBeNull()
   expect(view.dom.querySelector('.md-table')).toBeNull()
+})
+
+test('undo works after a program replaces the note right after typing in a cell', () => {
+  const { view, click, type } = setup()
+  const old = view.state.doc.toString()
+  click(2, 1)
+  type('13')
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'New' } })
+  const annotations = Transaction.addToHistory.of(false)
+  view.dispatch({ changes: { from: 3, insert: '!' }, annotations })
+  undo(view)
+  expect(view.state.doc.toString()).toBe(`${old}!`)
+  redo(view)
+  expect(view.state.doc.toString()).toBe('New!')
 })
 
 test('undo works after someone else writes below a table that got shorter', () => {

@@ -12,10 +12,13 @@ import {
   blockAt,
   type Cell,
   drawnBlocks,
+  found,
   inBlock,
+  keep,
   leave,
   noteKeys,
   type Place,
+  placeBack,
   userPlace,
 } from './caret'
 import { dispatchEdit, lines } from './change'
@@ -160,8 +163,9 @@ export const activeCell = StateField.define<Cell | null>({
       // The application can change the text along with it, and leave no table there.
       if (effect.is(inBlock))
         return effect.value && tableAt(tr.state, effect.value.table) ? effect.value : null
-      if (effect.is(backInBlock)) return effect.value.to && cellBelow(tr.state, effect.value.to)
     }
+    const back = placeBack(tr)
+    if (back) return cellBelow(tr.state, back)
     if (tr.state.field(userPlace) !== 'block') return null
     // Tables may not be drawn any more.
     if (tr.reconfigured && value && !tableAt(tr.state, value.table)) return null
@@ -170,44 +174,42 @@ export const activeCell = StateField.define<Cell | null>({
   },
 })
 
-/** Where the user is in a block, if in one. */
-function placeOf(state: EditorState): Place | null {
-  if (state.field(userPlace) !== 'block') return null
+function placeOf(state: EditorState): Place {
+  if (state.field(userPlace) !== 'block') return []
   const cell = state.field(activeCell)
   const table = cell && tableAt(state, cell.table)
-  if (!table) return { line: state.doc.lineAt(state.selection.main.head).from, header: null }
+  if (!table) return [state.doc.lineAt(state.selection.main.head).from]
   const { rows } = readGrid(state, table)
-  return {
-    line: state.doc.lineAt(rows[cell.row].from).from,
-    header: rows[0].slots[cell.column].from,
-  }
+  return [state.doc.lineAt(rows[cell.row].from).from, rows[0].slots[cell.column].from]
 }
 
 /** Keeps with a change in a block where the user was, and where it led, for its undo and redo. */
 export const undoPlace = invertedEffects.of((tr) => {
   if (!tr.docChanged || tr.isUserEvent('undo') || tr.isUserEvent('redo')) return []
-  const to = placeOf(tr.startState)
-  return to ? [backInBlock.of({ to, back: placeOf(tr.state) })] : []
+  const from = placeOf(tr.startState)
+  return from.length
+    ? [backInBlock.of({ to: keep(from, tr.changes), back: placeOf(tr.state) })]
+    : []
 })
 
 /** Turns the two around for the next undo or redo. */
-export const redoPlace = invertedEffects.of(({ effects }) =>
-  effects.flatMap((effect) =>
-    effect.is(backInBlock)
-      ? [backInBlock.of({ to: effect.value.back, back: effect.value.to })]
-      : [],
-  ),
+export const redoPlace = invertedEffects.of(({ effects, changes }) =>
+  effects.flatMap((effect) => {
+    if (!effect.is(backInBlock)) return []
+    const { to, back } = effect.value
+    return [backInBlock.of({ to: keep(back, changes), back: found(to, changes) })]
+  }),
 )
 
 /** Puts the note's caret where an undo or a redo in a block goes. */
 export const caretBack = Prec.lowest(
   // The last one, so that the listeners of the application get the undo before this.
   EditorView.updateListener.of(({ view, transactions }) => {
-    for (const effect of transactions.flatMap(({ effects }) => effects)) {
-      if (!effect.is(backInBlock) || view.state.field(userPlace) !== 'block') continue
+    for (const place of transactions.map(placeBack)) {
       const { state } = view
+      if (!place?.length || state.field(userPlace) !== 'block') continue
       const cell = state.field(activeCell)
-      const { from, to } = state.doc.lineAt(effect.value.to!.line)
+      const { from, to } = state.doc.lineAt(place[0])
       const { head } = state.selection.main
       const anchor = cell ? caretIn(state, cell)! : from <= head && head <= to ? head : from
       if (anchor === head) return
@@ -232,9 +234,9 @@ function cellAt(state: EditorState, pos: number, old: Cell | null): Cell | null 
 }
 
 /** The cell in the row on a line, and in the column whose header is at a place. */
-function cellBelow(state: EditorState, { line, header }: Place) {
-  const cell = cellAt(state, line, null)
-  if (!cell || header === null) return cell
+function cellBelow(state: EditorState, [line, header]: Place) {
+  const cell = line === undefined ? null : cellAt(state, line, null)
+  if (!cell || header === undefined) return cell
   const column = columnAt(readGrid(state, tableAt(state, line)!), header)
   return column < 0 ? cell : { ...cell, column }
 }

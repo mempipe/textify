@@ -1,4 +1,11 @@
-import { type EditorState, Facet, StateEffect, StateField, Transaction } from '@codemirror/state'
+import {
+  type ChangeDesc,
+  type EditorState,
+  Facet,
+  StateEffect,
+  StateField,
+  Transaction,
+} from '@codemirror/state'
 import { type EditorView, runScopeHandlers } from '@codemirror/view'
 import { childOf, endOf, isFence, linesOf, noteOf, type SyntaxNode } from './syntax'
 
@@ -23,36 +30,51 @@ export const inBlock = StateEffect.define<Cell | null>({
   map: (cell, changes) => cell && { ...cell, table: changes.mapPos(cell.table, 1) },
 })
 
-/** Where the user is in a block, as places in the text. */
-export interface Place {
-  /** The start of the line. */
-  line: number
-  /** Where the header of the cell's column is. */
-  header: number | null
-}
+/**
+ * Where the user is in a block: the start of the line, and of the header of the column for a cell.
+ * It is empty outside a block.
+ */
+export type Place = readonly number[]
 
 /**
- * Says with an undo or a redo that its change was in a block, and moves along with the changes of
- * others. The caret that the history brings back isn't enough. After a redo it can be from another
- * change, and cells that a row doesn't have all end at one place.
+ * Places in the text before a change, for its undo. Each is kept as a place after the change, which
+ * the history moves along with the changes of others, and how far it is from there.
  */
-export const backInBlock = StateEffect.define<{
-  /** Where this one goes, and where the next in the other direction goes. */
-  to: Place | null
-  back: Place | null
-}>({
-  map({ to, back }, changes) {
-    // The history takes these for places before the undo, where the text can be shorter. What is
-    // typed is after both, so then they are the same.
-    const move = (pos: number) => changes.mapPos(Math.min(pos, changes.length), 1)
-    const follow = (place: Place | null) =>
-      place && {
-        line: move(place.line),
-        header: place.header === null ? null : move(place.header),
-      }
-    return { to: follow(to), back: follow(back) }
-  },
+type Kept = readonly { near: number; by: number }[]
+
+/**
+ * The history joins a change that a program makes right after typing with it, and leaves the places
+ * from before that change as they were. So they can be past the end of a text that got shorter.
+ */
+const move = (pos: number, changes: ChangeDesc) =>
+  changes.mapPos(Math.min(pos, changes.length), 1)
+
+export const keep = (place: Place, changes: ChangeDesc): Kept =>
+  place.map((pos) => {
+    const near = move(pos, changes)
+    return { near, by: pos - changes.invertedDesc.mapPos(near, 1) }
+  })
+
+export const found = (kept: Kept, changes: ChangeDesc): Place =>
+  kept.map(({ near, by }) => move(near, changes) + by)
+
+/**
+ * Says with an undo or a redo that its change was in a block: where to go, and where the next one in
+ * the other direction goes. The caret that the history brings back isn't enough. After a redo it can
+ * be from another change, and cells that a row doesn't have all end at one place.
+ */
+export const backInBlock = StateEffect.define<{ to: Kept; back: Place }>({
+  map: ({ to, back }, changes) => ({
+    to: to.map(({ near, by }) => ({ near: move(near, changes), by })),
+    back: back.map((pos) => move(pos, changes)),
+  }),
 })
+
+/** Where an undo or a redo goes in a block, if it is one of a change that was in one. */
+export function placeBack({ effects, changes }: Transaction) {
+  const effect = effects.find((effect) => effect.is(backInBlock))
+  return effect && found(effect.value.to, changes)
+}
 
 /** The event of a caret that moves only because a block is drawn over it. */
 export const UNCOVER = 'select.uncover'
@@ -65,12 +87,11 @@ export const userPlace = StateField.define<'nowhere' | 'text' | 'block'>({
   create: () => 'nowhere',
   update(value, tr) {
     const isIn = (pos: number) => blockAt(tr.state, pos) !== undefined
-    for (const effect of tr.effects) {
-      if (effect.is(inBlock)) return isIn(tr.newSelection.main.head) ? 'block' : 'text'
-      // Its table may not be drawn any more, so its text shows.
-      if (effect.is(backInBlock))
-        return effect.value.to && isIn(effect.value.to.line) ? 'block' : 'text'
-    }
+    const back = placeBack(tr)
+    // Its table may not be drawn any more, so its text shows.
+    if (back) return back.length && isIn(back[0]) ? 'block' : 'text'
+    if (tr.effects.some((effect) => effect.is(inBlock)))
+      return isIn(tr.newSelection.main.head) ? 'block' : 'text'
     if (tr.isUserEvent(UNCOVER)) return 'nowhere'
     if (!tr.selection || value === 'text') return value
     const event = tr.annotation(Transaction.userEvent)
