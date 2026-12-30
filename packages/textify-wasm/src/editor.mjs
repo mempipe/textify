@@ -88,7 +88,9 @@ export function openEditor(module,initial,language='plain',{storage='shared'}={}
     const v=new Uint32Array(w.memory.buffer,p+4,4*n)
     const open=[]
     for(let i=0;i<4*n;i+=4){
-      const e={from:v[i],to:v[i+1],...kindOf(v[i+2])},depth=v[i+3]
+      // Spreading a kind here would take most of the time of this function.
+      const {kind,language}=kindOf(v[i+2]),depth=v[i+3]
+      const e={from:v[i],to:v[i+1],kind,language}
       if(!isToken(v[i+2]))e.children=[]
       if(depth)open[depth-1].children.push(e)
       open[depth]=e

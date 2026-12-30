@@ -1,0 +1,839 @@
+/* Everything is inside the editor's element. Set the --tx- properties on it, or on anything around it,
+   to change its look. The colors follow the page's color-scheme. */
+.tx-markdown-editor {
+  --_text: var(--tx-text, light-dark(#1f2328, #e6e6e6));
+  --_muted: var(--tx-muted, light-dark(#59636e, #a0a6ad));
+  --_faint: var(--tx-faint, light-dark(#818b98, #747b83));
+  --_border: var(--tx-border, light-dark(#d1d9e0, #3d434a));
+  --_panel: var(--tx-panel, light-dark(#f3f5f7, #25292e));
+  --_accent: var(--tx-accent, light-dark(#0b62c4, #6cb0ff));
+  --_danger: var(--tx-danger, light-dark(#c4232c, #ff7b72));
+  --_selection: var(--tx-selection, light-dark(#0b62c433, #6cb0ff44));
+  --_background: var(--tx-background, Canvas);
+  --_raised: color-mix(in srgb, var(--_panel) 60%, transparent);
+  --_hover: color-mix(in srgb, var(--_text) 6%, transparent);
+  --_tint: color-mix(in srgb, var(--_accent) 13%, transparent);
+  --_danger-tint: color-mix(in srgb, var(--_danger) 13%, transparent);
+  --_font: var(--tx-font, system-ui, sans-serif);
+  --_code-font: var(--tx-code-font, ui-monospace, Menlo, Consolas, monospace);
+  /* The space beside the text. */
+  --line-padding: var(--tx-line-padding, 40px);
+  height: 100%;
+  color: var(--_text);
+  font: 13px/1.7 var(--_code-font);
+}
+.tx-markdown-editor.cm-focused {
+  outline: none;
+}
+.tx-markdown-editor .cm-scroller {
+  overflow: auto;
+  font: inherit;
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .cm-content {
+  max-width: var(--tx-width, 720px);
+  margin: 0 auto;
+  padding: 24px 0 38px;
+  caret-color: var(--_text);
+}
+.tx-markdown-editor .cm-line {
+  /* CodeMirror measures a selection from the padding of the line. */
+  padding: 0 var(--line-padding);
+}
+.tx-markdown-editor.live-preview {
+  font: 15px/1.7 var(--_font);
+}
+.tx-markdown-editor .md-h1 {
+  font-size: 32px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-h2 {
+  font-size: 21px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-h3,
+.tx-markdown-editor .md-h4,
+.tx-markdown-editor .md-h5,
+.tx-markdown-editor .md-h6 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-em {
+  font-style: italic;
+}
+.tx-markdown-editor .md-strong {
+  font-weight: 650;
+}
+.tx-markdown-editor .md-code {
+  font: 13px var(--_code-font);
+  /* The font shorthand resets ligatures; code must show `=>`, not an arrow. */
+  font-variant-ligatures: none;
+  background: var(--_panel);
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+.tx-markdown-editor .md-strike {
+  text-decoration: line-through;
+  color: var(--_muted);
+}
+.tx-markdown-editor .cm-line.md-codeblock {
+  /* Inset the panel with a gradient: the line's padding has to stay the same for the selection. */
+  --code-inset: calc(var(--line-padding) - 12px);
+  background: linear-gradient(var(--_panel), var(--_panel)) var(--code-inset) 0 /
+    calc(100% - 2 * var(--code-inset)) 100% no-repeat;
+  font: 13px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .cm-line.md-codeblock-first {
+  padding-top: 8px;
+}
+.tx-markdown-editor .cm-line.md-codeblock-last {
+  padding-bottom: 8px;
+}
+/* Tables and properties: a frame, a quiet heading, and one ring around what is in use. */
+.tx-markdown-editor :is(.md-table-wrap, .md-properties) {
+  position: relative;
+  /* Block widgets are measured without margins, so spacing lives in padding. */
+  padding: 4px var(--line-padding);
+  /* Without this a table's width stretches the editor's content, and nothing scrolls. */
+  container-type: inline-size;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: normal;
+}
+.tx-markdown-editor :is(.md-table-wrap, .md-properties):has(.md-menu) {
+  z-index: 2;
+}
+.tx-markdown-editor :is(.md-table-wrap, .md-properties) [hidden] {
+  display: none;
+}
+.tx-markdown-editor :is(.md-table-wrap, .md-properties) :is(button, input, textarea) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.tx-markdown-editor :is(.md-table-wrap, .md-properties) button {
+  cursor: pointer;
+}
+.tx-markdown-editor :is(.md-table-wrap, .md-properties) :is(input, textarea, .md-menu):focus {
+  outline: none;
+}
+.tx-markdown-editor :is(.md-table-wrap, .md-properties) :is(button, [type='checkbox']):focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 1px;
+}
+.tx-markdown-editor :is(.md-table-wrap, .md-properties) ::placeholder {
+  color: var(--_faint);
+}
+/* The text area is on top of a copy of its text, which makes both as large as the text. */
+.tx-markdown-editor .md-field {
+  position: relative;
+  min-width: 2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-field::after {
+  content: attr(data-text) ' ';
+  visibility: hidden;
+}
+.tx-markdown-editor .md-field > textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  text-align: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+/* Pictures, in the color of the text. */
+.tx-markdown-editor .md-icon::before,
+.tx-markdown-editor .md-icon-plus::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.tx-markdown-editor .md-icon-dots {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='2' cy='7' r='1.5'/%3E%3Ccircle cx='7' cy='7' r='1.5'/%3E%3Ccircle cx='12' cy='7' r='1.5'/%3E%3C/svg%3E");
+}
+.tx-markdown-editor .md-icon-plus {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M7 2.5v9M2.5 7h9'/%3E%3C/svg%3E");
+}
+.tx-markdown-editor .md-icon-left {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M1 3h12M1 7h7M1 11h9.5'/%3E%3C/svg%3E");
+}
+.tx-markdown-editor .md-icon-center {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M1 3h12M3.5 7h7M2.2 11h9.6'/%3E%3C/svg%3E");
+}
+.tx-markdown-editor .md-icon-right {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M1 3h12M6 7h7M3.5 11H13'/%3E%3C/svg%3E");
+}
+.tx-markdown-editor .md-menu {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  width: 196px;
+  padding: 5px;
+  border: 1px solid var(--_border);
+  border-radius: 12px;
+  background: linear-gradient(var(--_raised), var(--_raised)) var(--_background);
+  box-shadow: 0 10px 30px light-dark(#1f232826, #0008);
+  color: var(--_text);
+  font-size: 13.5px;
+  cursor: default;
+}
+.tx-markdown-editor .md-menu-group + .md-menu-group {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--_border);
+}
+.tx-markdown-editor .md-menu-title {
+  display: block;
+  padding: 3px 9px 2px;
+  color: var(--_muted);
+  font-size: 12px;
+}
+.tx-markdown-editor .md-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+}
+.tx-markdown-editor .md-menu button:enabled:is(:hover, :focus) {
+  outline: none;
+  background: var(--_hover);
+}
+.tx-markdown-editor .md-menu .md-menu-danger:enabled:is(:hover, :focus) {
+  background: var(--_danger-tint);
+  color: var(--_danger);
+}
+.tx-markdown-editor .md-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tx-markdown-editor .md-menu kbd {
+  color: var(--_faint);
+  font: inherit;
+  font-size: 12px;
+}
+.tx-markdown-editor .md-menu [aria-checked='true']:not(.md-icon)::after {
+  content: '✓';
+  color: var(--_accent);
+}
+.tx-markdown-editor .md-menu-icons {
+  display: flex;
+  gap: 2px;
+}
+.tx-markdown-editor .md-menu-icons button {
+  justify-content: center;
+}
+.tx-markdown-editor .md-menu-icons [aria-checked='true'] {
+  background: var(--_tint);
+  color: var(--_accent);
+}
+.tx-markdown-editor .md-table-box {
+  position: relative;
+  width: fit-content;
+  min-width: min(220px, 100%);
+  max-width: 100%;
+}
+.tx-markdown-editor .md-table-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--_border);
+  border-radius: 10px;
+  cursor: text;
+}
+.tx-markdown-editor .md-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.tx-markdown-editor .md-table :is(th, td) {
+  /* Cells must not inherit the editor's break-anywhere wrapping, so wide tables scroll sideways. */
+  overflow-wrap: normal;
+  word-break: normal;
+  box-sizing: border-box;
+  height: 38px;
+  min-width: 64px;
+  padding: 8px 14px;
+  text-align: left;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.tx-markdown-editor .md-table td {
+  border-top: 1px solid var(--_border);
+}
+.tx-markdown-editor .md-table th {
+  background: var(--_raised);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-table tbody tr:hover td {
+  background: var(--_raised);
+}
+.tx-markdown-editor .md-table .md-marked.md-marked {
+  background: var(--_tint);
+}
+.tx-markdown-editor .md-table .md-marked-danger.md-marked-danger {
+  background: var(--_danger-tint);
+}
+.tx-markdown-editor .md-table-wrap [data-align='center'] {
+  text-align: center;
+}
+.tx-markdown-editor .md-table-wrap [data-align='right'] {
+  text-align: right;
+}
+.tx-markdown-editor .md-table .md-follow {
+  cursor: text;
+}
+.tx-markdown-editor .md-cell-editor {
+  position: absolute;
+  /* A long text covers the plus signs. */
+  z-index: 2;
+  box-sizing: border-box;
+  width: max-content;
+  padding: 9px 14px 8px;
+  border-radius: 6px;
+  background: var(--_background);
+  box-shadow:
+    0 0 0 2px var(--_accent),
+    0 3px 12px light-dark(#1f232820, #0006);
+  font-variant-numeric: tabular-nums;
+}
+.tx-markdown-editor .md-cell-header {
+  padding-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tx-markdown-editor .md-table-box > :is(.md-handle, .md-add) {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--_border);
+  background: var(--_background);
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-table-box > :is(.md-handle, .md-add)::after {
+  /* A larger place to press. */
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.tx-markdown-editor .md-table-box > :is(.md-handle, .md-add):is(:hover, :focus-visible, [aria-expanded='true']) {
+  border-color: var(--_accent);
+  background: var(--_accent);
+  color: var(--_background);
+}
+.tx-markdown-editor .md-table-box > :is(.md-handle, .md-add, .md-edit-text) {
+  visibility: hidden;
+}
+.tx-markdown-editor .md-table-box:is(:hover, :focus-within) > :is(.md-add, .md-edit-text),
+.tx-markdown-editor .md-table-wrap:has(.md-menu) > .md-table-box > .md-handle,
+.tx-markdown-editor .md-has-handles:is(:hover, :focus-within) > .md-handle {
+  visibility: visible;
+}
+.tx-markdown-editor .md-table-box > .md-handle {
+  z-index: 3;
+  border-radius: 9px;
+}
+.tx-markdown-editor .md-handle-column {
+  top: 0;
+  width: 30px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+}
+.tx-markdown-editor .md-handle-row {
+  left: 0;
+  width: 18px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+}
+.tx-markdown-editor .md-handle-row::before {
+  rotate: 90deg;
+}
+.tx-markdown-editor .md-table-box > .md-add {
+  z-index: 1;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.tx-markdown-editor .md-add-row {
+  bottom: -14px;
+  left: calc(50% - 11px);
+}
+.tx-markdown-editor .md-add-column {
+  top: calc(50% - 11px);
+  right: -14px;
+}
+/* It is on the empty line below the table. Without one, the table makes room for it. */
+.tx-markdown-editor .md-table-wrap:not(.md-room) {
+  padding-bottom: 28px;
+}
+.tx-markdown-editor .md-table-box > .md-edit-text {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  height: 22px;
+  padding: 0 8px;
+  color: var(--_muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.tx-markdown-editor :is(.md-edit-text, .md-properties-foot button):hover {
+  background: var(--_hover);
+  color: var(--_text);
+}
+.tx-markdown-editor .cm-line.md-table-line {
+  font: 13px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .cm-line.md-table-header {
+  font-weight: 600;
+}
+.tx-markdown-editor .cm-line.md-table-divider,
+.tx-markdown-editor .md-table-pipe {
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-footnote-ref {
+  /* Line-height 0 keeps the superscript from growing its line. */
+  vertical-align: super;
+  font-size: 0.75em;
+  line-height: 0;
+  color: var(--_muted);
+}
+.tx-markdown-editor .cm-line.md-footnote-def {
+  background: linear-gradient(var(--_border), var(--_border)) var(--line-padding) 0 / 2px
+    100% no-repeat;
+  padding-left: calc(var(--line-padding) + 12px);
+  font-size: 13px;
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-footnote-label {
+  font-weight: 500;
+}
+.tx-markdown-editor .md-property-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--_border);
+  border-radius: 12px;
+  background: var(--_raised);
+}
+.tx-markdown-editor .md-property {
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 6px 10px 7px;
+  border-radius: 7px;
+  cursor: text;
+}
+.tx-markdown-editor .md-property[data-wide='true'] {
+  grid-column: span 2;
+}
+.tx-markdown-editor .md-property[data-wide='full'] {
+  grid-column: 1 / -1;
+}
+.tx-markdown-editor .md-property:hover {
+  background: var(--_hover);
+}
+.tx-markdown-editor .md-property:is(:focus-within, :has([aria-expanded='true'])) {
+  background: var(--_background);
+  box-shadow: 0 0 0 1.5px var(--_accent);
+}
+.tx-markdown-editor .md-property > :is(.md-property-name, .md-property-rename) {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--_muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: left;
+}
+.tx-markdown-editor .md-property > .md-property-name:empty {
+  display: none;
+}
+.tx-markdown-editor .md-property > .md-property-name:disabled {
+  cursor: default;
+}
+.tx-markdown-editor .md-property > .md-property-name:enabled:hover {
+  color: var(--_text);
+}
+.tx-markdown-editor .md-property:focus-within > :is(.md-property-name, .md-property-rename) {
+  color: var(--_accent);
+}
+.tx-markdown-editor .md-property > .md-property-rename {
+  width: 100%;
+  height: 18px;
+}
+.tx-markdown-editor .md-property > .md-property-rename[aria-invalid='true'] {
+  color: var(--_danger);
+}
+/* The arrow that says that a name has a menu. */
+.tx-markdown-editor .md-property > button.md-property-name:enabled::after {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin: 0 3px 3px 7px;
+  border: solid;
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+  opacity: 0;
+}
+.tx-markdown-editor .md-property:is(:hover, :focus-within) > button.md-property-name:enabled::after,
+.tx-markdown-editor .md-property > button.md-property-name[aria-expanded='true']::after {
+  opacity: 1;
+}
+.tx-markdown-editor .md-property-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  min-height: 22px;
+  font-size: 14.5px;
+  line-height: 22px;
+}
+.tx-markdown-editor .md-property-value > .md-field {
+  flex: 1;
+}
+.tx-markdown-editor .md-property > .md-property-new,
+.tx-markdown-editor .md-property-date-input {
+  width: 100%;
+  height: 22px;
+  font-size: 14.5px;
+}
+/* The day as people write it, until the field is in use. */
+.tx-markdown-editor .md-property-date {
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+}
+.tx-markdown-editor .md-property-date > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+.tx-markdown-editor .md-property-date > input:focus {
+  opacity: 1;
+}
+.tx-markdown-editor .md-property-date > input:focus + span {
+  visibility: hidden;
+}
+.tx-markdown-editor .md-property-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.tx-markdown-editor .md-property-checkbox > input {
+  appearance: none;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 8px 8px, #fff 5.5px, transparent 6.5px),
+    color-mix(in srgb, var(--_text) 25%, transparent);
+  cursor: inherit;
+}
+.tx-markdown-editor .md-property-checkbox > input:checked {
+  background:
+    radial-gradient(circle at 20px 8px, var(--_background) 5.5px, transparent 6.5px),
+    var(--_accent);
+}
+.tx-markdown-editor .md-property-items {
+  display: contents;
+}
+.tx-markdown-editor .md-property-item {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--_tint);
+  font-size: 13.5px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-property-item > button {
+  align-self: stretch;
+  margin-right: -6px;
+  padding: 0 5px;
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-property-item > button:hover {
+  color: var(--_danger);
+}
+.tx-markdown-editor .md-property-value > .md-property-new-item {
+  flex: 1;
+  min-width: 60px;
+}
+.tx-markdown-editor .md-property:not(:hover, :focus-within) .md-property-new-item::placeholder {
+  color: transparent;
+}
+.tx-markdown-editor .md-property-value > .md-property-yaml {
+  flex: 1;
+  color: var(--_muted);
+  font: 13px/1.6 var(--_code-font);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-property-value > .md-property-pairs {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-property-key {
+  margin-right: 6px;
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-properties-foot {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+.tx-markdown-editor .md-properties-foot button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--_muted);
+  font-size: 13px;
+}
+.tx-markdown-editor .md-properties-foot .md-icon-plus::before {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.tx-markdown-editor .md-properties-foot button:last-child {
+  margin-left: auto;
+}
+/* The width is the editor's, which can be in a narrow part of a wide page. */
+@container (max-width: 560px) {
+  .tx-markdown-editor .md-property-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 6px;
+  }
+  .tx-markdown-editor .md-property.md-property:not([hidden]) {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: start;
+    min-height: 0;
+    padding: 6px 8px;
+  }
+  .tx-markdown-editor .md-property > :is(.md-property-name, .md-property-rename) {
+    font-size: 14px;
+    line-height: 22px;
+  }
+  .tx-markdown-editor .md-property-value {
+    grid-column: 2;
+  }
+  .tx-markdown-editor .md-property .md-property-new-item.md-property-new-item::placeholder {
+    /* It is often alone on its line, which would look empty. */
+    color: var(--_faint);
+  }
+  .tx-markdown-editor .md-table :is(th, td) {
+    min-width: 44px;
+    padding: 8px 9px;
+  }
+  .tx-markdown-editor .md-cell-editor {
+    padding: 9px 9px 8px;
+  }
+}
+/* A finger needs more room, and has nothing to point with. */
+@media (pointer: coarse) {
+  .tx-markdown-editor :is(.md-table-wrap, .md-properties) :is(input, textarea, .md-field, .md-property-value) {
+    /* Below this, a phone zooms in on a field. */
+    font-size: 16px;
+  }
+  .tx-markdown-editor .md-menu button {
+    height: 40px;
+  }
+  .tx-markdown-editor .md-menu kbd {
+    display: none;
+  }
+  .tx-markdown-editor .md-property-item {
+    min-height: 28px;
+  }
+  .tx-markdown-editor .md-property-item > button {
+    padding: 0 9px;
+  }
+  .tx-markdown-editor .md-property > button.md-property-name:enabled::after {
+    opacity: 0.7;
+  }
+}
+.tx-markdown-editor .cm-line.md-frontmatter {
+  font: 13px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+}
+.tx-markdown-editor .md-frontmatter-key {
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-frontmatter-mark {
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-html,
+.tx-markdown-editor .cm-line.md-html-block,
+.tx-markdown-editor .cm-line.md-linkdef {
+  font: 12px/1.7 var(--_code-font);
+  font-variant-ligatures: none;
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-link,
+.tx-markdown-editor .md-link-url,
+.tx-markdown-editor .md-wiki {
+  color: var(--_accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tx-markdown-editor .cm-line.md-quote {
+  background: linear-gradient(var(--_border), var(--_border)) var(--line-padding) 0 / 2px 100%
+    no-repeat;
+  padding-left: calc(var(--line-padding) + 16px);
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-image {
+  /* A block image would push CodeMirror's caret buffers onto empty lines above and below it. */
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: 100%;
+  margin: 8px 0;
+  border: 1px solid var(--_border);
+  border-radius: 6px;
+}
+.tx-markdown-editor .md-image-below {
+  /* Full width puts the image on its own visual line; inline-block keeps the caret buffers on the
+     image's line, for the same reason as .md-image. */
+  display: inline-block;
+  width: 100%;
+  vertical-align: bottom;
+}
+.tx-markdown-editor .md-link-mark {
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-follow {
+  cursor: pointer;
+}
+.tx-markdown-editor[data-alt] .md-follow {
+  cursor: text;
+}
+.tx-markdown-editor .md-wiki-missing {
+  color: var(--_danger);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.tx-markdown-editor .md-embed {
+  /* Inline-block for the same caret-buffer reason as .md-image. */
+  display: inline-block;
+  vertical-align: bottom;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--_border);
+  border-radius: 6px;
+  background: var(--_panel);
+  font-size: 13px;
+  white-space: normal;
+}
+.tx-markdown-editor .md-embed-live {
+  /* Inline-block for the same caret-buffer reason as .md-image. */
+  display: inline-block;
+  vertical-align: bottom;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+  /* What the application draws lays out as ordinary page content, not as editor text. */
+  white-space: normal;
+  font-family: var(--_font);
+  cursor: auto;
+}
+.tx-markdown-editor .md-link-external::after {
+  content: '';
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-left: 0.2em;
+  vertical-align: 0;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.tx-markdown-editor .md-embed-placeholder {
+  border: 1px dashed var(--_border);
+}
+.tx-markdown-editor .md-embed-missing {
+  border: 1px dashed var(--_danger);
+  background: color-mix(in srgb, var(--_danger) 10%, transparent);
+}
+.tx-markdown-editor .md-embed-label {
+  display: block;
+  color: var(--_faint);
+  font: 10px var(--_code-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tx-markdown-editor .md-embed-missing .md-embed-label {
+  color: var(--_text);
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.tx-markdown-editor .md-embed-line {
+  display: block;
+  color: var(--_muted);
+}
+.tx-markdown-editor .md-list-marker {
+  display: inline-block;
+  min-width: 16px;
+  color: var(--_muted);
+}
+.tx-markdown-editor .cm-cursor {
+  border-left-color: var(--_text) !important;
+}
+.tx-markdown-editor .cm-selectionBackground,
+.tx-markdown-editor.cm-focused .cm-selectionBackground {
+  background: var(--_selection) !important;
+}
+.tx-markdown-editor .cm-selectionLayer {
+  /* The translucent selection must remain visible over opaque inline-code backgrounds. */
+  z-index: 1 !important;
+  /* Raised above the text, the layer would otherwise take clicks meant for selected text. */
+  pointer-events: none;
+}
+.tx-markdown-editor .cm-content ::selection {
+  background: var(--_selection);
+}
+.tx-markdown-editor .md-task-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 0 3px 0 0;
+  vertical-align: middle;
+  accent-color: var(--_accent);
+  cursor: pointer;
+}
+.tx-markdown-editor .md-task-checkbox:focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}

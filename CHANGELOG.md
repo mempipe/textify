@@ -12,6 +12,7 @@ The first version in this repository. It was imported from a prototype, and noth
 - Text pages shared between the buffer and the syntax. Reads are several times faster than with 0.4's shared storage. An open document uses 4 to 16% less memory, except Markdown in WebAssembly, which uses about the same now that it reads frontmatter. Most edits take a little longer. The [baseline](benchmarks/results/2026-12-17.md) has the numbers from before frontmatter, including the cases where 0.4's separate rope is still faster.
 - All of CommonMark, with GFM's tables, task lists and strikethrough. It also reads footnotes, and Obsidian's wiki links and embeds. Any other `[text]` is a link. The [README](README.md#markdown) lists the other differences.
 - WebAssembly modules with JavaScript wrappers. An editor session gives the tokens and errors in a range, the syntax at a position and the syntax tree, whole or for a range, without a second parser. After an edit it gives the ranges to read again, for applications that keep tokens for the whole text. `openVersions` gives versions of a text that never change.
+- A Markdown editor with Live Preview for CodeMirror, in [`textify-codemirror`](packages/textify-codemirror/README.md). The JavaScript package now has type definitions for TypeScript.
 - Plain-text collaboration through Yrs, in the optional `textify-yrs` crate.
 - The license is now `AGPL-3.0-only`. Earlier commits were released under MIT, and stay available under it.
 

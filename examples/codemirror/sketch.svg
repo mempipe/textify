@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 90" width="320" height="90">
+  <rect width="320" height="90" fill="#eef3f8"/>
+  <g fill="none" stroke="#0b62c4" stroke-width="2">
+    <rect x="16" y="26" width="76" height="38" rx="6"/>
+    <rect x="122" y="26" width="76" height="38" rx="6"/>
+    <rect x="228" y="26" width="76" height="38" rx="6"/>
+    <path d="M92 45h28m-6-5 6 5-6 5M198 45h28m-6-5 6 5-6 5"/>
+  </g>
+  <g fill="#1f2328" font-family="system-ui, sans-serif" font-size="13" text-anchor="middle">
+    <text x="54" y="50">Design</text>
+    <text x="160" y="50">Review</text>
+    <text x="266" y="50">Launch</text>
+  </g>
+</svg>
