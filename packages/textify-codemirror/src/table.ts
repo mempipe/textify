@@ -160,7 +160,9 @@ export const activeCell = StateField.define<Cell | null>({
       if (effect.is(backInBlock) && effect.value !== null)
         return cellBelow(tr.state, tr.newSelection.main.head, effect.value)
     }
-    if (tr.reconfigured || tr.state.field(userPlace) !== 'block') return null
+    if (tr.state.field(userPlace) !== 'block') return null
+    // Tables may not be drawn any more.
+    if (tr.reconfigured && value && !tableAt(tr.state, value.table)) return null
     if (tr.selection) return cellAt(tr.state, tr.selection.main.head, value)
     return value && tr.docChanged && !tr.isUserEvent(TYPING) ? followCell(value, tr) : value
   },
@@ -173,7 +175,7 @@ export const undoPlace = invertedEffects.of(({ docChanged, effects, changes, sta
   const own = effects.filter((effect) => effect.is(backInBlock))
   if (own.length) return StateEffect.mapEffects(own, changes.invertedDesc)
   if (startState.field(userPlace) !== 'block') return []
-  const cell = startState.field(activeCell, false)
+  const cell = startState.field(activeCell)
   const table = cell && tableAt(startState, cell.table)
   return [
     backInBlock.of(table ? readGrid(startState, table).rows[0].slots[cell.column].from : null),

@@ -77,7 +77,7 @@ also sets the caret, as typing does.
 - **No deletion changes a block through its hidden lines.** It would join text to a line that nobody
   sees, or make the text below a table a row of it. The key goes into the block instead: into a cell, a
   property, or the line that was hidden. That holds for every command that deletes, and with more than
-  one caret.
+  one caret. A selection is deleted, and an empty line stays between a table and the text below it.
 - **Alt with an arrow key can move a line into such a block**, as in plain text. The Markdown shows at
   once, and the same key moves the line on and out of it.
 - **Marks in a line can still be hidden at the first key.** Typing at the start of an opened note goes

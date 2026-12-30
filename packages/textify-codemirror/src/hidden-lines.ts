@@ -7,6 +7,7 @@ import {
   type Transaction,
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
+import { lines } from './change'
 import type { MarkdownHost } from './host'
 import {
   blockAt,
@@ -81,7 +82,7 @@ export const lineHider = (host: MarkdownHost) =>
       tr.selection ||
       tr.reconfigured ||
       refreshed(tr) ||
-      tr.state.field(activeCell) !== tr.startState.field(activeCell, false)
+      tr.state.field(activeCell) !== tr.startState.field(activeCell)
         ? hiddenLines(tr.state, host)
         : value,
     provide: (field) => EditorView.decorations.from(field),
@@ -164,36 +165,42 @@ export const uncoverCaret = [
 ]
 
 /**
- * Goes into a block with hidden lines, instead of removing a line break that the block needs. That
- * would join text to a line that nobody sees, or make the text below a table a part of it.
+ * Keeps a block whole when a deletion beside its hidden lines would join text to it. A key goes into
+ * the block instead. A selection goes, and leaves an empty line below a table.
  */
-export const deleteIntoBlock = EditorState.transactionFilter.of((tr) => {
+export const keepBlocks = EditorState.transactionFilter.of((tr) => {
   if (!tr.isUserEvent('delete')) return tr
   const { startState: state, changes } = tr
   const { doc } = state
-  let target: number | undefined
   /** Whether the block is another one afterwards, or a drawn one gets the caret. */
   const harms = (block: SyntaxNode) => {
     const from = changes.mapPos(block.from, 1)
     const to = changes.mapPos(endOf(block), -1)
     const next = blocksOf(tr.state).find((next) => next.from === from)
-    if (next?.kind !== block.kind || endOf(next) !== to) return true
+    if (next?.kind !== block.kind || endOf(next) !== to || !canHide(tr.state, next)) return true
     const { head } = tr.newSelection.main
     return from <= head && head <= to && blockAt(state, block.from) !== undefined
   }
+  let found: { block: SyntaxNode; above: boolean } | undefined
   changes.iterChangedRanges((from, to) => {
-    if (target !== undefined || doc.lineAt(from).number === doc.lineAt(to).number) return
+    if (found || doc.lineAt(from).number === doc.lineAt(to).number) return
+    // Blank lines between the two can be what keeps other text out of the block.
+    let [start, end] = [from, to]
+    while (/\s/.test(doc.sliceString(start - 1, start))) start--
+    while (/\s/.test(doc.sliceString(end, end + 1))) end++
     const block = blocksOf(state).find(
       (block) =>
-        // An empty line beside it can be what keeps other text out of it.
-        doc.lineAt(block.from).from <= to + 1 &&
-        from <= endOf(block) + 1 &&
-        isConcealed(state, block) &&
-        harms(block),
+        block.from <= end && start <= endOf(block) && isConcealed(state, block) && harms(block),
     )
-    if (block) target = endOf(block) <= from ? endOf(block) : block.from
+    if (block) found = { block, above: endOf(block) <= from }
   })
-  if (target === undefined) return tr
+  if (!found) return tr
+  const { block, above } = found
+  const target = above ? endOf(block) : block.from
+  if (state.selection.ranges.some(({ empty }) => !empty)) {
+    const change = { from: changes.mapPos(target, -1), insert: lines('\n') }
+    return above ? [tr, { changes: change, sequential: true }] : tr
+  }
   const place = blockAt(state, target) ? { effects: inBlock.of(null) } : { userEvent: 'select' }
   return { selection: { anchor: target }, scrollIntoView: true, ...place }
 })

@@ -511,15 +511,48 @@ test('the empty line below a table stays, or the next text would be a row', asyn
     const { head } = view.state.selection.main
     view.dispatch({ changes: { from: head - 1, to: head }, userEvent: 'delete.line' })
   }
-  for (const run of [deleteCharForward, deleteCharBackward, deleteLine]) {
-    const { view, at } = setup()
-    const doc = view.state.doc.toString()
+  for (const [run, after, caret] of [
+    [deleteCharForward, '\n\nAfter', 1],
+    [deleteCharBackward, '\n\nAfter', 1],
+    [deleteLine, '\n\nAfter', 1],
+    [deleteCharForward, '\n  \nAfter', 3],
+    [deleteCharBackward, '\n  \nAfter', 4],
+  ] as const) {
+    const { view, at } = setup(TABLE, '', after)
     view.focus()
-    view.dispatch({ selection: { anchor: doc.indexOf('\n\nAfter') + 1 }, userEvent: 'select' })
+    view.dispatch({ selection: { anchor: TABLE.length + caret }, userEvent: 'select' })
     run(view)
     await Promise.resolve()
-    expect([view.state.doc.toString(), at()]).toEqual([doc, [2, 1]])
+    expect([view.state.doc.toString(), at()]).toEqual([TABLE + after, [2, 1]])
   }
+})
+
+test('a selection below a table goes, and an empty line stays', () => {
+  const { view } = setup(TABLE, '', '\n\nText\n\nAfter')
+  const anchor = TABLE.length + 1
+  view.dispatch({ selection: { anchor, head: anchor + 7 }, userEvent: 'select' })
+  deleteCharBackward(view)
+  expect(view.state.doc.toString()).toBe(`${TABLE}\n\nAfter`)
+  undo(view)
+  expect(view.state.doc.toString()).toBe(`${TABLE}\n\nText\n\nAfter`)
+})
+
+test('undo in plain Markdown goes back to the cell, also in Live Preview', async () => {
+  const parent = document.body.appendChild(document.createElement('div'))
+  const { view, setMode } = createEditor(parent, '| A | B | C |\n| - | - | - |\n| x |')
+  views.push(view)
+  const cell = view.dom.querySelector("[data-row='1'][data-column='1']")!
+  cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  const area = document.activeElement as HTMLTextAreaElement
+  area.value = 'q'
+  area.dispatchEvent(new Event('input', { bubbles: true }))
+  setMode(false)
+  view.focus()
+  undo(view)
+  setMode(true)
+  await Promise.resolve()
+  expect(document.activeElement!.closest('.md-cell-editor')).not.toBeNull()
+  expect(view.dom.querySelector<HTMLElement>('.md-active')!.dataset.column).toBe('1')
 })
 
 test('undo of a table edited as text shows its text', async () => {

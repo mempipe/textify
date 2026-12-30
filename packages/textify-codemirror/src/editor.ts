@@ -3,8 +3,8 @@ import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, scrollPastEnd } from '@codemirror/view'
 import { type TableMode, tableMode, userPlace } from './caret'
 import {
-  deleteIntoBlock,
   hiddenLineKeys,
+  keepBlocks,
   lineHider,
   refreshEffect,
   uncoverCaret,
@@ -49,11 +49,9 @@ export function markdownEditor(
   const live = [
     preview(host),
     altCursor,
-    activeCell,
-    undoPlace,
     lineHider(host),
     hiddenLineKeys,
-    deleteIntoBlock,
+    keepBlocks,
     uncoverCaret,
     pointerAnchor,
     EditorView.editorAttributes.of({ class: 'live-preview' }),
@@ -61,7 +59,10 @@ export function markdownEditor(
   const extensions: Extension = [
     markdownSyntax(module),
     typing,
+    // Plain Markdown has them too, for an undo there of a change in a cell.
     userPlace,
+    activeCell,
+    undoPlace,
     tableModes.of(tableMode.of(tables)),
     ownHistory ? [history(), keymap.of(historyKeymap)] : [],
     keymap.of(defaultKeymap),
