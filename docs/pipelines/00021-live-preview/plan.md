@@ -22,8 +22,8 @@ These were done once, and no test keeps them.
 errors in the console:
 
 - the caret in bold text and in code, and a ticked task
-- a table: typing in cells, its keys and menus, undo, a cell with a long text, and that nothing on the
-  page moves when a cell is entered
+- a table: typing in cells, letter by letter at any place, its keys and menus, undo, a cell with a
+  long text, and that nothing on the page moves when a cell is entered
 - properties: each type, changing one, picking a day, renaming, adding, removing and undo
 - a click on a wiki link and on a heading's link
 - the arrow keys through a table, a code block and an image, down and back up
@@ -33,6 +33,8 @@ errors in the console:
 - frontmatter's colors, light and dark, also on a line typed into it
 - both with the arrow keys, in and out again, in a narrow editor, and with taps on an emulated iPhone
 - a table wider than the note: the cell in use comes into sight, and the handles stay there
+- another person's changes around the cell and in its row, its columns and its text
+- keys in a note that was only opened, with a form at its top
 - the README's first example without a `host`. It asked the network for nothing.
 
 **Shared text:** two editors with `y-codemirror.next` shared one note through 3,000 random edits
@@ -40,8 +42,9 @@ and undos. Both always had the same text, and looked the same as an editor that 
 
 **Properties and tables:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and
 `js-yaml` 4.3.2 read the same values as the form. Two editors with `y-codemirror.next` shared a note
-through five runs of 1,500 steps, with 1,774 actions from the menus. Both editors always had the same
-text, and the forms and tables that were kept through the edits looked the same as new ones.
+through five runs of 1,500 steps, with 1,804 actions from the menus. Both editors always had the same
+text, and the forms and tables that were kept through the edits looked the same as new ones. That
+library's undo kept the cell and the form that it was used in.
 
 **Real notes:** 14,122 sections of Markdown files were drawn in both editors, and 41 differ. Those
 we looked at are the differences in [D6](spec.md).

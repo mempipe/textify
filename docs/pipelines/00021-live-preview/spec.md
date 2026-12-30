@@ -65,6 +65,11 @@ moves the caret or types. In the existing editor any change of the text counted,
 opened when another person typed, or when a click ticked a task. Now a change counts only if it
 also sets the caret, as typing does.
 
+- **The same caret again is not a move**, unless the user made it. An undo sets the caret that it
+  found, and the undo of a library for shared text does so without saying what it is.
+- **No key acts on text that a form or a table covers.** When the text of a note that was only opened
+  gets the focus, the caret goes to the first line that shows. Without one, the block shows its text.
+
 ### D6 — Where it differs from the existing editor
 
 Proposed: awaiting operator approval.
@@ -83,7 +88,7 @@ These are the editor's own:
 - **A card for an embedded page** shows the page's text or its path. It said where to open the
   page in the application, which only that application can say.
 
-All the existing tests pass except these five, which had to change:
+All the existing tests pass except these six, which had to change:
 
 | Test | Why |
 | --- | --- |
@@ -92,6 +97,7 @@ All the existing tests pass except these five, which had to change:
 | A table with wiki links in its cells: the row with `[see [[A]]](address)` | the wiki link wins |
 | A wiki link inside a Markdown link | the same, so it now expects the wiki link |
 | A link in a table opens on a click | the click edits the cell, and one with a key opens the link |
+| A freshly opened note shows formatted | it sets the caret where it is, which now has to say that it is the user's |
 
 One line in another test looked at Lezer's own tree, and is gone. Names and comments that named
 the application are neutral now.
@@ -125,12 +131,13 @@ Proposed: awaiting operator approval.
   value again: `[Draft]` for a list, `"true"` for a text. An empty value has no type to keep, so it is
   text. A date needs a day, so a text stays until someone picks one.
 - **What the form can't edit, it shows as YAML.** Of 743 notes with frontmatter that we looked at,
-  735 have nothing like that.
+  735 have nothing like that. Names below a name are shown without their marks, when each has only a
+  text.
 - **Left out:** moving a property, names and items suggested by the application, and a
   way to add frontmatter to a note that has none.
 
-Undoing a change made in the form sets the caret that the change found. That no longer counts as
-the user's own caret in [D5](#d5--only-the-users-own-caret-opens-markdown), or the form would close.
+Undoing a change made in the form sets the caret that the change found. That isn't the user's own
+caret in [D5](#d5--only-the-users-own-caret-opens-markdown), or the form would close.
 
 ### D9 — A table is edited in its cells
 
@@ -145,8 +152,9 @@ Proposed: awaiting operator approval.
   again from what is drawn could lose cells that a row has too many of, or what another person
   typed. A row that has no pipe at its ends gets them when a cell there changes, because text such
   as `- x` would otherwise make it a list.
-- **The cell in use follows the changes of others.** It is kept as a place in the text. When it is
-  taken away, editing ends.
+- **The cell in use follows the changes of others.** It is kept as a place in the text. So a menu
+  changes only the text that it moves, adds or takes away, and never the cells beside it. When the
+  cell is taken away, or is the one that moves, editing ends.
 - **An arrow key goes into a cell**, and into a field of the properties, and not into the text.
 - **A click on a link edits its cell.** Many cells hold only a link, and would have no other place to
   click. Ctrl or Command opens it. On a touch screen, it can't be opened from the table.

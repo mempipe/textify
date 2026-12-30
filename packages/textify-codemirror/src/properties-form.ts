@@ -9,6 +9,7 @@ import {
   entrances,
   isFocused,
   isMenuKey,
+  isMenuOpen,
   leave,
   type MenuGroup,
   noteKeys,
@@ -81,14 +82,6 @@ const showDate = (text: string) =>
     year: 'numeric',
     timeZone: 'UTC',
   })
-
-/** The names and values below a name, if each is a text on its own line. */
-function pairsOf(source: string) {
-  const pair = /^( +)([^\s:#'"-][^:#]*): +([^\s#&*!|>[{'"].*)$/
-  const pairs = source.split('\n').map((line) => pair.exec(line))
-  const simple = pairs.every((pair) => pair && pair[1] === pairs[0]![1] && !/ #|: /.test(pair[3]))
-  return simple ? pairs.map((pair) => [pair![2], pair![3]]) : null
-}
 
 const TYPES: [Type, string][] = [
   ['text', 'Text'],
@@ -318,10 +311,11 @@ class Row {
     this.use(code)
     code.setAttribute('aria-label', `${this.property.name || 'Property'}, edit as text`)
     this.sync = () => {
-      const pairs = pairsOf(this.content)
+      const { value } = this.property
+      const pairs = value.kind === 'yaml' && value.pairs
       code.className = pairs ? 'md-property-pairs' : 'md-property-yaml'
       code.textContent = pairs ? '' : this.content
-      for (const [name, text] of pairs ?? []) {
+      for (const [name, text] of pairs || []) {
         const pair = element(code, 'span')
         element(pair, 'span', 'md-property-key', name)
         pair.append(text)
@@ -485,7 +479,8 @@ class Form {
     }
     const { activeElement } = this.dom.getRootNode() as Document | ShadowRoot
     // Leaving a field can change it, and closes a menu.
-    if (this.dom.contains(activeElement)) (activeElement as HTMLElement).blur()
+    if (this.dom.contains(activeElement) && !isMenuOpen(this.dom))
+      (activeElement as HTMLElement).blur()
     queueMicrotask(open)
   }
 
@@ -540,7 +535,7 @@ class Form {
     }
     const out = (forward: boolean) => {
       const { frontmatter } = noteOf(view.state)
-      return leave(view, { from: frontmatter!.from, to: endOf(frontmatter!) }, forward)
+      return leave(view, this.dom, { from: frontmatter!.from, to: endOf(frontmatter!) }, forward)
     }
     const index = this.rows.findIndex(({ dom }) => dom.contains(event.target as Node))
     let done = false

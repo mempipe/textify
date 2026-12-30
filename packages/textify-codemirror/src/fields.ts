@@ -1,5 +1,6 @@
-import type { EditorState, StateEffect } from '@codemirror/state'
+import { ChangeSet, type EditorState, type StateEffect } from '@codemirror/state'
 import { type EditorView, runScopeHandlers } from '@codemirror/view'
+import { difference } from './change'
 
 /** What a drawn block does when an arrow key enters it from the line above or below. */
 export const entrances = new WeakMap<Element, (forward: boolean) => void>()
@@ -54,7 +55,13 @@ export function textField(parent: HTMLElement, multiline: boolean, write: (text:
   area.rows = 1
   let writing = false
   const set = (text: string) => {
-    if (area.value !== text) area.value = text
+    const { value, selectionStart, selectionEnd } = area
+    if (value !== text) {
+      area.value = text
+      // Another person can change the text, and the caret stays at its letter.
+      const change = ChangeSet.of(difference(value, text), value.length)
+      area.setSelectionRange(change.mapPos(selectionStart), change.mapPos(selectionEnd))
+    }
     box.dataset.text = text
   }
   area.addEventListener('input', () => {
@@ -84,13 +91,23 @@ export function atEdge(field: Element, key: string) {
   return start === end && start === (key === 'ArrowUp' || key === 'ArrowLeft' ? 0 : value.length)
 }
 
-/** Puts the caret on the line after a drawn block, or before it. Returns whether there is one. */
+/**
+ * Goes on after a drawn block or before it: into the block that is drawn there, or with the caret on
+ * the line. Returns whether there is one.
+ */
 export function leave(
   view: EditorView,
+  block: HTMLElement,
   { from, to }: { from: number; to: number },
   forward: boolean,
   effects: StateEffect<unknown>[] = [],
 ) {
+  const next = forward ? block.nextElementSibling : block.previousElementSibling
+  const enter = next && entrances.get(next)
+  if (enter) {
+    enter(forward)
+    return true
+  }
   const anchor = forward ? to + 1 : from - 1
   if (anchor < 0 || anchor > view.state.doc.length) return false
   view.dispatch({ selection: { anchor }, effects, scrollIntoView: true, userEvent: 'select' })
@@ -173,7 +190,6 @@ export function openMenu(
   const open = menus.get(block)
   open?.close(open.trigger === trigger)
   if (open?.trigger === trigger) return
-  const page = block.ownerDocument
   const root = block.getRootNode() as Document | ShadowRoot
   const previous = open?.previous ?? root.activeElement
   const menu = element(block, 'div', 'md-menu')
@@ -183,7 +199,6 @@ export function openMenu(
 
   const close = (goBack = false) => {
     menus.delete(block)
-    page.removeEventListener('mousedown', outside, true)
     trigger.setAttribute('aria-expanded', 'false')
     point?.(null)
     menu.remove()
@@ -192,12 +207,9 @@ export function openMenu(
     else if (previous instanceof HTMLElement && block.contains(previous)) previous.focus()
     else view.focus()
   }
-  const outside = (event: Event) => {
-    const path = event.composedPath()
-    if (!path.includes(menu) && !path.includes(trigger)) close()
-  }
   menus.set(block, { trigger, previous, close })
-  page.addEventListener('mousedown', outside, true)
+  // A menu always has the focus. A press on its button leaves it there, and closes the menu itself.
+  onLeave(menu, close)
   trigger.setAttribute('aria-expanded', 'true')
 
   for (const { title, items } of groups) {

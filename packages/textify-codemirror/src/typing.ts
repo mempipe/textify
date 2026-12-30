@@ -33,6 +33,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
+import { lines } from './change'
 import { childrenOf, eachChild, isFence, isNewBullet, noteOf, type SyntaxNode } from './syntax'
 
 /** A quote or a list item that the caret is in. Its columns are those of its mark's line. */
@@ -166,6 +167,7 @@ function hasBlankLines(doc: Text, list: SyntaxNode) {
  * item instead. Returns false outside them, so bind your own Enter after it.
  */
 export const insertNewlineContinueMarkup: StateCommand = ({ state, dispatch }) => {
+  if (state.readOnly) return false
   const { doc } = state
   let handled = true
   const changes = state.changeByRange((range) => {
@@ -207,7 +209,7 @@ export const insertNewlineContinueMarkup: StateCommand = ({ state, dispatch }) =
       const insert = blankLine(levels, line)
       return {
         range: EditorSelection.cursor(pos + insert.length + 1),
-        changes: { from: line.from, insert: insert + state.lineBreak },
+        changes: { from: line.from, insert: lines(`${insert}\n`) },
       }
     }
     if (!inner.item && empty && above) {
@@ -236,8 +238,8 @@ export const insertNewlineContinueMarkup: StateCommand = ({ state, dispatch }) =
     let from = pos
     while (from > line.from && /\s/.test(line.text[from - line.from - 1])) from--
     if (inner.list && hasBlankLines(doc, inner.list))
-      insert = blankLine(levels, line) + state.lineBreak + insert
-    changes.push({ from, to: pos, insert: state.lineBreak + insert })
+      insert = `${blankLine(levels, line)}\n${insert}`
+    changes.push({ from, to: pos, insert: lines(`\n${insert}`) })
     return { range: EditorSelection.cursor(from + insert.length + 1), changes }
   })
   if (handled) dispatch(state.update(changes, { scrollIntoView: true, userEvent: 'input' }))
@@ -246,9 +248,10 @@ export const insertNewlineContinueMarkup: StateCommand = ({ state, dispatch }) =
 
 /**
  * Removes the mark before the caret. An item's mark first becomes spaces, so that the line stays in
- * the item above. Returns false when there is no mark, so bind your own Backspace after it.
+ * the item above. Returns false when there is no mark.
  */
-export const deleteMarkupBackward: StateCommand = ({ state, dispatch }) => {
+const deleteMarkupBackward: StateCommand = ({ state, dispatch }) => {
+  if (state.readOnly) return false
   const { doc } = state
   let handled = true
   const changes = state.changeByRange((range) => {
@@ -305,7 +308,7 @@ const pasteLink = EditorView.domEventHandlers({
   paste(event, view) {
     const { from, to, empty } = view.state.selection.main
     const text = event.clipboardData?.getData('text/plain')
-    if (empty || !text || !/^(?:https?:\/\/|mailto:|xmpp:|www\.)\S*$/.test(text)) return false
+    if (view.state.readOnly || empty || !text || !/^(?:https?:\/\/|mailto:|xmpp:|www\.)\S*$/.test(text)) return false
     if (!isPlainText(view.state, from, to)) return false
     const url = text.startsWith('www.') ? `https://${text}` : text
     view.dispatch({

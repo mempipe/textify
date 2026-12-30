@@ -1,5 +1,5 @@
 import type { ChangeSpec, EditorState, Text } from '@codemirror/state'
-import { replace } from './change'
+import { lines, replace } from './change'
 import { childOf, childrenOf, endOf, noteOf, type SyntaxNode } from './syntax'
 
 interface Range {
@@ -20,8 +20,8 @@ export type Value =
   | { kind: 'lines'; from: number; to: number; text: string; indent: string }
   /** `end` is where the next item goes. */
   | { kind: 'list'; items: Item[]; end: number }
-  /** Anything else is only shown. */
-  | { kind: 'yaml'; text: string }
+  /** Anything else is only shown. `pairs` are the names below it, if each has a text. */
+  | { kind: 'yaml'; text: string; pairs: [string, string][] | null }
 
 /** A name in frontmatter with its value, which can go on below it. */
 export interface Property {
@@ -118,8 +118,19 @@ function readProperty(doc: Text, rows: SyntaxNode[]): Property {
     colon: start,
     inline: { from: tokens[0]?.from ?? start, to: tokens.at(-1)?.to ?? start },
     line: endOf(entry),
-    value: value ?? { kind: 'yaml', text: source },
+    value: value ?? { kind: 'yaml', text: source, pairs: tokens.length ? null : readPairs(doc, below) },
   }
+}
+
+/** Reads the names and texts below a name, if there is nothing else. */
+function readPairs(doc: Text, below: SyntaxNode[]) {
+  const pairs = below.map((row): [string, string] | null => {
+    const [key, colon, value, ...more] = tokensOf(row)
+    const item = colon?.kind === 'Colon' && !more.length ? readItem(doc, value) : null
+    const name = item && decode(doc.sliceString(key.from, key.to))
+    return name ? [name, item.text] : null
+  })
+  return pairs.every((pair) => pair !== null) ? pairs : null
 }
 
 function readValue(
@@ -219,14 +230,15 @@ export function addItem(state: EditorState, { colon, value }: Property, text: st
   const last = items.at(-1)
   if (last?.row) {
     const dash = childOf(last.row, 'Dash')!
-    return { from: end, insert: `\n${state.sliceDoc(last.row.from, dash.from)}- ${write(text)}` }
+    const indent = state.sliceDoc(last.row.from, dash.from)
+    return { from: end, insert: lines(`\n${indent}- ${write(text)}`) }
   }
   const item = writeItem(text)
   if (last) return { from: end, insert: `, ${item}` }
   return { from: end, insert: end === colon ? ` [${item}]` : item }
 }
 
-export function removeItem({ colon, value }: Property, index: number): ChangeSpec {
+export function removeItem({ colon, inline, value }: Property, index: number): ChangeSpec {
   if (value.kind !== 'list' || !value.items[index]) return []
   const { items } = value
   const { from, to, row } = items[index]
@@ -236,7 +248,9 @@ export function removeItem({ colon, value }: Property, index: number): ChangeSpe
     return items.length > 1 ? line : [{ from: colon, insert: ' []' }, line]
   }
   if (items[index + 1]) return { from, to: items[index + 1].from }
-  return { from: items[index - 1]?.to ?? from, to }
+  if (index) return { from: items[index - 1].to, to }
+  // Up to the bracket, because a comma without an item is an error.
+  return { from, to: inline.to - 1 }
 }
 
 export type Type = 'text' | 'date' | 'checkbox' | 'list'
@@ -286,5 +300,5 @@ export const removeProperty = ({ from, to }: Property): ChangeSpec => ({ from, t
 
 export function addProperty(state: EditorState, name: string): ChangeSpec {
   const end = childrenOf(noteOf(state).frontmatter!, 'Delimiter')[1]
-  return { from: end.from, insert: `${writeName(name)}:\n` }
+  return { from: end.from, insert: lines(`${writeName(name)}:\n`) }
 }

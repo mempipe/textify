@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { toggleComment } from '@codemirror/commands'
-import { runScopeHandlers } from '@codemirror/view'
+import { EditorState, StateEffect } from '@codemirror/state'
+import { type EditorView, runScopeHandlers } from '@codemirror/view'
 import { createEditor } from './setup'
 
 let editor: ReturnType<typeof createEditor> | undefined
@@ -79,13 +80,13 @@ test.each([
   expect(press(before, 'Backspace')).toBe(after)
 })
 
-function paste(marked: string, text: string) {
-  const view = open(marked)
+function pasteInto(view: EditorView, text: string) {
   const event = new Event('paste', { bubbles: true, cancelable: true })
   Object.assign(event, { clipboardData: { getData: () => text } })
   view.contentDOM.dispatchEvent(event)
   return view.state.doc.toString()
 }
+const paste = (marked: string, text: string) => pasteInto(open(marked), text)
 
 test.each([
   ['see |the plan| now', 'https://a.com', 'see [the plan](https://a.com) now'],
@@ -100,6 +101,31 @@ test.each([
   ['```\n|a|\n```', 'https://a.com', '```\nhttps://a.com\n```'],
 ])('pasting over %j', (before, text, after) => {
   expect(paste(before, text)).toBe(after)
+})
+
+test.each([
+  ['- a|', 'Enter'],
+  ['- |a', 'Backspace'],
+])('%j stays as it is in a read-only note', (marked, key) => {
+  const view = open(marked)
+  view.dispatch({ effects: StateEffect.appendConfig.of(EditorState.readOnly.of(true)) })
+  runScopeHandlers(view, new KeyboardEvent('keydown', { key }), 'editor')
+  expect(show(view)).toBe(marked)
+})
+
+test('pasting changes nothing in a read-only note', () => {
+  const view = open('|a|')
+  view.dispatch({ effects: StateEffect.appendConfig.of(EditorState.readOnly.of(true)) })
+  pasteInto(view, 'https://a.com')
+  expect(view.state.doc.toString()).toBe('a')
+})
+
+test('Enter counts one letter for each line break, as the note does', () => {
+  const view = open('- a\n\n- b|')
+  view.dispatch({ effects: StateEffect.appendConfig.of(EditorState.lineSeparator.of('\r\n')) })
+  runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')
+  expect(view.state.doc.lines).toBe(5)
+  expect(view.state.selection.main.head).toBe(view.state.doc.length)
 })
 
 test('the comment command uses the comments of HTML', () => {

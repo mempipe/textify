@@ -24,15 +24,21 @@ export const tableMode = Facet.define<TableMode, TableMode>({
 export const refreshEffect = StateEffect.define<null>()
 export const refreshed = (tr: Transaction) => tr.effects.some((effect) => effect.is(refreshEffect))
 
+/** The event of a caret that `uncoverCaret` moves. */
+const OPEN = 'select.open'
+
 /**
  * Whether the user has moved the caret or typed yet. A note opens with its caret at the start,
  * which would show the marks of its title. A change that sets no selection is not from the caret:
- * another person made it, or it ticked a task. Undoing such a change sets the selection it found.
+ * another person made it, or it ticked a task. Undoing such a change sets the selection it found,
+ * which is where the caret still is.
  */
 export const engaged = StateField.define<boolean>({
   create: () => false,
-  update: (value, tr) =>
-    value || (tr.selection !== undefined && !tr.isUserEvent('undo') && !tr.isUserEvent('redo')),
+  update(value, tr) {
+    if (value || !tr.selection || tr.isUserEvent(OPEN)) return value
+    return tr.isUserEvent('select') || !tr.selection.eq(tr.startState.selection.map(tr.changes))
+  },
 })
 
 /** Whether the caret or a selection is on any line from `from` to `to`. */
@@ -165,6 +171,33 @@ const enterHiddenLine = (forward: boolean) => (view: EditorView) => {
   view.dispatch({ selection: { anchor: target }, scrollIntoView: true, userEvent: 'select' })
   return true
 }
+
+/**
+ * A note opens with its caret at the start, where a form or a table can be drawn over it. The keys
+ * would then change text that nobody sees, so the caret goes to the first line that shows. Without
+ * one, the block shows its text.
+ */
+export const uncoverCaret = EditorView.domEventHandlers({
+  focus(_event, view) {
+    const { state } = view
+    const { head } = state.selection.main
+    let anchor = head
+    for (const block of blocksOf(state))
+      if (
+        /^(?:Frontmatter|Table)$/.test(block.kind) &&
+        block.from <= anchor &&
+        anchor <= endOf(block) &&
+        isConcealed(state, block)
+      )
+        anchor = endOf(block) + 1
+    if (anchor === head) return
+    const shows = anchor <= state.doc.length
+    view.dispatch({
+      selection: { anchor: shows ? anchor : head },
+      userEvent: shows ? OPEN : 'select',
+    })
+  },
+})
 
 export const hiddenLineKeys = Prec.high(
   keymap.of([

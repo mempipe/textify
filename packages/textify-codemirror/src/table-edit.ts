@@ -1,5 +1,5 @@
 import type { ChangeSpec, EditorState } from '@codemirror/state'
-import { replace } from './change'
+import { lines, replace } from './change'
 import { childOf, childrenOf, endOf, type SyntaxNode } from './syntax'
 
 export type Align = 'left' | 'center' | 'right' | null
@@ -68,6 +68,10 @@ export function cellText(state: EditorState, { rows }: Grid, row: number, column
   return slot ? state.sliceDoc(slot.from, slot.to).trim().replaceAll('\\|', '|') : ''
 }
 
+/** Whether a row has no text, also in the cells that it has too many of, which aren't drawn. */
+export const isEmptyRow = (state: EditorState, { rows }: Grid, row: number) =>
+  rows[row].slots.every(({ from, to }) => !state.sliceDoc(from, to).trim())
+
 /** The spaces around a cell's text, which stay as they are while it is edited. */
 export function cellSpace(state: EditorState, { rows }: Grid, row: number, column: number) {
   const slot = rows[row]?.slots[column]
@@ -104,7 +108,7 @@ export function setCell(
 
 export function addRow({ rows, delimiter, columns }: Grid, after: number): ChangeSpec {
   const from = after === 0 ? delimiter.to : rows[after].to
-  return { from, insert: `\n|${'  |'.repeat(columns)}` }
+  return { from, insert: lines(`\n|${'  |'.repeat(columns)}`) }
 }
 
 export const removeRow = (state: EditorState, { rows }: Grid, row: number): ChangeSpec => ({
@@ -112,44 +116,56 @@ export const removeRow = (state: EditorState, { rows }: Grid, row: number): Chan
   to: rows[row].to,
 })
 
-/** Swaps a row with the one below it. */
-export function swapRows(state: EditorState, { rows }: Grid, upper: number): ChangeSpec {
-  const [a, b] = [rows[upper], rows[upper + 1]]
+// These change no text that stays, so whoever types in another cell goes on in it.
+
+/** Swaps a row with the one below it, by moving that one up. */
+export function swapRows({ doc }: EditorState, { rows }: Grid, upper: number): ChangeSpec {
+  const [a, b] = [doc.lineAt(rows[upper].from), doc.lineAt(rows[upper + 1].from)]
   return [
-    { from: a.from, to: a.to, insert: state.sliceDoc(b.from, b.to) },
-    { from: b.from, to: b.to, insert: state.sliceDoc(a.from, a.to) },
+    { from: a.from, insert: lines(`${b.text}\n`) },
+    { from: a.to, to: b.to },
   ]
 }
 
-/** Changes the cells of each line, and gives a line that changes the pipes at its ends. */
-function editColumns(
-  state: EditorState,
-  { rows, delimiter }: Grid,
-  edit: (cells: string[], empty: string) => void,
-): ChangeSpec {
-  return [...rows, delimiter].map((row) => {
-    const cells = row.slots.map(({ from, to }) => state.sliceDoc(from, to))
-    const before = cells.join('|')
-    edit(cells, row === delimiter ? ' --- ' : '  ')
-    if (cells.join('|') === before) return []
-    return replace(state, row.from, row.to, `|${cells.join('|')}|`)
-  })
-}
+/** The pipes that a row doesn't have at its ends. Some texts there would change what the line is. */
+const missingEnds = ({ from, to, open, closed }: Row): ChangeSpec => [
+  open ? [] : { from, insert: '|' },
+  closed ? [] : { from: to, insert: '|' },
+]
 
-export const addColumn = (state: EditorState, grid: Grid, after: number) =>
-  editColumns(state, grid, (cells, empty) => {
-    if (after < cells.length) cells.splice(after + 1, 0, empty)
+const eachLine = ({ rows, delimiter }: Grid, edit: (row: Row) => ChangeSpec[]): ChangeSpec =>
+  [...rows, delimiter].map((row) => {
+    const changes = edit(row)
+    return changes.length ? [missingEnds(row), ...changes] : []
   })
 
-export const removeColumn = (state: EditorState, grid: Grid, column: number) =>
-  editColumns(state, grid, (cells) => cells.splice(column, 1))
+export const addColumn = (grid: Grid, after: number) =>
+  eachLine(grid, (row) => {
+    const { slots, to } = row
+    if (after >= slots.length) return []
+    const from = after < 0 ? (slots[0]?.from ?? to) : Math.min(slots[after].to + 1, to)
+    return [{ from, insert: row === grid.delimiter ? ' --- |' : '  |' }]
+  })
 
-/** Swaps a column with the one after it. */
-export const swapColumns = (state: EditorState, grid: Grid, first: number) =>
-  editColumns(state, grid, (cells, empty) => {
-    if (first >= cells.length) return
-    if (first + 1 === cells.length) cells.push(empty)
-    ;[cells[first], cells[first + 1]] = [cells[first + 1], cells[first]]
+export const removeColumn = (grid: Grid, column: number) =>
+  eachLine(grid, ({ slots }) => {
+    if (column >= slots.length) return []
+    const { from, to } = slots[column]
+    // One of its pipes goes too. The only cell of a row leaves both, or the line would end the table.
+    if (column) return [{ from: from - 1, to }]
+    return [{ from, to: slots.length > 1 ? to + 1 : to }]
+  })
+
+/** Swaps a column with the one after it, by moving that one to the left. */
+export const swapColumns = ({ doc }: EditorState, grid: Grid, first: number) =>
+  eachLine(grid, ({ slots }) => {
+    const [a, b] = slots.slice(first)
+    if (!a) return []
+    if (!b) return [{ from: a.from, insert: '  |' }]
+    return [
+      { from: a.from, insert: `${doc.sliceString(b.from, b.to)}|` },
+      { from: a.to, to: b.to },
+    ]
   })
 
 export function alignColumn(

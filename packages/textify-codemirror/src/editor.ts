@@ -8,6 +8,7 @@ import {
   refreshEffect,
   type TableMode,
   tableMode,
+  uncoverCaret,
 } from './hidden-lines'
 import type { MarkdownHost } from './host'
 import { altCursor, preview } from './preview'
@@ -52,6 +53,7 @@ export function markdownEditor(
     activeCell,
     lineHider(host),
     hiddenLineKeys,
+    uncoverCaret,
     pointerAnchor,
     EditorView.editorAttributes.of({ class: 'live-preview' }),
   ]

@@ -1,13 +1,14 @@
 import { afterEach, expect, test } from 'vitest'
 import { redo, undo } from '@codemirror/commands'
-import { EditorState } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { type ChangeSpec, EditorState } from '@codemirror/state'
+import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { hiddenLineLanding } from '../src/hidden-lines'
 import { markdownEditor } from '../src/index'
 import {
   addItem,
   addProperty,
   propertiesOf,
+  type Property,
   removeItem,
   removeProperty,
   setText,
@@ -187,6 +188,20 @@ test('items are added and removed in the style of their list', async () => {
   expect(items()).toEqual(['x, y', 'left'])
 })
 
+test('the last item takes its comma with it', () => {
+  const { press, yaml } = setup('a: [x,] # c\nb: [ y , z , ]')
+  for (const item of ['x', 'z', 'y']) press(`Remove ${item}`)
+  expect(yaml()).toBe('a: [] # c\nb: [ ]')
+})
+
+test('names below a name are shown with their texts, and other values as they are written', () => {
+  const { all } = setup('a:\n  "b": \'c\' # d\n  e: f: g\nh:\n  "i": \'j\' # k\n  l: m n')
+  expect(all('.md-property-yaml').map((node) => node.textContent)).toEqual([
+    '  "b": \'c\' # d\n  e: f: g',
+  ])
+  expect(all('.md-property-pairs').map((node) => node.textContent)).toEqual(['ijlm n'])
+})
+
 test('a property changes its type, and stays that type', async () => {
   const { choose, field, yaml, items, view } = setup(
     'a: Draft # why\ndone: true\ndue: 2027-01-15\ntags: [x, "y, z"] # t\nrows: # r\n  - 1\n  - 2',
@@ -354,6 +369,59 @@ test('the arrow keys go from field to field, and out to the note', () => {
   field('c').setSelectionRange(1, 1)
   key(field('c'), 'ArrowDown')
   expect(view.state.selection.main.head).toBe(view.state.doc.line(7).from)
+})
+
+test('an arrow key goes between the form and a table right below it', () => {
+  const { view, field } = setup('a: 1', '| b |\n| - |\n')
+  field('a').focus()
+  key(field('a'), 'ArrowDown')
+  expect(document.activeElement!.closest('.md-table-wrap')).not.toBeNull()
+  key(document.activeElement as HTMLElement, 'ArrowUp')
+  expect(document.activeElement).toBe(field('a'))
+  expect(view.dom.querySelector('.md-table')).not.toBeNull()
+})
+
+test('the caret of an opened note is not under the form', () => {
+  const press = (view: EditorView, key: string) => {
+    view.focus()
+    runScopeHandlers(view, new KeyboardEvent('keydown', { key }), 'editor')
+    return view.state.doc.toString()
+  }
+  const { view, form } = setup('a: 1', '# Title\n')
+  view.focus()
+  expect(view.state.selection.main.head).toBe('---\na: 1\n---\n'.length)
+  expect(view.contentDOM.querySelector('.md-h1')!.textContent).toBe('Title')
+  expect(press(view, 'Enter')).toBe('---\na: 1\n---\n\n# Title\n')
+  expect(form()).not.toBeNull()
+  // A table can be right below it too.
+  expect(press(setup('a: 1', '| b |\n| - |\n').view, 'Enter')).toBe('---\na: 1\n---\n| b |\n| - |\n\n')
+  // Without a line that shows, the YAML does.
+  const alone = createEditor(document.body, '---\na: 1\n---').view
+  views.push(alone)
+  alone.focus()
+  expect(alone.dom.querySelector('.md-properties')).toBeNull()
+})
+
+test('the undo that comes with shared text keeps the form', () => {
+  const { view, type, form } = setup('a: 1')
+  type('a', '2')
+  view.dispatch({ selection: { anchor: 0 } })
+  expect(form()).not.toBeNull()
+})
+
+test('properties are lines in a note with other line breaks', () => {
+  const doc = '---\na:\n- x\nb: |\n  c\n---\n'
+  const extensions = [markdownEditor(module).extensions, EditorState.lineSeparator.of('\r\n')]
+  let state = EditorState.create({ doc: doc.replaceAll('\n', '\r\n'), extensions })
+  const change = (edit: (properties: Property[]) => ChangeSpec) => {
+    state = state.update({ changes: edit(propertiesOf(state)) }).state
+  }
+  change(([a]) => addItem(state, a, 'w'))
+  change(([, b]) => setText(state, b, 'c\nd'))
+  change(() => addProperty(state, 'e'))
+  expect(state.sliceDoc()).toBe(
+    '---\na:\n- x\n- w\nb: |\n  c\n  d\ne:\n---\n'.replaceAll('\n', '\r\n'),
+  )
 })
 
 test("another person's change keeps the field that is in use", () => {

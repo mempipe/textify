@@ -44,6 +44,8 @@ These are the options, all optional:
 - **`setTableMode(view, tables)`** does the same for tables.
 - **`refresh(view)`** asks your `host` again. Call it when an answer has changed.
 
+The package also exports `insertNewlineContinueMarkup`, the command that Enter runs to continue a list or a quote. Bind it to another key where Enter does something else, such as sending a message.
+
 ## Connect it to your application
 
 A note doesn't know which pages exist, or where an image is. Your application says so through `host`:
@@ -101,7 +103,7 @@ const extensions = [
 ]
 ```
 
-Another person's change leaves your caret, and the Markdown that it shows, alone.
+Another person's change leaves your caret, the Markdown that it shows, and the field or cell that you type in alone.
 
 ## What it shows
 
@@ -114,7 +116,7 @@ Enter continues a list, a task or a quote, and a second Enter ends it. Below the
 
 ## Tables
 
-A click on a cell shows its Markdown, and what you type changes only that cell. The rest of the table keeps its shape until you leave the cell.
+A click on a cell shows its Markdown, with the caret where you clicked if the two look the same. What you type changes only that cell. The rest of the table keeps its shape until you leave the cell.
 
 The row and the column that you are in, or point at, each have a handle on the edge of the table. It opens a menu that inserts, moves and deletes, and the menu of a column also aligns it. Choosing the alignment that a column has takes it away. The plus signs add a row or a column at the end. "Edit as text" shows the table's Markdown.
 

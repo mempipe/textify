@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from 'vitest'
-import { EditorState } from '@codemirror/state'
+import { afterEach, expect, onTestFinished, test } from 'vitest'
+import { type ChangeSpec, EditorState } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { markdownEditor } from '../src/index'
 import { noteOf } from '../src/syntax'
@@ -11,6 +11,7 @@ import {
   alignments,
   cellSpace,
   cellText,
+  type Grid,
   readGrid,
   removeColumn,
   removeRow,
@@ -163,11 +164,12 @@ test('a key opens the menu of the row, and goes on to that of the column', () =>
   expect([at(), text()]).toEqual([[1, 0], TABLE])
 })
 
-test('the menu works for the cell under the pointer, before one is edited', () => {
+test('the menu works for the cell under the pointer, before one is edited', async () => {
   const { hover, choose, at, text, view, cell } = setup()
   hover(2, 1)
   view.dom.querySelector<HTMLButtonElement>(".md-table-box > [aria-label='Row']")!.click()
-  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }))
+  ;(document.activeElement as HTMLElement).blur()
+  await Promise.resolve()
   expect(view.dom.querySelector('.md-menu')).toBeNull()
   hover(2, 1)
   choose('Row', 'Delete row')
@@ -302,6 +304,114 @@ test("another person's change moves the cell that is in use, and one that takes 
   expect(view.state.doc.toString()).not.toContain('Review')
 })
 
+test('the caret of a cell stays where it is while someone types', () => {
+  const { view, click, key, area, choose } = setup()
+  const caret = () => [area().value, area().selectionStart, area().selectionEnd]
+  /** Types as a browser does, at the caret. */
+  const letters = (text: string) => {
+    for (const letter of text) {
+      area().setRangeText(letter, area().selectionStart, area().selectionEnd, 'end')
+      area().dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  }
+  click(1, 0)
+  key('Tab')
+  expect(caret()).toEqual(['3', 0, 1])
+  letters('456')
+  expect(caret()).toEqual(['456', 3, 3])
+  area().setSelectionRange(1, 1)
+  letters('xy')
+  expect(caret()).toEqual(['4xy56', 3, 3])
+  // Another person types elsewhere, in the cell, and in the table's shape.
+  view.dispatch({ changes: { from: 0, insert: 'More ' } })
+  const at = view.state.doc.toString().indexOf('4xy')
+  view.dispatch({ changes: { from: at, insert: '__' } })
+  expect(caret()).toEqual(['__4xy56', 5, 5])
+  view.dispatch({ changes: { from: view.state.doc.line(6).to, insert: '\n| new | 1 |' } })
+  expect(caret()).toEqual(['__4xy56', 5, 5])
+  choose('Row', 'Insert above')
+  expect(caret()).toEqual(['', 0, 0])
+})
+
+test("another person's change elsewhere leaves an open menu", () => {
+  const { view, click, key } = setup()
+  click(1, 0)
+  key('F10', { shiftKey: true })
+  view.dispatch({ changes: { from: 0, insert: 'More ' } })
+  expect(view.dom.querySelector('.md-menu')).not.toBeNull()
+})
+
+test('a click puts the caret at its letter when the cell shows its Markdown', () => {
+  const { view, cell, click, area } = setup()
+  const page = document as unknown as { caretPositionFromPoint?: unknown }
+  onTestFinished(() => void delete page.caretPositionFromPoint)
+  page.caretPositionFromPoint = () => ({ offsetNode: cell(2, 0).firstChild, offset: 2 })
+  click(2, 0)
+  expect([area().value, area().selectionStart]).toEqual(['Review', 2])
+  click(1, 0)
+  expect([area().value, area().selectionStart]).toEqual(['**Design**', 10])
+  expect(view.state.doc.toString()).toContain(TABLE)
+})
+
+test("another person's change of the columns or rows leaves the cell that is in use", () => {
+  const PLAIN = 'a|b|c\n-|-|-\nd|e|f\ng|h|i'
+  const FRAMED = PLAIN.replaceAll('|', ' | ').replace(/^.*$/gm, '| $& |')
+  for (const table of [PLAIN, FRAMED])
+    for (const [row, column, edit] of [
+      [1, 1, (_, grid) => addColumn(grid, 0)],
+      [1, 1, (_, grid) => addColumn(grid, 1)],
+      [1, 0, (_, grid) => addColumn(grid, -1)],
+      [1, 2, (_, grid) => removeColumn(grid, 1)],
+      [1, 1, (_, grid) => removeColumn(grid, 0)],
+      [1, 1, (state, grid) => swapColumns(state, grid, 1)],
+      [1, 0, (state, grid) => swapRows(state, grid, 1)],
+      [2, 0, (_, grid) => addRow(grid, 1)],
+      [2, 0, (state, grid) => removeRow(state, grid, 1)],
+    ] as [number, number, (state: EditorState, grid: Grid) => ChangeSpec][]) {
+      const { view, click, type, area } = setup(table)
+      click(row, column)
+      const { value } = area()
+      const node = noteOf(view.state).blocks.find(({ kind }) => kind === 'Table')!
+      view.dispatch({ changes: edit(view.state, readGrid(view.state, node)) })
+      expect(area().value, `${edit}\n${table}`).toBe(value)
+      type(`${value}!`)
+      expect(view.state.doc.toString()).toContain(`${value}!`)
+      expect(view.state.doc.toString().replace(/[^a-i]/g, '').length).toBeGreaterThan(5)
+      view.destroy()
+    }
+})
+
+test('the undo that comes with shared text keeps the cell', () => {
+  const { view, click, type, at } = setup()
+  click(1, 1)
+  type('4')
+  // It sets the selection that it kept, in a transaction without an event.
+  view.dispatch({ selection: { anchor: 3 } })
+  expect(at()).toEqual([1, 1])
+})
+
+test('Enter keeps a row that has text in a cell which is not drawn', () => {
+  const { click, key, text } = setup('| a |\n| - |\n|  | hidden |')
+  click(1, 0)
+  key('Enter')
+  expect(text()).toBe('| a |\n| - |\n|  | hidden |\n|  |')
+})
+
+test('a new row is a line in a note with other line breaks', () => {
+  const view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({
+      doc: `${TABLE}\n\nEnd`.replaceAll('\n', '\r\n'),
+      extensions: [markdownEditor(module).extensions, EditorState.lineSeparator.of('\r\n')],
+    }),
+  })
+  views.push(view)
+  const add = view.dom.querySelector<HTMLElement>('.md-add-row')!
+  add.click()
+  expect(view.dom.querySelectorAll('tr')).toHaveLength(4)
+  expect(view.state.sliceDoc()).toBe(`${TABLE}\n|  |  |\n\nEnd`.replaceAll('\n', '\r\n'))
+})
+
 test('a cell that its row does not have is made when something is typed in it', () => {
   const { click, type, text } = setup('a|b|c\n-|-|-\nx')
   click(1, 2)
@@ -382,11 +492,11 @@ test('any edit gives the table that was meant, and nothing else changes', () => 
       changes = swapRows(state, at, row)
       ;[model[row], model[row + 1]] = [model[row + 1], model[row]]
     } else if (kind === 8 && at.columns < 6) {
-      changes = addColumn(state, at, column)
+      changes = addColumn(at, column)
       for (const cells of model) cells.splice(column + 1, 0, '')
       aligns.splice(column + 1, 0, null)
     } else if (kind === 9 && at.columns > 1 && !state.doc.toString().includes('hidden')) {
-      changes = removeColumn(state, at, column)
+      changes = removeColumn(at, column)
       for (const cells of model) cells.splice(column, 1)
       aligns.splice(column, 1)
     } else if (kind === 10 && column < at.columns - 1) {

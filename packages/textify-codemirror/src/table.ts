@@ -6,8 +6,10 @@ import {
   StateEffect,
   StateField,
   Transaction,
+  type TransactionSpec,
 } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
+import { lines } from './change'
 import { autolinkAddress } from './decode'
 import {
   atEdge,
@@ -47,6 +49,7 @@ import {
   cellSpace,
   cellText,
   type Grid,
+  isEmptyRow,
   readGrid,
   removeColumn,
   removeRow,
@@ -142,8 +145,6 @@ interface ActiveCell {
   table: number
   row: number
   column: number
-  /** What to select in the cell, once, when it is entered. */
-  select: 'all' | 'start' | 'end'
 }
 
 const setActive = StateEffect.define<ActiveCell | null>()
@@ -157,13 +158,15 @@ export const activeCell = StateField.define<ActiveCell | null>({
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(setActive)) return effect.value
     if (!value || tr.reconfigured) return null
-    if (tr.selection && !tr.isUserEvent('undo') && !tr.isUserEvent('redo')) return null
+    // Undo sets a selection too, and so does the undo that comes with shared text.
+    if (tr.isUserEvent('select')) return null
     if (!tr.docChanged) return value
     const before = tableAt(tr.startState, value.table)
     const row = before && readGrid(tr.startState, before).rows[value.row]
     if (!row) return null
     const start = row.slots[value.column]?.from ?? row.from
-    const pos = tr.changes.mapPos(start, -1, MapMode.TrackDel)
+    // A new cell or row before this one goes before the place.
+    const pos = tr.changes.mapPos(start, 1, MapMode.TrackDel)
     const table = noteOf(tr.state).blocks.find(
       ({ kind, from, to }) => kind === 'Table' && pos !== null && from <= pos && pos < to,
     )
@@ -175,15 +178,23 @@ export const activeCell = StateField.define<ActiveCell | null>({
       ? rows[line].slots.findIndex(({ to }) => pos! <= to)
       : value.column
     if (column < 0 || column >= columns) return null
-    return { ...value, table: table.from, row: line, column }
+    return { table: table.from, row: line, column }
   },
 })
 
 const keyOf = (segments: Segment[], align: Align) => JSON.stringify([segments, align])
 
-const tables = new WeakMap<HTMLElement, DrawnTable>()
-/** The cells whose `select` was done. */
-const entered = new WeakSet<ActiveCell>()
+const tables = new WeakMap<Element, DrawnTable>()
+
+/** What to select in a cell that is entered: all of it, or one place. */
+type Select = 'all' | number
+const END = Infinity
+
+/** Goes to a cell, with changes if there are any. */
+function goTo(view: EditorView, cell: ActiveCell, select: Select, spec: TransactionSpec = {}) {
+  view.dispatch({ ...spec, effects: setActive.of(cell) })
+  for (const node of view.contentDOM.children) tables.get(node)?.focus(select)
+}
 
 export class TableWidget extends WidgetType {
   private readonly look: string
@@ -202,7 +213,12 @@ export class TableWidget extends WidgetType {
     this.look = JSON.stringify([rows, align, text, room])
   }
   eq(other: TableWidget) {
-    return this.look === other.look && this.active === other.active
+    const { active } = other
+    return (
+      this.look === other.look &&
+      this.active?.row === active?.row &&
+      this.active?.column === active?.column
+    )
   }
   get estimatedHeight() {
     return this.rows.length * 38 + 10
@@ -285,12 +301,11 @@ class DrawnTable {
     onLeave(this.dom, () => {
       if (this.active) view.dispatch({ effects: setActive.of(null) })
     })
-    entrances.set(this.dom, (forward) => this.enter(forward ? 0 : this.cells.length - 1, 0, 'end'))
+    entrances.set(this.dom, (forward) => this.enter(forward ? 0 : this.cells.length - 1, 0, END))
   }
 
   show({ rows, align, host, active, text, room }: TableWidget) {
     const focused = isFocused(this.dom)
-    const { active: old } = this
     closeMenu(this.dom)
     this.host = host
     this.active = active
@@ -315,17 +330,20 @@ class DrawnTable {
         draw(drawn.dom, cell)
       }),
     )
-    if (!active || active.row !== old?.row || active.column !== old.column || !same) {
+    this.place()
+    if (!active) {
       this.field?.box.remove()
       this.field = undefined
+      return
     }
-    this.place()
-    if (!active) return
-    this.field ??= this.edit(active)
-    this.field.box.dataset.align = align[active.column] ?? ''
-    this.field.show(text)
-    if (!entered.has(active)) this.focus(active)
-    else if (focused && !isFocused(this.dom)) this.field.area.focus({ preventScroll: true })
+    const { row, column } = active
+    const { area, box, show } = (this.field ??= this.edit(active))
+    const name = this.cells[0][column].dom.textContent || `Column ${column + 1}`
+    area.setAttribute('aria-label', row ? `${name}, row ${row}` : `Name of ${name}`)
+    box.classList.toggle('md-cell-header', row === 0)
+    box.dataset.align = align[column] ?? ''
+    show(text)
+    if (focused && !isFocused(this.dom)) area.focus({ preventScroll: true })
   }
 
   private build(rows: TableWidget['rows']) {
@@ -344,39 +362,35 @@ class DrawnTable {
     })
   }
 
-  /** Puts a text area over a cell. */
+  /** Makes the text area, which `place` puts over the cell. */
   private edit({ row, column }: ActiveCell) {
     const { view } = this
     this.space = cellSpace(view.state, this.grid, row, column)
-    const box = element(this.box, 'div', `md-cell-editor${row ? '' : ' md-cell-header'}`)
+    const box = element(this.box, 'div', 'md-cell-editor')
     const field = textField(box, false, (text) => {
       const { active } = this
       if (!active) return
       const changes = setCell(view.state, this.grid, active.row, active.column, text, this.space)
       view.dispatch({ changes, userEvent: 'input.type.table' })
     })
-    const name = this.cells[0][column].dom.textContent || `Column ${column + 1}`
     field.area.readOnly = view.state.readOnly
-    field.area.setAttribute('aria-label', row ? `${name}, row ${row}` : `Name of ${name}`)
     if (!view.state.readOnly) field.area.setAttribute('aria-keyshortcuts', 'Shift+F10')
     return { ...field, box }
   }
 
-  private focus(active: ActiveCell) {
-    const { area } = this.field!
-    const focus = () => {
-      if (this.field?.area !== area || !area.isConnected) return
-      entered.add(active)
-      area.focus({ preventScroll: true })
-      const { length } = area.value
-      const { select } = active
-      area.setSelectionRange(select === 'end' ? length : 0, select === 'start' ? 0 : length)
-      this.reveal = true
-      this.place()
-    }
-    // CodeMirror adds a new element to the page after this.
-    if (area.isConnected) focus()
-    else queueMicrotask(focus)
+  /** Starts in the cell that is edited, if it is in this table. */
+  focus(select: Select) {
+    const { active, field } = this
+    if (!active || !field) return
+    const { area } = field
+    this.space = cellSpace(this.view.state, this.grid, active.row, active.column)
+    // A screen reader says which cell this is only when the focus comes to it.
+    area.blur()
+    area.focus({ preventScroll: true })
+    const place = Math.min(select === 'all' ? 0 : select, area.value.length)
+    area.setSelectionRange(place, select === 'all' ? area.value.length : place)
+    this.reveal = true
+    this.place()
   }
 
   private get here() {
@@ -443,18 +457,16 @@ class DrawnTable {
     return readGrid(this.view.state, this.node)
   }
 
-  private enter(row: number, column: number, select: ActiveCell['select']) {
-    const table = this.view.posAtDOM(this.dom)
-    this.view.dispatch({ effects: setActive.of({ table, row, column, select }) })
+  private enter(row: number, column: number, select: Select) {
+    goTo(this.view, { table: this.view.posAtDOM(this.dom), row, column }, select)
   }
 
   /** Changes rows or columns, and goes on in the given cell. */
   private change(edit: (grid: Grid) => ChangeSpec, row: number, column: number) {
     const { view, node } = this
     if (view.state.readOnly) return
-    view.dispatch({
+    goTo(view, { table: node.from, row, column }, END, {
       changes: edit(readGrid(view.state, node)),
-      effects: setActive.of({ table: node.from, row, column, select: 'end' }),
       annotations: [Transaction.userEvent.of('input.table'), isolateHistory.of('full')],
     })
   }
@@ -464,7 +476,7 @@ class DrawnTable {
   }
 
   private addColumnAfter(column: number) {
-    this.change((grid) => addColumn(this.view.state, grid, column), 0, column + 1)
+    this.change((grid) => addColumn(grid, column), 0, column + 1)
   }
 
   /** Moves a row up or down, if there is a row to change places with. The header stays. */
@@ -557,7 +569,7 @@ class DrawnTable {
             disabled: last.column === 0,
             run: () =>
               this.change(
-                (grid) => removeColumn(view.state, grid, column),
+                (grid) => removeColumn(grid, column),
                 row,
                 Math.min(column, last.column - 1),
               ),
@@ -600,8 +612,12 @@ class DrawnTable {
     const bottom = this.scroller.getBoundingClientRect().bottom - scrollbar
     if (target === this.scroller && scrollbar > 2 && event.clientY >= bottom) return
     event.preventDefault()
-    const { row, column } = target.closest<HTMLElement>('[data-row]')?.dataset ?? {}
-    if (row) this.enter(+row, +column!, 'end')
+    const cell = target.closest<HTMLElement>('[data-row]')
+    if (!cell) return
+    const [row, column] = [+cell.dataset.row!, +cell.dataset.column!]
+    // Other cells show less than their Markdown, so a place in one isn't the same in the other.
+    const plain = cell.textContent === cellText(this.view.state, this.grid, row, column)
+    this.enter(row, column, plain ? textOffset(cell, event) : END)
   }
 
   private keydown(event: KeyboardEvent) {
@@ -618,9 +634,9 @@ class DrawnTable {
     const at = row * columns + column
     const last = rows * columns - 1
     const { key } = event
-    const out = (forward: boolean) => leave(view, this.grid, forward, [setActive.of(null)])
+    const out = (forward: boolean) => leave(view, this.dom, this.grid, forward, [setActive.of(null)])
     /** Goes to a cell in reading order, or out of the table. */
-    const go = (index: number, select: ActiveCell['select']) => {
+    const go = (index: number, select: Select) => {
       if (index < 0 || index > last) return out(index > 0)
       this.enter(Math.floor(index / columns), index % columns, select)
       return true
@@ -651,30 +667,29 @@ class DrawnTable {
       done =
         key === 'ArrowUp'
           ? row > 0
-            ? go(at - columns, 'end')
+            ? go(at - columns, END)
             : out(false)
           : key === 'ArrowDown'
             ? row < rows - 1
-              ? go(at + columns, 'end')
+              ? go(at + columns, END)
               : out(true)
             : key === 'ArrowLeft'
-              ? go(at - 1, 'end')
-              : go(at + 1, 'start')
+              ? go(at - 1, END)
+              : go(at + 1, 0)
     if (done) event.preventDefault()
   }
 
   /** Goes to the row below. Below the last there is a new one, and an empty last row is removed. */
   private nextRow(row: number, column: number) {
     const { view, cells, grid } = this
-    if (row < cells.length - 1) return this.enter(row + 1, column, 'end')
+    if (row < cells.length - 1) return this.enter(row + 1, column, END)
     if (view.state.readOnly) return
-    const empty = row > 0 && cells[0].every((_, at) => !cellText(view.state, grid, row, at))
-    if (!empty) return this.addRowAfter(row, column)
+    if (!row || !isEmptyRow(view.state, grid, row)) return this.addRowAfter(row, column)
     const { from, to } = grid.rows[row]
     const start = view.state.doc.lineAt(from).from
     // Text right below a table would be a row of it, so an empty line stays between them.
     view.dispatch({
-      changes: { from: start, to, insert: '\n' },
+      changes: { from: start, to, insert: lines('\n') },
       selection: { anchor: start + 1 },
       effects: setActive.of(null),
       scrollIntoView: true,
@@ -682,6 +697,19 @@ class DrawnTable {
     })
     view.focus()
   }
+}
+
+/** How many letters of a node's text are before the pointer, or all if the browser can't say. */
+function textOffset(node: HTMLElement, { clientX, clientY }: MouseEvent) {
+  const page = node.ownerDocument
+  const at = page.caretPositionFromPoint?.(clientX, clientY)
+  const old = at ? null : page.caretRangeFromPoint?.(clientX, clientY)
+  const inside = at?.offsetNode ?? old?.startContainer
+  if (!inside || !node.contains(inside)) return END
+  const before = page.createRange()
+  before.setStart(node, 0)
+  before.setEnd(inside, at?.offset ?? old!.startOffset)
+  return before.toString().length
 }
 
 function draw(cell: HTMLElement, segments: Segment[]) {

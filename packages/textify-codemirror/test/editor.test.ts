@@ -44,7 +44,7 @@ test('a freshly opened note shows formatted until the user moves the caret or ed
   const { view } = setup(source)
   expect(view.state.selection.main.head).toBe(0)
   expect(view.contentDOM.textContent).toBe('Title with boldBody')
-  view.dispatch({ selection: { anchor: 0 } })
+  view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
   expect(view.contentDOM.textContent).toBe('# Title with boldBody')
 })
 
@@ -884,7 +884,7 @@ test('frontmatter has colors for its keys, marks and comments, and keeps its tex
       ['---', ':', '# why', ':', '-', '[', ',', ']', '---'],
     )
   }
-  view.dispatch({ selection: { anchor: 0 } })
+  view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
   expectColors()
   view.dispatch({ selection: { anchor: source.indexOf('A **b**') } })
   expectColors()
