@@ -67,7 +67,8 @@ also sets the caret, as typing does.
 
 - **The note's caret is where the user is.** It goes along into a cell or a property, which stays
   drawn over it. So undo comes back to the cell, the property or the text of its change.
-- **The editor's own undo keeps with each change in a cell or a property where it was.** The caret isn't
+- **The editor's own undo keeps with each change in a cell or a property where it was, and where it led.**
+  Undo goes to the first, and redo to the second, such as the cell of a new row. The caret isn't
   enough. After a redo the history can bring back the caret of another change, and two cells that a row
   doesn't have end at the same place.
 - **The undo of a library for shared text only knows the caret.** Started from the text, it shows the

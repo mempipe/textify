@@ -51,12 +51,13 @@ library's undo kept the cell and the form that it was used in.
 **Deleting beside hidden lines:** nine commands that delete ran at every place of five notes, with one
 caret and with two. None of the 29,070 runs changed a line that was hidden, or removed a line break that
 the block beside it needs. Every possible selection in these notes was deleted too, 10,590 in all. Each
-time the text went, and a block above it stayed the same. So did 19,075 random deletions with two or
+time the text went, and a block above it stayed the same. So did 19,053 random deletions with two or
 three carets and selections.
 
-**Undo and redo:** 130 runs of 700 random steps with 12,943 undos and 4,283 redos, in both modes, with
-2,980 changes by someone else in between. Each undo and redo went to the cell, the property or the text
-that it changed, and gave the text from before or after that change. In 13 runs someone else wrote
+**Undo and redo:** 130 runs of 700 random steps with 13,531 undos and 4,642 redos, in both modes, with
+3,102 changes by someone else in between. Each undo and redo went to the cell, the property or the text
+that it changed, and gave the text from before or after that change. Undo of a new, moved or deleted row
+or column went to the cell it came from, and redo to the cell it led to. In 7 runs someone else wrote
 exactly where a deleted row was. Then its place among the new text is a matter of choice.
 
 **The caret and the focus:** two editors shared a note through 36 runs of 1,200 random steps, such as

@@ -642,6 +642,55 @@ test('redo goes to the cell of its change from anywhere', async () => {
   expect([at(), area().value]).toEqual([[1, 1], 'pear'])
 })
 
+test('undo goes to where a new row or column came from, and redo to where it led', async () => {
+  const steps: [number[], (table: ReturnType<typeof setup>) => void, number[]][] = [
+    [[2, 1], ({ key }) => key('Tab'), [3, 0]],
+    [[2, 1], ({ key }) => key('Enter'), [3, 1]],
+    [[1, 1], ({ choose }) => choose('Row', 'Insert below'), [2, 1]],
+    [[1, 1], ({ choose }) => choose('Column', 'Insert right'), [0, 2]],
+    [[1, 1], ({ choose }) => choose('Column', 'Move left'), [1, 0]],
+  ]
+  for (const [[row, column], change, led] of steps) {
+    const table = setup()
+    const { view, click, at } = table
+    click(row, column)
+    change(table)
+    const changed = view.state.doc.toString()
+    expect(at()).toEqual(led)
+    for (let again = 0; again < 2; again++) {
+      undo(view)
+      expect(at()).toEqual([row, column])
+      view.focus()
+      view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
+      redo(view)
+      await Promise.resolve()
+      expect([view.state.doc.toString(), at()]).toEqual([changed, led])
+    }
+  }
+})
+
+test('a listener of the application gets a redo before the caret that follows it', () => {
+  // The history has another place for the caret, because the row doesn't have the cell.
+  const { view, click, type } = setup('| A | B | C |\n| - | - | - |\n| x |')
+  const seen: string[] = []
+  view.dispatch({
+    effects: StateEffect.appendConfig.of(
+      EditorView.updateListener.of(({ docChanged, selectionSet, state }) => {
+        if (docChanged) seen.push(state.doc.toString())
+        else if (selectionSet) seen.push('caret')
+      }),
+    ),
+  })
+  click(1, 1)
+  type('pear')
+  undo(view)
+  view.focus()
+  view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
+  seen.length = 0
+  redo(view)
+  expect(seen).toEqual([view.state.doc.toString(), 'caret'])
+})
+
 test('redo shows the text that was changed as text, also from a cell', async () => {
   const { view, click, at } = setup(TABLE, 'Before\n\n', '')
   const from = view.state.doc.length - 2
@@ -683,6 +732,20 @@ test('leaving a table is an undo step of its own, and stops when it is refused',
   click(3, 0)
   key('Enter')
   expect([view.state.doc.toString(), at()]).toEqual([doc, [3, 0]])
+})
+
+test('a menu whose change makes the table something else gives the focus to the text', () => {
+  const { view, click, choose } = setup(TABLE, '', '')
+  const fence = EditorState.transactionFilter.of((tr) =>
+    tr.isUserEvent('input.table')
+      ? [tr, { changes: [{ from: 0, insert: '```\n' }], sequential: true }]
+      : tr,
+  )
+  view.dispatch({ effects: StateEffect.appendConfig.of(fence) })
+  click(1, 0)
+  choose('Column', 'Insert right')
+  expect(view.state.doc.line(1).text).toBe('```')
+  expect(document.activeElement).toBe(view.contentDOM)
 })
 
 test('undo of a table edited as text shows its text', async () => {

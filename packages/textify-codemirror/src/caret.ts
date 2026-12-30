@@ -19,11 +19,13 @@ export interface Cell {
  * Says that the user is in a drawn block, and in which cell if it is a table. The note's caret goes
  * along, so that undo comes back to there, and the block stays drawn over it.
  */
-export const inBlock = StateEffect.define<Cell | null>()
+export const inBlock = StateEffect.define<Cell | null>({
+  map: (cell, changes) => cell && { ...cell, table: changes.mapPos(cell.table, 1) },
+})
 
-/** The places that say where a change in a block was. */
-interface ChangedIn {
-  /** The start of its line. */
+/** Where the user is in a block, as places in the text. */
+export interface Place {
+  /** The start of the line. */
   line: number
   /** Where the header of the cell's column is. */
   header: number | null
@@ -34,12 +36,21 @@ interface ChangedIn {
  * others. The caret that the history brings back isn't enough. After a redo it can be from another
  * change, and cells that a row doesn't have all end at one place.
  */
-export const backInBlock = StateEffect.define<ChangedIn>({
-  map({ line, header }, changes) {
+export const backInBlock = StateEffect.define<{
+  /** Where this one goes, and where the next in the other direction goes. */
+  to: Place | null
+  back: Place | null
+}>({
+  map({ to, back }, changes) {
     // The history takes these for places before the undo, where the text can be shorter. What is
     // typed is after both, so then they are the same.
     const move = (pos: number) => changes.mapPos(Math.min(pos, changes.length), 1)
-    return { line: move(line), header: header === null ? null : move(header) }
+    const follow = (place: Place | null) =>
+      place && {
+        line: move(place.line),
+        header: place.header === null ? null : move(place.header),
+      }
+    return { to: follow(to), back: follow(back) }
   },
 })
 
@@ -57,7 +68,8 @@ export const userPlace = StateField.define<'nowhere' | 'text' | 'block'>({
     for (const effect of tr.effects) {
       if (effect.is(inBlock)) return isIn(tr.newSelection.main.head) ? 'block' : 'text'
       // Its table may not be drawn any more, so its text shows.
-      if (effect.is(backInBlock)) return isIn(effect.value.line) ? 'block' : 'text'
+      if (effect.is(backInBlock))
+        return effect.value.to && isIn(effect.value.to.line) ? 'block' : 'text'
     }
     if (tr.isUserEvent(UNCOVER)) return 'nowhere'
     if (!tr.selection || value === 'text') return value
