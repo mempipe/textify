@@ -1,6 +1,11 @@
 import { afterEach, expect, onTestFinished, test } from 'vitest'
-import { redo, undo } from '@codemirror/commands'
-import { type ChangeSpec, EditorState, StateEffect } from '@codemirror/state'
+import {
+  deleteCharBackward,
+  deleteCharForward,
+  redo,
+  undo,
+} from '@codemirror/commands'
+import { type ChangeSpec, EditorState, StateEffect, Transaction } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { markdownEditor } from '../src/index'
 import { noteOf } from '../src/syntax'
@@ -481,6 +486,42 @@ test('undo and redo go to the cell of the change where a row has neither cell', 
   }
 })
 
+test('undo goes to the cell of its change after others moved it', () => {
+  const table = '| A | B | C |\n| - | - | - |\n| x |'
+  const moves: [ChangeSpec, number[]][] = [
+    [{ from: 0, insert: 'More\n\n' }, [1, 1]],
+    [{ from: 8 + table.indexOf('| x'), insert: '| y |\n' }, [2, 1]],
+    // A new column, which only the lines above have.
+    [[{ from: 9, insert: ' Z |' }, { from: 23, insert: ' - |' }], [1, 2]],
+  ]
+  for (const [changes, at] of moves) {
+    const { view, click, type, at: here } = setup(table)
+    click(1, 1)
+    type('q')
+    view.dispatch({ changes, annotations: Transaction.addToHistory.of(false) })
+    expect(here()).toEqual(at)
+    undo(view)
+    expect([here(), view.state.doc.toString().includes('q')]).toEqual([at, false])
+    view.destroy()
+  }
+})
+
+test('the empty line below a table stays, or the next text would be a row', async () => {
+  const deleteLine = (view: EditorView) => {
+    const { head } = view.state.selection.main
+    view.dispatch({ changes: { from: head - 1, to: head }, userEvent: 'delete.line' })
+  }
+  for (const run of [deleteCharForward, deleteCharBackward, deleteLine]) {
+    const { view, at } = setup()
+    const doc = view.state.doc.toString()
+    view.focus()
+    view.dispatch({ selection: { anchor: doc.indexOf('\n\nAfter') + 1 }, userEvent: 'select' })
+    run(view)
+    await Promise.resolve()
+    expect([view.state.doc.toString(), at()]).toEqual([doc, [2, 1]])
+  }
+})
+
 test('undo of a table edited as text shows its text', async () => {
   const { view, at: cell } = setup(TABLE, 'Before\n')
   view.focus()
@@ -493,6 +534,28 @@ test('undo of a table edited as text shows its text', async () => {
   expect(document.activeElement).toBe(view.contentDOM)
   expect(cell()).toBeNull()
   expect(view.contentDOM.textContent).toContain('| 12 |')
+})
+
+test('a menu goes on in its table when the application also changes the text above', () => {
+  const { view, click, choose, at } = setup(TABLE, '')
+  const add = EditorState.transactionFilter.of((tr) =>
+    tr.docChanged ? [tr, { changes: { from: 0, insert: 'Note\n\n' } }] : tr,
+  )
+  view.dispatch({ effects: StateEffect.appendConfig.of(add) })
+  click(1, 1)
+  choose('Column', 'Insert left')
+  expect(at()).toEqual([0, 1])
+  expect(view.state.doc.toString()).toMatch(/^Note\n\n\| Task \|  \| Days \|/)
+})
+
+test('a menu gives the focus back when the application refuses its change', () => {
+  const { view, click, choose, at } = setup()
+  view.dispatch({
+    effects: StateEffect.appendConfig.of(EditorState.changeFilter.of(() => false)),
+  })
+  click(1, 1)
+  choose('Row', 'Delete row')
+  expect(at()).toEqual([1, 1])
 })
 
 test('a change of columns that the application takes only in part changes nothing', () => {

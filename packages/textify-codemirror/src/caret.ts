@@ -17,10 +17,17 @@ export interface Cell {
 
 /**
  * Says that the user is in a drawn block, and in which cell if it is a table. The note's caret goes
- * along, so that undo comes back to there, and the block stays drawn over it. An undo has this effect
- * too, because one place in the text can be the end of two cells.
+ * along, so that undo comes back to there, and the block stays drawn over it.
  */
 export const inBlock = StateEffect.define<Cell | null>()
+
+/**
+ * Says the same with an undo, after the changes of others. One place can be the end of two cells that a
+ * row doesn't have, so this is where the header of the column is. It is null outside a table.
+ */
+export const backInBlock = StateEffect.define<number | null>({
+  map: (header, changes) => (header === null ? null : changes.mapPos(header, 1)),
+})
 
 /** The event of a caret that moves only because a block is drawn over it. */
 export const UNCOVER = 'select.uncover'
@@ -34,7 +41,8 @@ export const userPlace = StateField.define<'nowhere' | 'text' | 'block'>({
   update(value, tr) {
     const covers = () => blockAt(tr.state, tr.newSelection.main.head) !== undefined
     // The table of an undo may not be drawn any more, so its text shows.
-    if (tr.effects.some((effect) => effect.is(inBlock))) return covers() ? 'block' : 'text'
+    if (tr.effects.some((effect) => effect.is(inBlock) || effect.is(backInBlock)))
+      return covers() ? 'block' : 'text'
     if (tr.isUserEvent(UNCOVER)) return 'nowhere'
     if (!tr.selection || value === 'text') return value
     const event = tr.annotation(Transaction.userEvent)

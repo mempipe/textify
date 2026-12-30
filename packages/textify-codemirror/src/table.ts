@@ -1,13 +1,22 @@
 import { invertedEffects, isolateHistory } from '@codemirror/commands'
 import {
-  type ChangeSet,
   type ChangeSpec,
   type EditorState,
+  StateEffect,
   StateField,
   Transaction,
 } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
-import { blockAt, type Cell, drawnBlocks, inBlock, leave, noteKeys, userPlace } from './caret'
+import {
+  backInBlock,
+  blockAt,
+  type Cell,
+  drawnBlocks,
+  inBlock,
+  leave,
+  noteKeys,
+  userPlace,
+} from './caret'
 import { dispatchEdit, lines } from './change'
 import { autolinkAddress } from './decode'
 import {
@@ -146,9 +155,11 @@ const tableAt = (state: EditorState, pos: number) => {
 export const activeCell = StateField.define<Cell | null>({
   create: () => null,
   update(value, tr) {
-    for (const effect of tr.effects)
-      if (effect.is(inBlock))
-        return effect.value && cellOf(tr.state, tr.newSelection.main.head, effect.value)
+    for (const effect of tr.effects) {
+      if (effect.is(inBlock)) return effect.value
+      if (effect.is(backInBlock) && effect.value !== null)
+        return cellBelow(tr.state, tr.newSelection.main.head, effect.value)
+    }
     if (tr.reconfigured || tr.state.field(userPlace) !== 'block') return null
     if (tr.selection) return cellAt(tr.state, tr.selection.main.head, value)
     return value && tr.docChanged && !tr.isUserEvent(TYPING) ? followCell(value, tr) : value
@@ -156,14 +167,17 @@ export const activeCell = StateField.define<Cell | null>({
 })
 
 /** Keeps with a change where the user was, for its undo. */
-export const undoPlace = invertedEffects.of(({ docChanged, effects, startState }) => {
+export const undoPlace = invertedEffects.of(({ docChanged, effects, changes, startState }) => {
   if (!docChanged) return []
   // An undo says where it goes, and its redo changes the same block.
-  const own = effects.filter((effect) => effect.is(inBlock))
-  if (own.length) return own
-  return startState.field(userPlace) === 'block'
-    ? [inBlock.of(startState.field(activeCell, false) ?? null)]
-    : []
+  const own = effects.filter((effect) => effect.is(backInBlock))
+  if (own.length) return StateEffect.mapEffects(own, changes.invertedDesc)
+  if (startState.field(userPlace) !== 'block') return []
+  const cell = startState.field(activeCell, false)
+  const table = cell && tableAt(startState, cell.table)
+  return [
+    backInBlock.of(table ? readGrid(startState, table).rows[0].slots[cell.column].from : null),
+  ]
 })
 
 /** What is typed in a cell changes no other, and the cell stays where it is. */
@@ -180,15 +194,15 @@ function cellAt(state: EditorState, pos: number, old: Cell | null): Cell | null 
   return { table: table.from, row, column: Math.min(column < 0 ? columns : column, columns - 1) }
 }
 
-/**
- * The cell that an effect names. An undo can bring back one that isn't there, or that has moved. So the
- * caret says which row it is, and the effect only which column.
- */
-function cellOf(state: EditorState, pos: number, cell: Cell) {
-  const at = cellAt(state, pos, null)
-  const same = at?.table === cell.table && at.row === cell.row
-  return same && cell.column < readGrid(state, tableAt(state, pos)!).columns ? cell : at
+/** The cell in the row at a place, and in the column whose header is at another. */
+function cellBelow(state: EditorState, pos: number, header: number) {
+  const cell = cellAt(state, pos, null)
+  const column = cell ? columnAt(readGrid(state, tableAt(state, pos)!), header) : -1
+  return cell && column >= 0 ? { ...cell, column } : cell
 }
+
+const columnAt = ({ rows }: Grid, header: number) =>
+  rows[0].slots.findIndex(({ to }) => header <= to)
 
 /** Where the note's caret is while a cell is edited: at its end. */
 function caretIn(state: EditorState, { table, row, column }: Cell) {
@@ -217,7 +231,7 @@ function followCell({ table, row, column }: Cell, { startState, state, changes }
   const cell = {
     table: next.from,
     row: grid.rows.findIndex(({ from, to }) => from <= line && line <= to),
-    column: grid.rows[0].slots.findIndex(({ to }) => slot <= to),
+    column: columnAt(grid, slot),
   }
   return cell.row < 0 || cell.column < 0 ? null : cell
 }
@@ -528,12 +542,14 @@ class DrawnTable {
       changes,
       annotations: [Transaction.userEvent.of('input.table'), isolateHistory.of('full')],
     })
-    // An application can refuse a part of it. A table with only the rest would be wrong.
-    const after = (set: ChangeSet) =>
-      set.apply(state.doc).sliceString(set.mapPos(table, -1), set.mapPos(endOf(node), 1))
-    if (after(tr.changes) !== after(changes)) return
-    view.dispatch(tr)
-    goTo(view, { table, row, column }, END)
+    // An application can refuse a part of it, and a table with only the rest would be wrong. It can also
+    // change the text above.
+    const [to, end] = [changes, tr.changes].map((set) => set.mapPos(endOf(node), 1))
+    const from = end - (to - table)
+    const whole = changes.apply(state.doc).sliceString(table, to) === tr.newDoc.sliceString(from, end)
+    if (whole) view.dispatch(tr)
+    // The menu had the focus, so it goes to a cell in any case.
+    goTo(view, whole ? { table: from, row, column } : state.field(activeCell)!, END)
   }
 
   private addRowAfter(row: number, column = this.here?.column ?? 0) {

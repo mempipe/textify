@@ -8,8 +8,7 @@ import {
   type WidgetType,
 } from '@codemirror/view'
 import { autolinkAddress } from './decode'
-import { userPlace } from './caret'
-import { tableMode } from './caret'
+import { tableMode, userPlace } from './caret'
 import { isConcealed, lineTouches, refreshed } from './hidden-lines'
 import type { MarkdownHost } from './host'
 import { follow, linkLook, linkParts, type Look, type WikiParts, wikiLook, wikiParts } from './links'

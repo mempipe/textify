@@ -164,22 +164,34 @@ export const uncoverCaret = [
 ]
 
 /**
- * Goes into a block, instead of removing the line break beside its hidden line. That would join the
- * line to one that nobody sees, and end the block.
+ * Goes into a block with hidden lines, instead of removing a line break that the block needs. That
+ * would join text to a line that nobody sees, or make the text below a table a part of it.
  */
 export const deleteIntoBlock = EditorState.transactionFilter.of((tr) => {
-  const forward = tr.isUserEvent('delete.forward')
-  if (!forward && !tr.isUserEvent('delete.backward')) return tr
-  const { startState: state } = tr
+  if (!tr.isUserEvent('delete')) return tr
+  const { startState: state, changes } = tr
+  const { doc } = state
   let target: number | undefined
-  tr.changes.iterChangedRanges((from, to) => {
-    const [above, below] = [state.doc.lineAt(from), state.doc.lineAt(to)]
-    if (target !== undefined || above.number === below.number) return
-    const [shown, edge] = forward ? [above, below.to] : [below, above.from]
-    const block = concealedAt(state, edge)
-    if (!block || (block.kind === 'SetextHeading' && forward)) return
-    // An empty line can go, but below a table it keeps the next text out of the table.
-    if (shown.length || blockAt(state, edge)) target = forward ? below.from : above.to
+  /** Whether the block is another one afterwards, or a drawn one gets the caret. */
+  const harms = (block: SyntaxNode) => {
+    const from = changes.mapPos(block.from, 1)
+    const to = changes.mapPos(endOf(block), -1)
+    const next = blocksOf(tr.state).find((next) => next.from === from)
+    if (next?.kind !== block.kind || endOf(next) !== to) return true
+    const { head } = tr.newSelection.main
+    return from <= head && head <= to && blockAt(state, block.from) !== undefined
+  }
+  changes.iterChangedRanges((from, to) => {
+    if (target !== undefined || doc.lineAt(from).number === doc.lineAt(to).number) return
+    const block = blocksOf(state).find(
+      (block) =>
+        // An empty line beside it can be what keeps other text out of it.
+        doc.lineAt(block.from).from <= to + 1 &&
+        from <= endOf(block) + 1 &&
+        isConcealed(state, block) &&
+        harms(block),
+    )
+    if (block) target = endOf(block) <= from ? endOf(block) : block.from
   })
   if (target === undefined) return tr
   const place = blockAt(state, target) ? { effects: inBlock.of(null) } : { userEvent: 'select' }

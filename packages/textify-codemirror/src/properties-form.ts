@@ -458,7 +458,7 @@ class Form {
       ],
     })
     // The field already has what the note refused.
-    if (!changed) row?.show(row.property)
+    if (!changed) this.refresh()
     return changed
   }
 

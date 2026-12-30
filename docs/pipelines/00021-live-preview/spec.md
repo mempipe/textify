@@ -72,11 +72,14 @@ also sets the caret, as typing does.
 - **The undo of a library for shared text only knows the caret.** Started from the text, it shows the
   Markdown of a table or a form, because it looks like another person's change. Among cells that a row
   doesn't have, it stays in the one in use.
-- **No key acts on a line that is hidden.** When the text gets the focus, a caret under a form or a
+- **The caret in the text is never on a hidden line.** When the text gets the focus, a caret under a form or a
   table goes to the line below. Without one, and for any other block, the block shows its text.
-- **No deletion joins text to a hidden line.** Backspace below a block, or Delete above it, goes into
-  the block instead: into a cell, a property, or the line that was hidden. That holds for every command
-  that deletes, and with more than one caret. Otherwise one key would end a block that nobody touched.
+- **No deletion changes a block through its hidden lines.** It would join text to a line that nobody
+  sees, or make the text below a table a row of it. The key goes into the block instead: into a cell, a
+  property, or the line that was hidden. That holds for every command that deletes, and with more than
+  one caret.
+- **Alt with an arrow key can move a line into such a block**, as in plain text. The Markdown shows at
+  once, and the same key moves the line on and out of it.
 - **Marks in a line can still be hidden at the first key.** Typing at the start of an opened note goes
   before the `#` of its title. They show at that key, and undo takes it back.
 

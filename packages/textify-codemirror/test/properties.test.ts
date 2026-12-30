@@ -252,6 +252,19 @@ test('a text becomes a date only when someone picks a day', async () => {
   expect(document.activeElement).toBe(field('a'))
 })
 
+test('a day that the application refuses leaves the text', async () => {
+  const { view, all, choose, field, yaml } = setup('a: Draft')
+  view.dispatch({
+    effects: StateEffect.appendConfig.of(EditorState.changeFilter.of(() => false)),
+  })
+  await choose('a', 'Date')
+  const [input] = all<HTMLInputElement>('.md-property-date-input')
+  input.value = '2027-02-03'
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  expect([yaml(), field('a').type, field('a').value]).toEqual(['a: Draft', 'textarea', 'Draft'])
+  expect(document.activeElement).toBe(field('a'))
+})
+
 test('a property gets another name, but not one that is taken', async () => {
   const { all, choose, field, yaml } = setup('a: 1\n"b": # c\n  d: 2')
   const rename = async (name: string, next: string, end = 'Enter') => {
