@@ -169,12 +169,14 @@ export const activeCell = StateField.define<Cell | null>({
 })
 
 /** Keeps with a change where the user was, for its undo. */
-export const undoPlace = invertedEffects.of(({ docChanged, effects, changes, startState }) => {
-  if (!docChanged) return []
+export const undoPlace = invertedEffects.of((tr) => {
+  const { startState } = tr
+  if (!tr.docChanged) return []
   // An undo says where it goes, and its redo changes the same block.
-  const own = effects.filter((effect) => effect.is(backInBlock))
-  if (own.length) return StateEffect.mapEffects(own, changes.invertedDesc)
-  if (startState.field(userPlace) !== 'block') return []
+  const own = tr.effects.filter((effect) => effect.is(backInBlock))
+  if (own.length) return StateEffect.mapEffects(own, tr.changes.invertedDesc)
+  // Typing in the text also sets the caret, and an edit in a block doesn't.
+  if (tr.selection || startState.field(userPlace) !== 'block') return []
   const cell = startState.field(activeCell)
   const table = cell && tableAt(startState, cell.table)
   return [
@@ -766,12 +768,9 @@ class DrawnTable {
     const { from, to } = grid.rows[row]
     const start = view.state.doc.lineAt(from).from
     // Text right below a table would be a row of it, so an empty line stays between them.
-    view.dispatch({
-      changes: { from: start, to, insert: lines('\n') },
-      selection: { anchor: start + 1 },
-      scrollIntoView: true,
-      userEvent: 'input.table',
-    })
+    const changes = { from: start, to, insert: lines('\n') }
+    if (!dispatchEdit(view, { changes, userEvent: 'input.table' })) return
+    view.dispatch({ selection: { anchor: start + 1 }, scrollIntoView: true, userEvent: 'select' })
     view.focus()
   }
 }

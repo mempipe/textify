@@ -5,7 +5,14 @@ import {
   redo,
   undo,
 } from '@codemirror/commands'
-import { type ChangeSpec, EditorState, StateEffect, Transaction } from '@codemirror/state'
+import {
+  type ChangeSpec,
+  EditorSelection,
+  EditorState,
+  type SelectionRange,
+  StateEffect,
+  Transaction,
+} from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { markdownEditor } from '../src/index'
 import { noteOf } from '../src/syntax'
@@ -535,6 +542,49 @@ test('a selection below a table goes, and an empty line stays', () => {
   expect(view.state.doc.toString()).toBe(`${TABLE}\n\nAfter`)
   undo(view)
   expect(view.state.doc.toString()).toBe(`${TABLE}\n\nText\n\nAfter`)
+  // As a mouse drags the text to the end.
+  const changes = [
+    { from: anchor, to: anchor + 7 },
+    { from: view.state.doc.length, insert: '\nText' },
+  ]
+  view.dispatch({ changes, userEvent: 'move.drop' })
+  expect(view.state.doc.toString()).toBe(`${TABLE}\n\nAfter\nText`)
+})
+
+test('several selections go at once, and a caret among them goes into its table', () => {
+  const below = '\n\nText\n\nAfter'
+  const doc = `${TABLE}${below}\n\n${TABLE}${below}`
+  const at = TABLE.length + 1
+  const next = doc.lastIndexOf(below) + 1
+  const { range, cursor, create } = EditorSelection
+  const remove = (...ranges: SelectionRange[]) => {
+    const { view } = setup(doc, '', '')
+    view.dispatch({ selection: create(ranges), userEvent: 'select' })
+    deleteCharBackward(view)
+    return view.state.doc.toString()
+  }
+  expect(remove(range(at, at + 7), range(next, next + 7))).toBe(
+    `${TABLE}\n\nAfter\n\n${TABLE}\n\nAfter`,
+  )
+  expect(remove(cursor(at), range(next, next + 7))).toBe(doc)
+})
+
+test('undo of what was typed in plain Markdown shows the Markdown', async () => {
+  const parent = document.body.appendChild(document.createElement('div'))
+  const { view, setMode } = createEditor(parent, `${TABLE}\n\nEnd`)
+  views.push(view)
+  const cell = view.dom.querySelector("[data-row='1'][data-column='1']")!
+  cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  setMode(false)
+  view.focus()
+  view.dispatch(view.state.replaceSelection('!'), { userEvent: 'input.type' })
+  setMode(true)
+  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+  undo(view)
+  await Promise.resolve()
+  expect(view.state.doc.toString()).toBe(`${TABLE}\n\nEnd`)
+  expect(document.activeElement).toBe(view.contentDOM)
+  expect(view.dom.querySelector('.md-table')).toBeNull()
 })
 
 test('undo in plain Markdown goes back to the cell, also in Live Preview', async () => {
