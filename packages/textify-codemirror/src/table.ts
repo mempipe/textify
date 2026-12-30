@@ -168,21 +168,24 @@ export const activeCell = StateField.define<Cell | null>({
   },
 })
 
-/** Keeps with a change where the user was, for its undo. */
-export const undoPlace = invertedEffects.of((tr) => {
-  const { startState } = tr
-  if (!tr.docChanged) return []
-  // An undo says where it goes, and its redo changes the same block.
-  const own = tr.effects.filter((effect) => effect.is(backInBlock))
-  if (own.length) return StateEffect.mapEffects(own, tr.changes.invertedDesc)
-  // Typing in the text also sets the caret, and an edit in a block doesn't.
-  if (tr.selection || startState.field(userPlace) !== 'block') return []
+/** Keeps with a change in a block where the user was, for its undo. */
+export const undoPlace = invertedEffects.of(({ docChanged, effects, startState }) => {
+  const known = effects.some((effect) => effect.is(backInBlock))
+  if (!docChanged || known || startState.field(userPlace) !== 'block') return []
   const cell = startState.field(activeCell)
   const table = cell && tableAt(startState, cell.table)
   return [
     backInBlock.of(table ? readGrid(startState, table).rows[0].slots[cell.column].from : null),
   ]
 })
+
+/** Keeps the same with an undo, for its redo. */
+export const redoPlace = invertedEffects.of(({ effects, changes }) =>
+  StateEffect.mapEffects(
+    effects.filter((effect) => effect.is(backInBlock)),
+    changes.invertedDesc,
+  ),
+)
 
 /** What is typed in a cell changes no other, and the cell stays where it is. */
 const TYPING = 'input.type.table'
@@ -768,9 +771,12 @@ class DrawnTable {
     const { from, to } = grid.rows[row]
     const start = view.state.doc.lineAt(from).from
     // Text right below a table would be a row of it, so an empty line stays between them.
-    const changes = { from: start, to, insert: lines('\n') }
-    if (!dispatchEdit(view, { changes, userEvent: 'input.table' })) return
-    view.dispatch({ selection: { anchor: start + 1 }, scrollIntoView: true, userEvent: 'select' })
+    view.dispatch({
+      changes: { from: start, to, insert: lines('\n') },
+      selection: { anchor: start + 1 },
+      scrollIntoView: true,
+      userEvent: 'input.table',
+    })
     view.focus()
   }
 }

@@ -194,16 +194,18 @@ export const keepBlocks = EditorState.transactionFilter.of((tr) => {
         block.from <= end && start <= endOf(block) && isConcealed(state, block) && harms(block),
     )
     const selected = state.selection.ranges.some(
-      (range) => !range.empty && range.from === from && range.to === to,
+      (range) => !range.empty && range.from < to && from < range.to,
     )
     if (block) found.push({ block, above: endOf(block) <= from, selected })
   })
   if (!found.length) return tr
   const key = found.find(({ selected }) => !selected)
   if (!key) {
-    const breaks = found
-      .filter(({ above }) => above)
-      .map(({ block }) => ({ from: changes.mapPos(endOf(block), -1), insert: lines('\n') }))
+    const above = new Set(found.filter(({ above }) => above).map(({ block }) => endOf(block)))
+    const breaks = [...above].map((end) => ({
+      from: changes.mapPos(end, -1),
+      insert: lines('\n'),
+    }))
     return [tr, { changes: breaks, sequential: true }]
   }
   const target = key.above ? endOf(key.block) : key.block.from

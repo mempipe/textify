@@ -567,6 +567,30 @@ test('several selections go at once, and a caret among them goes into its table'
     `${TABLE}\n\nAfter\n\n${TABLE}\n\nAfter`,
   )
   expect(remove(cursor(at), range(next, next + 7))).toBe(doc)
+  // Two that touch, and two that leave one gap.
+  expect(remove(range(at, at + 3), range(at + 3, at + 7))).toBe(doc.replace('Text\n\n', ''))
+  const { view } = setup(TABLE, '', '\n\n \nAfter')
+  view.dispatch({ selection: create([range(at, at + 1), range(at + 2, at + 3)]) })
+  deleteCharBackward(view)
+  expect(view.state.doc.toString()).toBe(`${TABLE}\n\n After`)
+})
+
+test('a command that deletes the selected lines keeps an empty line below a table', () => {
+  const { view } = setup(TABLE, '', '\n\nText\n\nAfter')
+  const from = TABLE.length
+  view.dispatch({ selection: { anchor: from + 1, head: from + 6 }, userEvent: 'select' })
+  view.dispatch({ changes: { from, to: from + 7 }, userEvent: 'delete.line' })
+  expect(view.state.doc.toString()).toBe(`${TABLE}\n\nAfter`)
+})
+
+test('redo of leaving a table goes below its empty line', () => {
+  const { view, click, key } = setup(`${TABLE}\n|  |  |`, '', '')
+  click(3, 0)
+  key('Enter')
+  const { head } = view.state.selection.main
+  undo(view)
+  redo(view)
+  expect([view.state.doc.toString(), view.state.selection.main.head]).toEqual([`${TABLE}\n\n`, head])
 })
 
 test('undo of what was typed in plain Markdown shows the Markdown', async () => {

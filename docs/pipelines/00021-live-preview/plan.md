@@ -44,14 +44,14 @@ and undos. Both always had the same text, and looked the same as an editor that 
 
 **Properties and tables:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and
 `js-yaml` 4.3.2 read the same values as the form. Two editors with `y-codemirror.next` shared a note
-through eight runs of 1,500 steps, with 2,789 actions from the menus. Both editors always had the same
+through eight runs of 1,500 steps, with 2,783 actions from the menus. Both editors always had the same
 text, and the forms and tables that were kept through the edits looked the same as new ones. That
 library's undo kept the cell and the form that it was used in.
 
 **Deleting beside hidden lines:** nine commands that delete ran at every place of five notes, with one
 caret and with two. None of the 29,070 runs changed a line that was hidden, or removed a line break that
 the block beside it needs. Every possible selection in these notes was deleted too, 10,590 in all. Each
-time the text went, and a block above it stayed the same. So did 6,342 random deletions with two or
+time the text went, and a block above it stayed the same. So did 19,093 random deletions with two or
 three carets and selections.
 
 **The caret and the focus:** two editors shared a note through 36 runs of 1,200 random steps, such as

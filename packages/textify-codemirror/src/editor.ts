@@ -13,7 +13,7 @@ import type { MarkdownHost } from './host'
 import { altCursor, preview } from './preview'
 import { pointerAnchor } from './scroll'
 import { markdownSyntax } from './syntax'
-import { activeCell, undoPlace } from './table'
+import { activeCell, redoPlace, undoPlace } from './table'
 import { typing } from './typing'
 
 export type EditorMode = 'live' | 'source'
@@ -49,6 +49,7 @@ export function markdownEditor(
   const live = [
     preview(host),
     altCursor,
+    undoPlace,
     lineHider(host),
     hiddenLineKeys,
     keepBlocks,
@@ -62,7 +63,7 @@ export function markdownEditor(
     // Plain Markdown has them too, for an undo there of a change in a cell.
     userPlace,
     activeCell,
-    undoPlace,
+    redoPlace,
     tableModes.of(tableMode.of(tables)),
     ownHistory ? [history(), keymap.of(historyKeymap)] : [],
     keymap.of(defaultKeymap),
