@@ -83,7 +83,7 @@ These are the editor's own:
 - **A card for an embedded page** shows the page's text or its path. It said where to open the
   page in the application, which only that application can say.
 
-All the existing tests pass except these four, which had to change:
+All the existing tests pass except these five, which had to change:
 
 | Test | Why |
 | --- | --- |
@@ -91,6 +91,7 @@ All the existing tests pass except these four, which had to change:
 | A resolved embed without text | the same |
 | A table with wiki links in its cells: the row with `[see [[A]]](address)` | the wiki link wins |
 | A wiki link inside a Markdown link | the same, so it now expects the wiki link |
+| A link in a table opens on a click | the click edits the cell, and one with a key opens the link |
 
 One line in another test looked at Lezer's own tree, and is gone. Names and comments that named
 the application are neutral now.
@@ -119,11 +120,13 @@ Proposed: awaiting operator approval.
   places. A field changes only when the focus leaves it, or typing `true` would end at a checkbox.
 - **Quotes are added when YAML needs them**, and for words that some readers take for true, false
   or nothing, such as `no`. `true`, numbers and dates are written plain, so typing one makes one.
-- **An empty `tags` is a list.** It is the one name that means something here. Otherwise a new list
-  could only be made as text.
+- **An empty `tags` is a list.** It is the one name that means something here.
+- **Someone can choose the type, and it is still the value that keeps it.** Choosing a type writes the
+  value again: `[Draft]` for a list, `"true"` for a text. An empty value has no type to keep, so it is
+  text. A date needs a day, so a text stays until someone picks one.
 - **What the form can't edit, it shows as YAML.** Of 743 notes with frontmatter that we looked at,
   735 have nothing like that.
-- **Left out:** renaming and moving a property, names and items suggested by the application, and a
+- **Left out:** moving a property, names and items suggested by the application, and a
   way to add frontmatter to a note that has none.
 
 Undoing a change made in the form sets the caret that the change found. That no longer counts as
@@ -145,19 +148,26 @@ Proposed: awaiting operator approval.
 - **The cell in use follows the changes of others.** It is kept as a place in the text. When it is
   taken away, editing ends.
 - **An arrow key goes into a cell**, and into a field of the properties, and not into the text.
-- **The actions change whole lines.** Moving a row that someone else is typing in can lose what they
+- **A click on a link edits its cell.** Many cells hold only a link, and would have no other place to
+  click. Ctrl or Command opens it. On a touch screen, it can't be opened from the table.
+- **Alt with an arrow key moves a row, and not a column.** On a Mac, Option with the left or right
+  arrow goes over a word, which people need in a cell.
+- **The menus change whole lines.** Moving a row that someone else is typing in can lose what they
   type in that moment.
-- **Left out:** dragging, selecting several cells, pasting a grid, sorting, and setting widths.
+- **Left out:** dragging, which the operator ruled out for now, selecting several cells, pasting a
+  grid, sorting, and setting widths.
 
-### D10 — Tables and properties are drawn from their own marks
+### D10 — How tables and properties look
 
-Proposed: awaiting operator approval.
+The operator chose this design from four prototypes. It puts the properties and the look of the
+table from one together with the handles from another.
 
-- **Lines, and no boxes.** The rules above and below the properties are the `---` lines. The dash
-  under a table's heading is the column's `:---`. Names of properties have the code font and their
-  colon.
-- **One accent line says where you are**, under the field. A table also marks the column's dash.
-- **Actions are words and signs on one line below the block.** They act on the row or the cell in
-  use, so a mouse, a key and a finger use the same ones, and nothing depends on pointing at an edge.
-- **Nothing moves when they show.** The line is on the empty line that follows the block. Without
-  one, the block makes room.
+- **Properties are a grid.** A name is above its value, and short values are beside each other. In a
+  narrow editor each has its own line. It is the editor's width that counts, and not the page's.
+- **A value reads as people write it**, such as "Jan 15, 2027" or "Yes", until its field is in use.
+- **A handle is at the edge of the row or the column that it changes.** It stays in sight when a wide
+  table is scrolled. A bar above the table would cover the text there.
+- **Actions are menus in words.** The row or the column is marked before it changes, in red before it
+  is deleted.
+- **Nothing moves when someone starts to edit.** The text area is over the cell, so a long text covers
+  the cells beside it until it is left.

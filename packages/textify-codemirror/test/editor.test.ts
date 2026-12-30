@@ -982,8 +982,9 @@ test('clicking a rendered cell edits its Markdown in place, and leaves the caret
   const { view } = setup(source, files)
   const cell = view.contentDOM.querySelectorAll('table.md-table tr')[1].children[1]
   cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-  expect(cell.querySelector('textarea')?.value).toBe('**kept**')
-  expect(document.activeElement).toBe(cell.querySelector('textarea'))
+  const area = view.contentDOM.querySelector('.md-cell-editor textarea') as HTMLTextAreaElement
+  expect(area.value).toBe('**kept**')
+  expect(document.activeElement).toBe(area)
   expect(view.state.selection.main.head).toBe(0)
 })
 
@@ -1475,7 +1476,7 @@ test('only a followable web link is marked external', () => {
   ).toEqual(['web'])
 })
 
-test('a link in a rendered table follows on click, and Alt-click edits its cell', () => {
+test('a click on a link in a table edits its cell, and one with a key follows it', () => {
   const followed: string[] = []
   const source =
     'Start\n\n| Source | Note |\n| --- | --- |\n| [paper](a.pdf?cite=n_1) | [[Field guide]] |'
@@ -1487,10 +1488,11 @@ test('a link in a rendered table follows on click, and Alt-click edits its cell'
   })
   const links = Array.from(view.contentDOM.querySelectorAll('.md-table .md-follow'))
   expect(links.map((e) => e.textContent)).toEqual(['paper', 'Field guide'])
-  links.forEach((link) => press(link))
+  links.forEach((link) => press(link, { ctrlKey: true }))
   expect(followed).toEqual(['a.pdf?cite=n_1', 'wiki:Field guide'])
-  expect(view.contentDOM.querySelector('.md-table')).not.toBeNull()
-  press(links[0], { altKey: true })
+  expect(view.contentDOM.querySelector('textarea')).toBeNull()
+  press(links[0])
+  expect(followed).toHaveLength(2)
   expect(view.contentDOM.querySelector('textarea')?.value).toBe('[paper](a.pdf?cite=n_1)')
 })
 

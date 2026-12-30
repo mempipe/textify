@@ -17,7 +17,12 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** A button that leaves the focus in the field it acts on, unless it is reached with a key. */
-export function button(parent: HTMLElement, text: string, label: string, press: () => void) {
+export function button(
+  parent: HTMLElement,
+  text: string,
+  label: string,
+  press: (event: MouseEvent) => void,
+) {
   const node = element(parent, 'button', '', text)
   node.type = 'button'
   if (label) node.title = label
@@ -69,12 +74,10 @@ export function textField(parent: HTMLElement, multiline: boolean, write: (text:
   }
 }
 
-/** The key that goes from a text to its toolbar. */
-export const isToolbarKey = (event: KeyboardEvent) => event.altKey && event.key === 'F10'
-
 /** Whether an arrow key has nowhere left to go in a field. */
 export function atEdge(field: Element, key: string) {
-  if (!(field instanceof HTMLTextAreaElement)) return field.matches('[type=checkbox], button')
+  // In a date, the arrow keys change the day.
+  if (!(field instanceof HTMLTextAreaElement)) return !field.matches('[type=date]')
   const { selectionStart: start, selectionEnd: end, value, clientHeight } = field
   const upOrDown = key === 'ArrowUp' || key === 'ArrowDown'
   if (upOrDown && !(clientHeight > 1.5 * parseFloat(getComputedStyle(field).lineHeight))) return true
@@ -105,36 +108,151 @@ export function noteKeys(view: EditorView, event: KeyboardEvent) {
   return true
 }
 
-/** Whether the line below a drawn block is empty, and so has room for its actions. */
+/** Whether the line below a drawn block is empty, and so has room for what is shown there. */
 export function hasRoom({ doc }: EditorState, end: number) {
-  const next = doc.lineAt(end).number + 1
-  return next > doc.lines || !doc.line(next).text.trim()
+  const next = doc.sliceString(end, end + 2)
+  return next.length < 2 || next === '\n\n'
 }
 
-/** The line of actions below a drawn block, which shows while the block has the focus. */
-export function actionLine(parent: HTMLElement, label: string) {
-  const line = element(parent, 'div', 'md-actions')
-  line.setAttribute('role', 'toolbar')
-  line.setAttribute('aria-label', label)
-  const buttons = () =>
-    Array.from(line.querySelectorAll('button')).filter(
-      (node) => !node.disabled && !node.closest('[hidden]'),
-    )
-  // Safari doesn't go to buttons with Tab.
-  line.addEventListener('keydown', (event) => {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    if (!step) return
-    event.preventDefault()
-    const all = buttons()
-    all[all.indexOf(event.target as HTMLButtonElement) + step]?.focus()
-  })
-  return {
-    line,
-    enter: () => buttons()[0]?.focus(),
-    group(name: string) {
-      const group = element(line, 'span', 'md-action-group')
-      element(group, 'span', 'md-action-name', name)
-      return group
-    },
+export const isMac = /Mac|iP/.test(globalThis.navigator?.platform ?? '')
+
+/** The key that opens the menu of what is being edited, as it does elsewhere. */
+export const isMenuKey = (event: KeyboardEvent) =>
+  event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')
+
+export interface MenuItem {
+  text: string
+  run: () => void
+  disabled?: boolean
+  danger?: boolean
+  /** Set when the item is one of a choice. */
+  checked?: boolean
+  /** The keys that do the same. */
+  keys?: string
+  /** The class of a picture that is shown instead of the text. */
+  icon?: string
+}
+
+export interface MenuGroup {
+  title?: string
+  items: MenuItem[]
+}
+
+interface MenuOptions {
+  /** Opens above the button if there is room, so that what is below it stays in sight. */
+  above?: boolean
+  /** Whether a key opened it. */
+  byKey?: boolean
+  /** Is told which item the pointer or the focus is on. */
+  point?: (item: MenuItem | null) => void
+  /** Goes to the menu beside this one. */
+  turn?: () => void
+  /** What gets the focus back. Without it, what had the focus in the block, or the note. */
+  back?: HTMLElement
+}
+
+interface OpenMenu {
+  trigger: HTMLElement
+  previous: Element | null
+  close: (goBack?: boolean) => void
+}
+
+const menus = new WeakMap<HTMLElement, OpenMenu>()
+
+export const isMenuOpen = (block: HTMLElement) => menus.has(block)
+export const closeMenu = (block: HTMLElement) => menus.get(block)?.close()
+
+/** Opens the menu of a button in a drawn block, or closes it if it is open. */
+export function openMenu(
+  view: EditorView,
+  block: HTMLElement,
+  trigger: HTMLElement,
+  groups: MenuGroup[],
+  { above = false, byKey = false, point, turn, back }: MenuOptions = {},
+) {
+  const open = menus.get(block)
+  open?.close(open.trigger === trigger)
+  if (open?.trigger === trigger) return
+  const page = block.ownerDocument
+  const root = block.getRootNode() as Document | ShadowRoot
+  const previous = open?.previous ?? root.activeElement
+  const menu = element(block, 'div', 'md-menu')
+  menu.setAttribute('role', 'menu')
+  menu.setAttribute('aria-label', trigger.getAttribute('aria-label') ?? '')
+  menu.tabIndex = -1
+
+  const close = (goBack = false) => {
+    menus.delete(block)
+    page.removeEventListener('mousedown', outside, true)
+    trigger.setAttribute('aria-expanded', 'false')
+    point?.(null)
+    menu.remove()
+    if (!goBack) return
+    if (back) back.focus()
+    else if (previous instanceof HTMLElement && block.contains(previous)) previous.focus()
+    else view.focus()
   }
+  const outside = (event: Event) => {
+    const path = event.composedPath()
+    if (!path.includes(menu) && !path.includes(trigger)) close()
+  }
+  menus.set(block, { trigger, previous, close })
+  page.addEventListener('mousedown', outside, true)
+  trigger.setAttribute('aria-expanded', 'true')
+
+  for (const { title, items } of groups) {
+    const icons = items.some(({ icon }) => icon)
+    const group = element(menu, 'div', icons ? 'md-menu-group md-menu-icons' : 'md-menu-group')
+    group.setAttribute('role', 'group')
+    if (title) {
+      group.setAttribute('aria-label', title)
+      element(group, 'span', 'md-menu-title', title)
+    }
+    for (const item of items) {
+      const node = button(group, item.icon ? '' : item.text, item.icon ? item.text : '', () => {
+        close()
+        item.run()
+      })
+      node.setAttribute('role', item.checked === undefined ? 'menuitem' : 'menuitemradio')
+      if (item.checked !== undefined) node.setAttribute('aria-checked', String(item.checked))
+      node.disabled = item.disabled ?? false
+      if (item.danger) node.className = 'md-menu-danger'
+      if (item.icon) node.className = `md-icon ${item.icon}`
+      if (item.keys) element(node, 'kbd', '', item.keys)
+      node.addEventListener('mouseenter', () => point?.(item))
+      node.addEventListener('focus', () => point?.(item))
+    }
+  }
+  const nodes = Array.from(menu.querySelectorAll('button')).filter((node) => !node.disabled)
+  menu.addEventListener('keydown', (event) => {
+    const { key } = event
+    const at = nodes.indexOf(event.target as HTMLButtonElement)
+    const beside = (event.target as HTMLElement).closest('.md-menu-icons') !== null
+    const go = (step: number) => {
+      // Before the first, when the menu itself has the focus.
+      const from = at < 0 && step < 0 ? 0 : at
+      nodes[(from + step + nodes.length) % nodes.length].focus()
+    }
+    if (key === 'Escape' || key === 'Tab') close(true)
+    else if (key === 'ArrowDown') go(1)
+    else if (key === 'ArrowUp') go(-1)
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (beside) go(key === 'ArrowRight' ? 1 : -1)
+      else turn?.()
+    } else return
+    event.preventDefault()
+    event.stopPropagation()
+  })
+
+  const { left, width, top } = block.getBoundingClientRect()
+  const at = trigger.getBoundingClientRect()
+  const start = above ? at.left + at.width / 2 - menu.offsetWidth / 2 : at.left
+  const space = at.top - Math.max(0, view.scrollDOM.getBoundingClientRect().top)
+  const up = above && space > menu.offsetHeight + 8
+  menu.style.left = `${Math.max(4, Math.min(start - left, width - menu.offsetWidth - 4))}px`
+  menu.style.top = `${(up ? at.top - menu.offsetHeight - 4 : at.bottom + 4) - top}px`
+  // The menu has the focus even without a key, so that Escape closes it.
+  const first = byKey ? nodes[0] : menu
+  first.focus({ preventScroll: true })
+  menu.scrollIntoView?.({ block: 'nearest' })
 }

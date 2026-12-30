@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Textify in CodeMirror</title>
     <style>
       :root { color-scheme: light; }
@@ -9,6 +10,7 @@
       body { margin: 2rem; font: 16px system-ui; }
       .cm-editor.tx-markdown-editor { height: 75vh; }
       .cm-editor { border: 1px solid #ccc; }
+      @media (max-width: 600px) { body { margin: 1rem; } .cm-editor { --tx-line-padding: 20px; } }
       .tx-label { color: #1a5fb4; }
       .tx-keyword { color: #813d9c; font-weight: 600; }
       .tx-name { color: #9a4f00; }

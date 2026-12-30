@@ -11,6 +11,9 @@ import {
   removeItem,
   removeProperty,
   setText,
+  setType,
+  type Type,
+  typeOf,
 } from '../src/properties'
 import { createEditor, module } from './setup'
 
@@ -28,7 +31,7 @@ function setup(frontmatter: string, body = '\n# Title\n\nText') {
     Array.from(view.dom.querySelectorAll<T>(selector))
   const field = (name: string) => {
     const row = all('.md-property').find(
-      (row) => row.querySelector('.md-property-name')!.textContent === name,
+      (row) => row.querySelector('.md-property-name')?.textContent === name,
     )!
     return row.querySelector<HTMLInputElement>('.md-property-value :is(textarea, input)')!
   }
@@ -50,6 +53,12 @@ function setup(frontmatter: string, body = '\n# Title\n\nText') {
       all('button')
         .find((node) => node.getAttribute('aria-label') === label || node.textContent === label)!
         .click(),
+    /** Opens the menu of a name, and presses an item of it. */
+    async choose(name: string, item: string) {
+      all('.md-property-name').find((node) => node.textContent === name)!.click()
+      await settled()
+      all('.md-menu button').find((node) => node.textContent === item)!.click()
+    },
     items: () => all('.md-property-item').map((item) => item.firstChild!.textContent),
   }
 }
@@ -88,10 +97,8 @@ test('each value has the field that fits it', () => {
   expect(items()).toEqual(['02-01', 'x, y', 'Ana', 'Bo'])
   expect(value('about')).toEqual(['textarea', 'Two\n\n  lines'])
   expect(value('none')).toEqual(['textarea', ''])
-  expect(all('.md-property-yaml').map((node) => node.textContent)).toEqual([
-    '  name: Ana',
-    '*anchor',
-  ])
+  expect(all('.md-property-pairs')[0].textContent).toBe('nameAna')
+  expect(all('.md-property-yaml').map((node) => node.textContent)).toEqual(['*anchor'])
 })
 
 test('typing writes only the value, and keeps the field', () => {
@@ -180,16 +187,92 @@ test('items are added and removed in the style of their list', async () => {
   expect(items()).toEqual(['x, y', 'left'])
 })
 
-test('properties are added and removed', () => {
-  const { all, field, press, yaml, form } = setup('a: 1\n# about b\nb:\n  c: 2\nd: 3')
-  const remove = (name: string) => {
-    all('.md-property-name')
-      .find((node) => node.textContent === name)!
-      .nextElementSibling!.querySelector<HTMLElement>('button, textarea, input')!
-      .focus()
-    press('Remove property')
+test('a property changes its type, and stays that type', async () => {
+  const { choose, field, yaml, items, view } = setup(
+    'a: Draft # why\ndone: true\ndue: 2027-01-15\ntags: [x, "y, z"] # t\nrows: # r\n  - 1\n  - 2',
+  )
+  await choose('a', 'List')
+  expect(yaml()).toContain('a: [Draft] # why')
+  expect(document.activeElement).toBe(field('a'))
+  await choose('a', 'Checkbox')
+  expect(yaml()).toContain('a: false # why')
+  key(field('a'), 'z', { ctrlKey: true })
+  key(field('a'), 'z', { ctrlKey: true })
+  expect([field('a').type, field('a').value]).toEqual(['textarea', 'Draft'])
+  expect(document.activeElement).toBe(field('a'))
+  await choose('done', 'Text')
+  await choose('due', 'Text')
+  await choose('tags', 'Text')
+  await choose('rows', 'Text')
+  expect(yaml()).toBe(
+    'a: Draft # why\ndone: "true"\ndue: "2027-01-15"\ntags: x, y, z # t\nrows: 1, 2 # r',
+  )
+  expect(field('done').type).toBe('textarea')
+  await choose('due', 'Date')
+  expect(yaml()).toContain('due: 2027-01-15')
+  await choose('rows', 'List')
+  expect(items()).toEqual(['1', '2'])
+  expect(view.dom.querySelector('.md-menu')).toBeNull()
+})
+
+test('a text becomes a date only when someone picks a day', async () => {
+  const { all, choose, field, yaml } = setup('a: Draft\nb: 1')
+  await choose('a', 'Date')
+  key(field('a'), 'Escape')
+  expect([yaml(), field('a').type]).toEqual(['a: Draft\nb: 1', 'textarea'])
+  await choose('a', 'Date')
+  field('b').focus()
+  await settled()
+  expect([yaml(), field('a').type]).toEqual(['a: Draft\nb: 1', 'textarea'])
+  await choose('a', 'Date')
+  const [input] = all<HTMLInputElement>('.md-property-date-input')
+  input.value = '2027-02-03'
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  expect([yaml(), field('a').type]).toEqual(['a: 2027-02-03\nb: 1', 'date'])
+  expect(document.activeElement).toBe(field('a'))
+})
+
+test('a property gets another name, but not one that is taken', async () => {
+  const { all, choose, field, yaml } = setup('a: 1\n"b": # c\n  d: 2')
+  const rename = async (name: string, next: string, end = 'Enter') => {
+    await choose(name, 'Rename')
+    const [input] = all<HTMLInputElement>('.md-property-rename')
+    input.value = next
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    key(input, end)
+    return input
   }
-  remove('b')
+  await rename('b', 'e: f')
+  expect(yaml()).toBe('a: 1\n"e: f": # c\n  d: 2')
+  await rename('a', 'x', 'Escape')
+  const input = await rename('a', 'e: f')
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  input.blur()
+  await settled()
+  expect(yaml()).toBe('a: 1\n"e: f": # c\n  d: 2')
+  await rename('a', 'z')
+  expect(yaml()).toBe('z: 1\n"e: f": # c\n  d: 2')
+  expect(document.activeElement).toBe(field('z'))
+})
+
+test('leaving a text that now is another type still opens the menu that was pressed', async () => {
+  const { all, choose, field, type, yaml } = setup('a: x\nb: k')
+  type('a', 'true')
+  await choose('b', 'List')
+  expect(field('a').type).toBe('checkbox')
+  type('b', 'z')
+  await choose('a', 'Text')
+  expect(yaml()).toBe('a: "true"\nb: [k, z]')
+  all('.md-property-name')[0].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  await settled()
+  key(document.activeElement as HTMLElement, 'Escape')
+  expect(document.activeElement).toBe(all('.md-property-name')[0])
+})
+
+test('properties are added and removed', async () => {
+  const { all, choose, field, press, yaml, form } = setup('a: 1\n# about b\nb:\n  c: 2\nd: 3')
+  const remove = (name: string) => choose(name, 'Remove')
+  await remove('b')
   expect(yaml()).toBe('a: 1\n# about b\nd: 3')
   expect(document.activeElement).toBe(field('d'))
   const name = () => all<HTMLInputElement>('.md-property-new')[0]
@@ -209,12 +292,12 @@ test('properties are added and removed', () => {
   key(field('tags'), 'Enter')
   add('tags')
   expect(document.activeElement).toBe(field('tags'))
-  remove('tags')
+  await remove('tags')
   press('Add property')
   name().value = 'Escaped'
   key(name(), 'Escape')
   expect(yaml()).not.toContain('Escaped')
-  for (const name of ['a', 'd', 'e: f']) remove(name)
+  for (const name of ['a', 'd', 'e: f']) await remove(name)
   expect(yaml()).toBe('# about b')
   expect(form()).not.toBeNull()
 })
@@ -226,7 +309,7 @@ test('the caret in frontmatter shows its text', () => {
   expect(view.state.selection.main.head).toBe(4)
   view.dispatch({ selection: { anchor: view.state.doc.length } })
   expect(form()).not.toBeNull()
-  all('.md-property-yaml')[0].click()
+  all('.md-property-pairs')[0].click()
   expect(form()).toBeNull()
   view.dispatch({ selection: { anchor: view.state.doc.line(5).from } })
   // From the line below, the arrow key goes to the closing mark.
@@ -258,6 +341,21 @@ test('undo in a field goes back over what was typed in it, and keeps the form', 
   expect(document.activeElement).toBe(field('tags'))
 })
 
+test('the arrow keys go from field to field, and out to the note', () => {
+  const { view, field, setMode } = setup('a: 1\ntags: [x]\nb: true\nc: 2')
+  setMode(true)
+  field('c').focus()
+  const seen = [0, 1, 2].map(() => {
+    key(document.activeElement as HTMLElement, 'ArrowUp')
+    return document.activeElement
+  })
+  expect(seen).toEqual([field('b'), field('tags'), field('a')])
+  field('c').focus()
+  field('c').setSelectionRange(1, 1)
+  key(field('c'), 'ArrowDown')
+  expect(view.state.selection.main.head).toBe(view.state.doc.line(7).from)
+})
+
 test("another person's change keeps the field that is in use", () => {
   const { view, field, type } = setup('a: one\nb: two')
   type('b', 'two!')
@@ -267,6 +365,9 @@ test("another person's change keeps the field that is in use", () => {
   expect(document.activeElement).toBe(input)
   type('b', 'two!!')
   expect(view.state.doc.toString()).toContain('new: 1\na: one\nb: two!!\n---')
+  view.dispatch({ changes: { from: 4, to: 11 } })
+  expect(view.state.doc.toString()).toContain('---\na: one\nb: two!!')
+  expect(document.activeElement).toBe(input)
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'Gone' } })
   expect(view.state.doc.toString()).toBe('Gone')
 })
@@ -282,8 +383,8 @@ test('a read-only note shows properties without changing them', () => {
     state: EditorState.create({ doc, extensions }),
   })
   views.push(view)
-  const shown = Array.from(view.dom.querySelectorAll<HTMLElement>('.md-properties button'))
-    .filter((node) => !node.closest('[hidden]'))
+  const shown = Array.from(view.dom.querySelectorAll<HTMLButtonElement>('.md-properties button'))
+    .filter((node) => !node.closest('[hidden]') && !node.disabled)
     .map((node) => node.textContent)
   expect(shown).toEqual(['Edit as text'])
   expect(view.dom.querySelector('textarea')!.readOnly).toBe(true)
@@ -342,6 +443,22 @@ test('any text comes back as it was typed, and nothing else changes', () => {
     }
     state = state.update({ changes }).state
     expect(texts(), `${JSON.stringify(typed)} in ${property.name}`).toEqual(before)
+    if (step % 10 === 0) {
+      const list = propertiesOf(state)
+      const property = pick(list)
+      const type = pick(['text', 'date', 'checkbox', 'list'] as Type[])
+      const day = type === 'date' ? '2028-02-29' : undefined
+      const changed = state.update({ changes: setType(state, property, type, day)! }).state
+      const after = propertiesOf(changed)
+      const about = `${JSON.stringify(state.sliceDoc(property.from, property.to))} as ${type}`
+      expect(typeOf(after[list.indexOf(property)]), about).toBe(type)
+      expect(after.map(({ name }) => name), about).toEqual(list.map(({ name }) => name))
+      const others = (of: typeof list, all: string) =>
+        of.flatMap(({ name, from, to }) => (name === property.name ? [] : all.slice(from, to)))
+      expect(others(after, changed.doc.toString()), about).toEqual(
+        others(list, state.doc.toString()),
+      )
+    }
     if (step % 50 === 0) {
       const name = `n${step}${typed.trim()}`
       state = state.update({ changes: addProperty(state, name) }).state

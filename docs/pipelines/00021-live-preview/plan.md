@@ -7,7 +7,7 @@
 5. Show it in the CodeMirror example, and check it in browsers. Done.
 6. Write its README, and change the architecture's rule. Done.
 7. Give frontmatter colors, and show it as a form. Done.
-8. Edit a table in its cells, and give both one look. Done.
+8. Edit a table in its cells, and give both the design that the operator chose. Done.
 
 ## Verified
 
@@ -22,25 +22,26 @@ These were done once, and no test keeps them.
 errors in the console:
 
 - the caret in bold text and in code, and a ticked task
-- a table: typing in cells, all its keys, a new row, its actions, undo, and a cell of two lines
+- a table: typing in cells, its keys and menus, undo, a cell with a long text, and that nothing on the
+  page moves when a cell is entered
+- properties: each type, changing one, picking a day, renaming, adding, removing and undo
 - a click on a wiki link and on a heading's link
 - the arrow keys through a table, a code block and an image, down and back up
 - Enter in a numbered list, and twice to end it
 - switching to plain Markdown and back, which kept the line at the top
 - a selection over a table and a code block, in dark colors
 - frontmatter's colors, light and dark, also on a line typed into it
-- the properties form: typing, Tab, a checkbox, items, a new property, undo and redo, and the arrow
-  keys into its text and out again
+- both with the arrow keys, in and out again, in a narrow editor, and with taps on an emulated iPhone
+- a table wider than the note: the cell in use comes into sight, and the handles stay there
 - the README's first example without a `host`. It asked the network for nothing.
 
 **Shared text:** two editors with `y-codemirror.next` shared one note through 3,000 random edits
 and undos. Both always had the same text, and looked the same as an editor that opens it.
 
 **Properties and tables:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and
-`js-yaml` 4.3.2 read the same values as the form. Two editors with `y-codemirror.next` shared a
-note through four runs of 4,000 steps. One run had 4,150 edits in tables and 784 in the form. Both
-editors always had the same text, and the forms and tables that were kept through the edits looked
-the same as new ones.
+`js-yaml` 4.3.2 read the same values as the form. Two editors with `y-codemirror.next` shared a note
+through five runs of 1,500 steps, with 1,774 actions from the menus. Both editors always had the same
+text, and the forms and tables that were kept through the edits looked the same as new ones.
 
 **Real notes:** 14,122 sections of Markdown files were drawn in both editors, and 41 differ. Those
 we looked at are the differences in [D6](spec.md).
@@ -65,13 +66,13 @@ that we could measure.
 | | Existing | This |
 | --- | --- | --- |
 | CodeMirror itself | 88 | 88 |
-| The editor and its parser, JavaScript | 89 | 19 |
+| The editor and its parser, JavaScript | 89 | 22 |
 | `editor.wasm` | – | 156 |
-| Total | 177 | 264 |
+| Total | 177 | 266 |
 
 `editor.wasm` also has Mermaid and JSON, so a page that uses those with Textify loads it once.
 
 ## Not checked
 
-- Phones, tablets, Firefox, screen readers, and typing with an input method.
+- Real phones and tablets, Firefox, screen readers, and typing with an input method.
 - A visible browser window. The checks above ran without one.

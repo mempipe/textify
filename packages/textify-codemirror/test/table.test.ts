@@ -40,14 +40,17 @@ function setup(table = TABLE, before = 'Before\n\n', after = '\n\nAfter') {
     area: () => document.activeElement as HTMLTextAreaElement,
     /** Where the focus is, as row and column. */
     at() {
-      const { row, column } = document.activeElement!.closest<HTMLElement>('[data-row]')?.dataset ?? {}
-      return row === undefined ? null : [+row, +column!]
+      if (!document.activeElement!.closest('.md-cell-editor')) return null
+      const { row, column } = view.dom.querySelector<HTMLElement>('.md-active')!.dataset
+      return [+row!, +column!]
     },
-    click(row: number, column: number) {
+    click(row: number, column: number, init: MouseEventInit = {}) {
       cell(row, column).dispatchEvent(
-        new MouseEvent('mousedown', { bubbles: true, cancelable: true }),
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true, ...init }),
       )
     },
+    hover: (row: number, column: number) =>
+      cell(row, column).dispatchEvent(new MouseEvent('mouseover', { bubbles: true })),
     key(key: string, init: KeyboardEventInit = {}) {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
       document.activeElement!.dispatchEvent(event)
@@ -58,15 +61,23 @@ function setup(table = TABLE, before = 'Before\n\n', after = '\n\nAfter') {
       area.value = text
       area.dispatchEvent(new Event('input', { bubbles: true }))
     },
-    press(label: string) {
-      const button = view.dom.querySelector<HTMLButtonElement>(`[aria-label='${label}']`)!
-      expect(button.disabled, label).toBe(false)
-      button.click()
+    /** Presses an item of the menu of the row or the column. */
+    choose(part: 'Row' | 'Column', label: string) {
+      view.dom.querySelector<HTMLButtonElement>(`.md-table-box > [aria-label='${part}']`)!.click()
+      const items = Array.from(view.dom.querySelectorAll<HTMLButtonElement>('.md-menu button'))
+      const item = items.find((node) => (node.title || node.firstChild!.textContent) === label)!
+      expect(item.disabled, label).toBe(false)
+      item.click()
     },
+    /** The items of both menus that can't be used. */
     disabled: () =>
-      Array.from(view.dom.querySelectorAll<HTMLButtonElement>('.md-actions :disabled'), (button) =>
-        button.getAttribute('aria-label'),
-      ),
+      ['Row', 'Column'].flatMap((part) => {
+        const handle = view.dom.querySelector<HTMLButtonElement>(`.md-table-box > [aria-label='${part}']`)!
+        handle.click()
+        const items = Array.from(view.dom.querySelectorAll('.md-menu :disabled'))
+        handle.click()
+        return items.map((node) => node.firstChild!.textContent)
+      }),
     text: () => view.state.doc.toString().slice(before.length, -after.length || undefined),
   }
 }
@@ -114,29 +125,75 @@ test('keys go from cell to cell, and out of the table', () => {
   key('ArrowUp')
   expect(at()).toBeNull()
   expect(view.state.selection.main.head).toBe('Before\n'.length)
-  const action = () => document.activeElement!.getAttribute('aria-label')
-  click(2, 1)
-  key('Tab')
-  expect(action()).toBe('Move row up')
-  // The row can't move down, so that action is left out.
-  key('ArrowRight')
-  expect(action()).toBe('Add row below')
-  key('ArrowLeft')
-  expect(action()).toBe('Move row up')
   click(1, 0)
-  key('F10', { altKey: true })
-  expect(action()).toBe('Move row down')
   key('Escape')
   expect(view.state.selection.main.head).toBe(`Before\n\n${TABLE}\n`.length)
   expect(view.dom.querySelector('textarea')).toBeNull()
 })
 
-test('Tab from the cell to an action, and between actions, stays in the table', async () => {
+test('a key opens the menu of the row, and goes on to that of the column', () => {
+  const { click, key, at, text, view } = setup()
+  const item = () => {
+    const node = document.activeElement as HTMLElement
+    return node.title || node.firstChild!.textContent
+  }
+  click(1, 0)
+  key('F10', { shiftKey: true })
+  expect(item()).toBe('Insert above')
+  expect(view.dom.querySelectorAll('.md-marked')).toHaveLength(2)
+  key('ArrowDown')
+  key('ArrowDown')
+  // The first row can't move up, so that item is passed over.
+  expect(item()).toBe('Move down')
+  key('ArrowDown')
+  expect(view.dom.querySelectorAll('.md-marked-danger')).toHaveLength(2)
+  key('ArrowRight')
+  expect(item()).toBe('Align left')
+  expect(view.dom.querySelectorAll('.md-marked-danger')).toHaveLength(0)
+  key('ArrowRight')
+  expect(item()).toBe('Align center')
+  key('Escape')
+  expect(view.dom.querySelector('.md-menu, .md-marked')).toBeNull()
+  expect(at()).toEqual([1, 0])
+  key('ArrowDown', { altKey: true })
+  key('ArrowDown', { altKey: true })
+  expect(at()).toEqual([2, 0])
+  key('ArrowUp', { altKey: true })
+  key('ArrowUp', { altKey: true })
+  expect([at(), text()]).toEqual([[1, 0], TABLE])
+})
+
+test('the menu works for the cell under the pointer, before one is edited', () => {
+  const { hover, choose, at, text, view, cell } = setup()
+  hover(2, 1)
+  view.dom.querySelector<HTMLButtonElement>(".md-table-box > [aria-label='Row']")!.click()
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }))
+  expect(view.dom.querySelector('.md-menu')).toBeNull()
+  hover(2, 1)
+  choose('Row', 'Delete row')
+  expect(at()).toEqual([1, 1])
+  expect(text()).toBe('| Task | Days |\n| :--- | ---: |\n| **Design** | 3 |')
+  view.dom.querySelector<HTMLButtonElement>('.md-add-row')!.click()
+  expect(at()).toEqual([2, 1])
+  view.dom.querySelector<HTMLButtonElement>('.md-add-column')!.click()
+  expect(at()).toEqual([0, 2])
+  expect(cell(2, 2)).not.toBeNull()
+})
+
+test('Tab in the last cell adds a row', () => {
+  const { click, key, at, text } = setup()
+  click(2, 1)
+  key('Tab')
+  expect(at()).toEqual([3, 0])
+  expect(text()).toBe(`${TABLE}\n|  |  |`)
+})
+
+test('the focus can go from the cell to the menu without leaving the table', async () => {
   const { view, click, area } = setup()
   click(2, 1)
   // In a browser nothing has the focus yet when the cell has lost it.
   Object.defineProperty(document, 'activeElement', { value: document.body, configurable: true })
-  const relatedTarget = view.dom.querySelector('.md-actions button')
+  const relatedTarget = view.dom.querySelector('.md-handle')
   view.dom
     .querySelector('textarea')!
     .dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget }))
@@ -181,38 +238,48 @@ test('Enter in the last row adds one, and in an empty last row goes on below the
   ])
 })
 
-test('the actions change rows and columns, and stay with the cell', () => {
-  const { click, press, text, at, disabled } = setup()
+test('the menus change rows and columns, and stay with the cell', () => {
+  const { click, choose, text, at, disabled } = setup()
   click(1, 0)
-  expect(disabled()).toEqual(['Move row up', 'Move column left'])
-  press('Move row down')
+  expect(disabled()).toEqual(['Move up', 'Move left'])
+  choose('Row', 'Move down')
   expect(at()).toEqual([2, 0])
-  press('Move column right')
+  choose('Column', 'Move right')
   expect(at()).toEqual([2, 1])
   expect(text()).toBe('| Days | Task |\n| ---: | :--- |\n| 12 | Review |\n| 3 | **Design** |')
-  press('Align center')
-  press('Add column after')
-  press('Add row below')
+  choose('Column', 'Align center')
+  choose('Column', 'Insert right')
+  expect(at()).toEqual([0, 2])
+  click(2, 2)
+  choose('Row', 'Insert below')
   expect(at()).toEqual([3, 2])
   expect(text()).toBe(
     '| Days | Task |  |\n| ---: | :---: | --- |\n| 12 | Review |  |\n| 3 | **Design** |  |\n|  |  |  |',
   )
-  press('Remove row')
-  press('Remove column')
-  press('Align center')
+  choose('Row', 'Delete row')
+  choose('Column', 'Delete column')
+  choose('Column', 'Align center')
   expect(at()).toEqual([2, 1])
   expect(text()).toBe('| Days | Task |\n| ---: | --- |\n| 12 | Review |\n| 3 | **Design** |')
-  press('Remove column')
-  expect(disabled()).toEqual(['Move row down', 'Move column left', 'Move column right', 'Remove column'])
-  click(0, 0)
-  expect(disabled()).toContain('Remove row')
+  choose('Row', 'Insert above')
+  choose('Column', 'Insert left')
+  expect(at()).toEqual([0, 1])
+  expect(text()).toBe(
+    '| Days |  | Task |\n| ---: | --- | --- |\n| 12 |  | Review |\n|  |  |  |\n| 3 |  | **Design** |',
+  )
+  choose('Column', 'Delete column')
+  choose('Column', 'Delete column')
+  expect(disabled()).toEqual([
+    ...['Insert above', 'Move up', 'Move down', 'Delete row'],
+    ...['Move left', 'Move right', 'Delete column'],
+  ])
 })
 
 test('undo in a cell is the undo of the note', () => {
-  const { view, click, type, press, key, text } = setup()
+  const { view, click, type, choose, key, text } = setup()
   click(1, 1)
   type('4')
-  press('Add row below')
+  choose('Row', 'Insert below')
   key('z', { ctrlKey: true })
   key('z', { ctrlKey: true })
   expect(text()).toBe(TABLE)
@@ -255,9 +322,9 @@ test('a read-only table can be read cell by cell, and not changed', () => {
   views.push(view)
   const cell = view.dom.querySelector('td')!
   cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-  expect(cell.querySelector('textarea')!.readOnly).toBe(true)
-  const groups = view.dom.querySelectorAll<HTMLElement>('.md-action-group')
-  expect(Array.from(groups, ({ hidden }) => hidden)).toEqual([true, true])
+  expect(view.dom.querySelector('textarea')!.readOnly).toBe(true)
+  const buttons = view.dom.querySelectorAll<HTMLElement>('.md-table-wrap button:not([hidden])')
+  expect(Array.from(buttons, (node) => node.textContent)).toEqual(['Edit as text'])
 })
 
 test('any edit gives the table that was meant, and nothing else changes', () => {

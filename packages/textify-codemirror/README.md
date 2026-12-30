@@ -82,7 +82,7 @@ The colors follow the page's `color-scheme`. Set it to `light dark` to follow th
 }
 ```
 
-- **Colors:** `--tx-text`, `--tx-muted`, `--tx-faint`, `--tx-border`, `--tx-panel`, `--tx-accent`, `--tx-danger` and `--tx-selection`. `--tx-background` is behind the actions of a table. Set it if the page's color isn't the browser's own.
+- **Colors:** `--tx-text`, `--tx-muted`, `--tx-faint`, `--tx-border`, `--tx-panel`, `--tx-accent`, `--tx-danger` and `--tx-selection`. `--tx-background` is behind menus, buttons on a table and what you edit. Set it if the page's color isn't the browser's own.
 - **Fonts:** `--tx-font` and `--tx-code-font`.
 - **Space:** `--tx-width` is the widest that the text gets. `--tx-line-padding` is the space beside it.
 
@@ -114,21 +114,22 @@ Enter continues a list, a task or a quote, and a second Enter ends it. Below the
 
 ## Tables
 
-A click on a cell shows its Markdown, and what you type changes only that cell. The dash under each heading is the column's `:---`, `:---:` or `---:`.
+A click on a cell shows its Markdown, and what you type changes only that cell. The rest of the table keeps its shape until you leave the cell.
 
-While you are in a cell, a line of actions is below the table. They move, add and remove the row and the column of the cell, and align the column. Pressing the alignment that a column has takes it away. "Edit as text" shows the table's Markdown.
+The row and the column that you are in, or point at, each have a handle on the edge of the table. It opens a menu that inserts, moves and deletes, and the menu of a column also aligns it. Choosing the alignment that a column has takes it away. The plus signs add a row or a column at the end. "Edit as text" shows the table's Markdown.
 
 | Key | What it does |
 | --- | --- |
-| Tab, Shift+Tab | The next or the previous cell. Tab in the last cell goes to the actions. |
+| Tab, Shift+Tab | The next or the previous cell. Tab in the last cell adds a row. |
 | Enter | The cell below. In the last row it adds a row, and in an empty last row it goes on below the table. |
 | Arrow keys | From the edge of a text to the next cell, and from the edge of the table to the note |
-| Alt+F10 | The actions. The left and right arrows go along them. |
+| Alt+Up, Alt+Down | Moves the row. On a Mac, Alt is Option. |
+| Shift+F10 | The menu of the row. The right arrow goes on to the menu of the column. |
 | Escape | The note, below the table |
 
 - **A pipe in a cell is written as `\|`** for you. Pasted line breaks become spaces.
 - **Pipes are never lined up again.** Only the cells that you change are written.
-- **A click on a link opens it.** Hold Alt to edit it.
+- **A click on a link edits its cell.** Hold Ctrl, or Command on a Mac, to open it. Without a keyboard, a link in a table can't be opened.
 - **A table in a quote or a list, or one that is indented, is edited as text.** So are tables with `tables: 'source'`.
 
 ## Properties
@@ -147,8 +148,9 @@ The value decides the field:
 | Anything else, such as names inside a name | Its YAML. A click on it edits it as text. |
 
 - **You type text, not YAML.** `a: b` gets the quotes that it needs. `true` or a date gets the field for it when you leave the text.
-- **To make a list, call it `tags`**, or write `[]` as text. An empty `tags` is always a list.
-- **The line of actions below** adds a property, and removes the one you are in. Alt+F10 goes there.
+- **A click on a name opens its menu**, and so does Shift+F10 in its field. There you can rename or remove the property, and change its type.
+- **Another type changes the value.** `Draft` as a list is `[Draft]`, and `true` as text is `"true"`. A text becomes a date when you pick a day. Undo brings the old value back.
+- **An empty `tags` is a list.** Any other empty value is text.
 - **"Edit as text", or a caret in the frontmatter, shows the YAML**, with colors for its keys, marks and comments. The form comes back when the caret leaves. It doesn't show comments.
 - **The form is there only if the note has frontmatter.** Two `---` lines at the top are enough.
 
@@ -157,7 +159,7 @@ The value decides the field:
 - You can't select or paste more than one cell at a time, or drag rows and columns.
 - Code in a fence has no colors, and a Mermaid diagram isn't drawn.
 - Math isn't formatted.
-- A property can't be renamed or moved in the form, only as text.
+- A property can't be moved in the form, only as text.
 - **Not checked:** phones, tablets, Firefox, screen readers, and typing with an input method, as for Chinese or Japanese.
 
 It works in a note of 5,000 lines: showing what a caret movement or a letter changes takes 3 to 7 ms at the median. That is the time in headless Chromium and WebKit on a Mac. A change reads the whole note's tree again, so a longer note takes longer.

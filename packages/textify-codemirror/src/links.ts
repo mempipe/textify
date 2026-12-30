@@ -101,6 +101,9 @@ export function wikiLook(
   }
 }
 
+/** Whether a link opens. */
+export const canFollow = (link: Element) => link.classList.contains(FOLLOW)
+
 /** Opens the link at `target`, if there is one that opens. */
 export function follow(view: EditorView, host: MarkdownHost, target: EventTarget | null) {
   const link = target instanceof Element ? target.closest<HTMLElement>(`.${FOLLOW}`) : null

@@ -10,22 +10,34 @@ import {
 import { type EditorView, WidgetType } from '@codemirror/view'
 import { autolinkAddress } from './decode'
 import {
-  actionLine,
   atEdge,
   button,
+  closeMenu,
   element,
   entrances,
   hasRoom,
   isFocused,
-  isToolbarKey,
+  isMac,
+  isMenuKey,
+  isMenuOpen,
   leave,
+  type MenuItem,
   noteKeys,
   onLeave,
+  openMenu,
   textField,
 } from './fields'
 import type { MarkdownHost } from './host'
-import { follow, linkLook, linkParts, type Look, wikiLook, wikiParts } from './links'
-import { childOf, childrenOf, noteOf, type SyntaxNode } from './syntax'
+import {
+  canFollow,
+  follow,
+  linkLook,
+  linkParts,
+  type Look,
+  wikiLook,
+  wikiParts,
+} from './links'
+import { childOf, childrenOf, endOf, noteOf, type SyntaxNode } from './syntax'
 import {
   addColumn,
   addRow,
@@ -183,7 +195,8 @@ export class TableWidget extends WidgetType {
     readonly active: ActiveCell | null = null,
     /** The Markdown of the active cell. */
     readonly text = '',
-    readonly room = false,
+    /** Whether the line below is empty, where "Edit as text" shows. */
+    readonly room = true,
   ) {
     super()
     this.look = JSON.stringify([rows, align, text, room])
@@ -192,7 +205,7 @@ export class TableWidget extends WidgetType {
     return this.look === other.look && this.active === other.active
   }
   get estimatedHeight() {
-    return this.rows.length * 34 + 12
+    return this.rows.length * 38 + 10
   }
   toDOM(view: EditorView) {
     const table = new DrawnTable(view)
@@ -212,24 +225,63 @@ export class TableWidget extends WidgetType {
   }
 }
 
+type Part = 'row' | 'column'
+
 class DrawnTable {
   readonly dom = document.createElement('div')
+  private readonly box: HTMLElement
   private readonly scroller: HTMLElement
   private readonly table: HTMLTableElement
-  private readonly actions: ReturnType<DrawnTable['actionsOf']>
+  /** The buttons that open the menus of a row and of a column. */
+  private readonly handles: Record<Part, HTMLButtonElement>
+  private readonly edits: HTMLButtonElement[]
   private cells: { dom: HTMLTableCellElement; key: string }[][] = []
+  private align: readonly Align[] = []
   private host!: MarkdownHost
   private active: ActiveCell | null = null
-  private field?: ReturnType<typeof textField>
+  /** The cell under the pointer, which has the handles while no cell is edited. */
+  private over: { row: number; column: number } | null = null
+  private field?: ReturnType<typeof textField> & { box: HTMLElement }
   private space = { before: ' ', after: ' ' }
+  /** Whether the cell that is edited still has to be scrolled into sight. */
+  private reveal = false
 
   constructor(readonly view: EditorView) {
     this.dom.className = 'md-table-wrap'
-    this.scroller = element(this.dom, 'div', 'md-table-scroll')
+    this.box = element(this.dom, 'div', 'md-table-box')
+    this.scroller = element(this.box, 'div', 'md-table-scroll')
     this.table = element(this.scroller, 'table', 'md-table')
-    this.actions = this.actionsOf()
+    const handle = (part: Part, label: string) => {
+      // A key that presses a button gives a click without a count.
+      const node = button(this.box, '', label, ({ detail }) => this.menu(part, detail === 0))
+      node.className = `md-handle md-handle-${part} md-icon md-icon-dots`
+      node.setAttribute('aria-haspopup', 'menu')
+      node.setAttribute('aria-expanded', 'false')
+      return node
+    }
+    this.handles = { row: handle('row', 'Row'), column: handle('column', 'Column') }
+    const add = (part: Part, label: string, press: () => void) => {
+      const node = button(this.box, '', label, press)
+      node.className = `md-add md-add-${part} md-icon md-icon-plus`
+      return node
+    }
+    this.edits = [
+      ...Object.values(this.handles),
+      add('row', 'Add a row at the end', () => this.addRowAfter(this.cells.length - 1)),
+      add('column', 'Add a column at the end', () => this.addColumnAfter(this.align.length - 1)),
+    ]
+    const text = button(this.box, 'Edit as text', '', () => this.openText())
+    text.className = 'md-edit-text'
     this.dom.addEventListener('mousedown', (event) => this.mousedown(event))
     this.dom.addEventListener('keydown', (event) => this.keydown(event))
+    this.dom.addEventListener('mouseover', ({ target }) => {
+      const { row, column } = (target as Element).closest<HTMLElement>('[data-row]')?.dataset ?? {}
+      if (row) this.point({ row: +row, column: +column! })
+    })
+    this.dom.addEventListener('mouseleave', () => this.point(null))
+    this.scroller.addEventListener('scroll', () => this.place())
+    if (typeof ResizeObserver === 'function')
+      new ResizeObserver(() => this.place()).observe(this.table)
     onLeave(this.dom, () => {
       if (this.active) view.dispatch({ effects: setActive.of(null) })
     })
@@ -237,37 +289,43 @@ class DrawnTable {
   }
 
   show({ rows, align, host, active, text, room }: TableWidget) {
-    const focused = this.field && isFocused(this.field.area)
+    const focused = isFocused(this.dom)
     const { active: old } = this
+    closeMenu(this.dom)
     this.host = host
     this.active = active
+    this.align = align
+    this.over = null
     this.dom.classList.toggle('md-room', room)
+    for (const node of this.edits) node.hidden = this.view.state.readOnly
     const same =
       rows.length === this.cells.length && rows[0].length === this.cells[0].length
     if (!same) this.build(rows)
-    const moved = !same || active?.row !== old?.row || active?.column !== old?.column
-    if (moved) this.field = undefined
     rows.forEach((segments, row) =>
       segments.forEach((cell, column) => {
         const drawn = this.cells[row][column]
         const editing = active?.row === row && active.column === column
-        const key = editing ? 'editing' : keyOf(cell, align[column])
         drawn.dom.classList.toggle('md-active', editing)
-        this.cells[0][column].dom.classList.toggle('md-active-column', active?.column === column)
-        if (drawn.key === key && !(editing && moved)) return
+        const key = keyOf(cell, align[column])
+        // The table keeps its shape while someone types in the cell.
+        if (drawn.key === key || (editing && drawn.key)) return
         drawn.key = key
         drawn.dom.dataset.align = align[column] ?? ''
         drawn.dom.replaceChildren()
-        if (editing) this.edit(drawn.dom, row, column)
-        else draw(drawn.dom, cell)
+        draw(drawn.dom, cell)
       }),
     )
-    this.actions.show(active, rows.length, align)
+    if (!active || active.row !== old?.row || active.column !== old.column || !same) {
+      this.field?.box.remove()
+      this.field = undefined
+    }
+    this.place()
     if (!active) return
-    this.cells[active.row][active.column].dom.dataset.align = align[active.column] ?? ''
-    this.field!.show(text)
+    this.field ??= this.edit(active)
+    this.field.box.dataset.align = align[active.column] ?? ''
+    this.field.show(text)
     if (!entered.has(active)) this.focus(active)
-    else if (focused && moved) this.field!.area.focus()
+    else if (focused && !isFocused(this.dom)) this.field.area.focus({ preventScroll: true })
   }
 
   private build(rows: TableWidget['rows']) {
@@ -286,18 +344,22 @@ class DrawnTable {
     })
   }
 
-  private edit(cell: HTMLElement, row: number, column: number) {
+  /** Puts a text area over a cell. */
+  private edit({ row, column }: ActiveCell) {
     const { view } = this
     this.space = cellSpace(view.state, this.grid, row, column)
-    this.field = textField(cell, false, (text) => {
+    const box = element(this.box, 'div', `md-cell-editor${row ? '' : ' md-cell-header'}`)
+    const field = textField(box, false, (text) => {
       const { active } = this
       if (!active) return
       const changes = setCell(view.state, this.grid, active.row, active.column, text, this.space)
       view.dispatch({ changes, userEvent: 'input.type.table' })
     })
     const name = this.cells[0][column].dom.textContent || `Column ${column + 1}`
-    this.field.area.readOnly = view.state.readOnly
-    this.field.area.setAttribute('aria-label', row ? `${name}, row ${row}` : `Name of ${name}`)
+    field.area.readOnly = view.state.readOnly
+    field.area.setAttribute('aria-label', row ? `${name}, row ${row}` : `Name of ${name}`)
+    if (!view.state.readOnly) field.area.setAttribute('aria-keyshortcuts', 'Shift+F10')
+    return { ...field, box }
   }
 
   private focus(active: ActiveCell) {
@@ -305,13 +367,71 @@ class DrawnTable {
     const focus = () => {
       if (this.field?.area !== area || !area.isConnected) return
       entered.add(active)
-      area.focus()
+      area.focus({ preventScroll: true })
       const { length } = area.value
-      area.setSelectionRange(active.select === 'end' ? length : 0, active.select === 'start' ? 0 : length)
+      const { select } = active
+      area.setSelectionRange(select === 'end' ? length : 0, select === 'start' ? 0 : length)
+      this.reveal = true
+      this.place()
     }
     // CodeMirror adds a new element to the page after this.
     if (area.isConnected) focus()
     else queueMicrotask(focus)
+  }
+
+  private get here() {
+    return this.active ?? this.over
+  }
+
+  private point(over: DrawnTable['over']) {
+    if (this.active || isMenuOpen(this.dom)) return
+    if (over?.row === this.over?.row && over?.column === this.over?.column) return
+    this.over = over
+    this.place()
+  }
+
+  /** Puts the handles at the row and the column that is in use, and the text area over its cell. */
+  private place() {
+    this.box.classList.toggle('md-has-handles', this.here !== null)
+    if (!this.here) return
+    this.view.requestMeasure({
+      key: this,
+      read: () => {
+        const { here } = this
+        const cell = here && this.cells[here.row]?.[here.column]?.dom
+        if (!cell || !cell.isConnected) return null
+        return {
+          cell,
+          at: cell.getBoundingClientRect(),
+          box: this.box.getBoundingClientRect(),
+          note: this.dom.getBoundingClientRect(),
+        }
+      },
+      write: (measured) => {
+        if (!measured) return
+        const { cell, at, box, note } = measured
+        const { row, column } = this.handles
+        row.style.top = `${at.top - box.top + at.height / 2}px`
+        // The handle of a column that is partly out of sight stays over the part that isn't.
+        const middle = (Math.max(at.left, box.left) + Math.min(at.right, box.right)) / 2 - box.left
+        column.style.left = `${Math.max(18, Math.min(middle, box.width - 18))}px`
+        if (!this.field) return
+        const { style } = this.field.box
+        const left = Math.max(at.left, box.left)
+        const right = Math.min(at.right, box.right)
+        // It grows to the side that has more room.
+        const forward = note.right - left >= right - note.left
+        style.left = forward ? `${left - box.left}px` : ''
+        style.right = forward ? '' : `${box.right - right}px`
+        style.top = `${at.top - box.top}px`
+        style.minWidth = `${right - left}px`
+        style.minHeight = `${at.height}px`
+        const room = forward ? note.right - left : right - note.left
+        style.maxWidth = `${Math.min(Math.max(at.width, 300), room)}px`
+        if (this.reveal) cell.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+        this.reveal = false
+      },
+    })
   }
 
   private get node() {
@@ -332,105 +452,153 @@ class DrawnTable {
   private change(edit: (grid: Grid) => ChangeSpec, row: number, column: number) {
     const { view, node } = this
     if (view.state.readOnly) return
-    const inActions = isFocused(this.actions.line)
     view.dispatch({
       changes: edit(readGrid(view.state, node)),
       effects: setActive.of({ table: node.from, row, column, select: 'end' }),
       annotations: [Transaction.userEvent.of('input.table'), isolateHistory.of('full')],
     })
-    // A key that pressed a button can press it again, unless that was the last time.
-    if (inActions) this.actions.focus()
+  }
+
+  private addRowAfter(row: number, column = this.here?.column ?? 0) {
+    this.change((grid) => addRow(grid, row), row + 1, column)
+  }
+
+  private addColumnAfter(column: number) {
+    this.change((grid) => addColumn(this.view.state, grid, column), 0, column + 1)
+  }
+
+  /** Moves a row up or down, if there is a row to change places with. The header stays. */
+  private moveRow(row: number, column: number, step: 1 | -1) {
+    const to = row + step
+    if (row < 1 || to < 1 || to >= this.cells.length) return
+    this.change((grid) => swapRows(this.view.state, grid, Math.min(row, to)), to, column)
   }
 
   private openText() {
-    const { view, active } = this
-    const slot = active && this.grid.rows[active.row].slots[active.column]
+    const { view, here } = this
+    const slot = here && this.grid.rows[here.row].slots[here.column]
     const anchor = slot?.from ?? this.node.from
     view.dispatch({ selection: { anchor }, scrollIntoView: true, userEvent: 'select' })
     view.focus()
   }
 
-  private actionsOf() {
-    const { line, group, enter } = actionLine(this.dom, 'Table')
-    const act = (parent: HTMLElement, text: string, label: string, run: (at: ActiveCell) => void) =>
-      button(parent, text, label, () => this.active && run(this.active))
-    const rows = group('Row')
-    const up = act(rows, '↑', 'Move row up', ({ row, column }) =>
-      this.change((grid) => swapRows(this.view.state, grid, row - 1), row - 1, column),
-    )
-    const down = act(rows, '↓', 'Move row down', ({ row, column }) =>
-      this.change((grid) => swapRows(this.view.state, grid, row), row + 1, column),
-    )
-    act(rows, '+', 'Add row below', ({ row, column }) =>
-      this.change((grid) => addRow(grid, row), row + 1, column),
-    )
-    const removeRowButton = act(rows, '×', 'Remove row', ({ row, column }) =>
-      this.change(
-        (grid) => removeRow(this.view.state, grid, row),
-        Math.min(row, this.cells.length - 2),
-        column,
-      ),
-    )
-    const columns = group('Column')
-    const left = act(columns, '←', 'Move column left', ({ row, column }) =>
-      this.change((grid) => swapColumns(this.view.state, grid, column - 1), row, column - 1),
-    )
-    const right = act(columns, '→', 'Move column right', ({ row, column }) =>
-      this.change((grid) => swapColumns(this.view.state, grid, column), row, column + 1),
-    )
-    act(columns, '+', 'Add column after', ({ row, column }) =>
-      this.change((grid) => addColumn(this.view.state, grid, column), row, column + 1),
-    )
-    const removeColumnButton = act(columns, '×', 'Remove column', ({ row, column }) =>
-      this.change(
-        (grid) => removeColumn(this.view.state, grid, column),
-        row,
-        Math.min(column, this.cells[0].length - 2),
-      ),
-    )
-    const aligns = (['left', 'center', 'right'] as const).map((align) => {
-      const node = act(columns, '', `Align ${align}`, ({ row, column }) => {
-        const next = node.getAttribute('aria-pressed') === 'true' ? null : align
-        this.change((grid) => alignColumn(this.view.state, grid, column, next), row, column)
-      })
-      node.className = 'md-align'
-      node.dataset.align = align
-      return node
-    })
-    button(line, 'Edit as text', '', () => this.openText()).className = 'md-action-text'
-    return {
-      line,
-      enter,
-      focus: () => line.querySelector<HTMLElement>('button:focus') ?? this.field?.area.focus(),
-      show: (active: ActiveCell | null, count: number, align: readonly Align[]) => {
-        line.hidden = !active
-        if (!active) return
-        const { row, column } = active
-        rows.hidden = columns.hidden = this.view.state.readOnly
-        up.disabled = row < 2
-        down.disabled = row === 0 || row === count - 1
-        removeRowButton.disabled = row === 0
-        left.disabled = column === 0
-        right.disabled = column === align.length - 1
-        removeColumnButton.disabled = align.length === 1
-        for (const node of aligns)
-          node.setAttribute('aria-pressed', String(node.dataset.align === align[column]))
-      },
+  private menu(part: Part, byKey: boolean) {
+    const { here, view, cells, align } = this
+    if (!here || view.state.readOnly) return
+    const { row, column } = here
+    const last = { row: cells.length - 1, column: align.length - 1 }
+    const keys = (arrow: string) => (isMac ? `⌥${arrow}` : `Alt+${arrow}`)
+    const swap = (first: number, to: number) =>
+      this.change((grid) => swapColumns(view.state, grid, first), row, to)
+    const items: Record<Part, MenuItem[][]> = {
+      row: [
+        [
+          { text: 'Insert above', disabled: row === 0, run: () => this.addRowAfter(row - 1) },
+          { text: 'Insert below', run: () => this.addRowAfter(row) },
+        ],
+        [
+          {
+            text: 'Move up',
+            keys: keys('↑'),
+            disabled: row < 2,
+            run: () => this.moveRow(row, column, -1),
+          },
+          {
+            text: 'Move down',
+            keys: keys('↓'),
+            disabled: row === 0 || row === last.row,
+            run: () => this.moveRow(row, column, 1),
+          },
+        ],
+        [
+          {
+            text: 'Delete row',
+            danger: true,
+            disabled: row === 0,
+            run: () =>
+              this.change(
+                (grid) => removeRow(view.state, grid, row),
+                Math.min(row, last.row - 1),
+                column,
+              ),
+          },
+        ],
+      ],
+      column: [
+        (['left', 'center', 'right'] as const).map((side) => ({
+          text: `Align ${side}`,
+          icon: `md-icon-${side}`,
+          checked: align[column] === side,
+          run: () => {
+            const next = align[column] === side ? null : side
+            this.change((grid) => alignColumn(view.state, grid, column, next), row, column)
+          },
+        })),
+        [
+          { text: 'Insert left', run: () => this.addColumnAfter(column - 1) },
+          { text: 'Insert right', run: () => this.addColumnAfter(column) },
+        ],
+        [
+          {
+            text: 'Move left',
+            disabled: column === 0,
+            run: () => swap(column - 1, column - 1),
+          },
+          {
+            text: 'Move right',
+            disabled: column === last.column,
+            run: () => swap(column, column + 1),
+          },
+        ],
+        [
+          {
+            text: 'Delete column',
+            danger: true,
+            disabled: last.column === 0,
+            run: () =>
+              this.change(
+                (grid) => removeColumn(view.state, grid, column),
+                row,
+                Math.min(column, last.column - 1),
+              ),
+          },
+        ],
+      ],
     }
+    const mark = (danger: boolean | null) => {
+      const marked = part === 'row' ? cells[row] : cells.map((line) => line[column])
+      for (const { dom } of marked) {
+        dom.classList.toggle('md-marked', danger === false)
+        dom.classList.toggle('md-marked-danger', danger === true)
+      }
+    }
+    openMenu(
+      view,
+      this.dom,
+      this.handles[part],
+      items[part].map((group) => ({ items: group })),
+      {
+        above: part === 'column',
+        byKey,
+        point: (item) => mark(item && (item.danger ?? false)),
+        turn: () => this.menu(part === 'row' ? 'column' : 'row', true),
+      },
+    )
+    if (isMenuOpen(this.dom)) mark(false)
   }
 
   private mousedown(event: MouseEvent) {
     const target = event.target as HTMLElement
-    if (event.button !== 0 || this.actions.line.contains(target)) return
-    if (this.field?.area === target) return
-    if (!event.altKey && follow(this.view, this.host, target)) {
+    if (event.button !== 0 || target.closest('button, textarea, .md-menu')) return
+    const open = isMac ? event.metaKey : event.ctrlKey
+    if (open && follow(this.view, this.host, target)) {
       event.preventDefault()
       return
     }
     // A press on the table's own scrollbar scrolls it.
     const scrollbar = this.scroller.offsetHeight - this.scroller.clientHeight
     const bottom = this.scroller.getBoundingClientRect().bottom - scrollbar
-    if (target === this.scroller && scrollbar > 0 && event.clientY >= bottom) return
+    if (target === this.scroller && scrollbar > 2 && event.clientY >= bottom) return
     event.preventDefault()
     const { row, column } = target.closest<HTMLElement>('[data-row]')?.dataset ?? {}
     if (row) this.enter(+row, +column!, 'end')
@@ -465,12 +633,18 @@ class DrawnTable {
         view.dispatch({ effects: setActive.of(null) })
       }
     } else if (event.target !== this.field?.area) return
-    else if (isToolbarKey(event) || (key === 'Tab' && !event.shiftKey && at === last)) {
+    else if (isMenuKey(event)) {
       done = true
-      this.actions.enter()
+      this.menu('row', true)
+    } else if (event.altKey && !event.metaKey && !event.ctrlKey && /^Arrow(?:Up|Down)$/.test(key)) {
+      done = true
+      this.moveRow(row, column, key === 'ArrowUp' ? -1 : 1)
     } else if (event.altKey || event.metaKey || event.ctrlKey) return
-    else if (key === 'Tab') done = go(at + (event.shiftKey ? -1 : 1), 'all')
-    else if (key === 'Enter') {
+    else if (key === 'Tab') {
+      done = true
+      if (at === last && !event.shiftKey && !view.state.readOnly) this.addRowAfter(row, 0)
+      else done = go(at + (event.shiftKey ? -1 : 1), 'all')
+    } else if (key === 'Enter') {
       done = true
       this.nextRow(row, column)
     } else if (/^Arrow/.test(key) && !event.shiftKey && atEdge(event.target as Element, key))
@@ -495,7 +669,7 @@ class DrawnTable {
     if (row < cells.length - 1) return this.enter(row + 1, column, 'end')
     if (view.state.readOnly) return
     const empty = row > 0 && cells[0].every((_, at) => !cellText(view.state, grid, row, at))
-    if (!empty) return this.change((grid) => addRow(grid, row), row + 1, column)
+    if (!empty) return this.addRowAfter(row, column)
     const { from, to } = grid.rows[row]
     const start = view.state.doc.lineAt(from).from
     // Text right below a table would be a row of it, so an empty line stays between them.
@@ -518,6 +692,8 @@ function draw(cell: HTMLElement, segments: Segment[]) {
     }
     const span = element(cell, 'span', className, text)
     for (const [name, value] of Object.entries(attributes ?? {})) span.setAttribute(name, value)
+    // A click edits the cell, so a link needs a key.
+    if (canFollow(span)) span.title = `${isMac ? '⌘' : 'Ctrl'}-click to open`
   }
 }
 
@@ -530,9 +706,9 @@ export function tableWidget(state: EditorState, host: MarkdownHost, table: Synta
       cells[column] ? segmentsOf(state, host, cells[column]) : [],
     )
   })
+  const room = hasRoom(state, endOf(table))
   const active = state.field(activeCell)
-  if (active?.table !== table.from) return new TableWidget(rows, align, host)
-  const grid = readGrid(state, table)
-  const text = cellText(state, grid, active.row, active.column)
-  return new TableWidget(rows, align, host, active, text, hasRoom(state, grid.to))
+  if (active?.table !== table.from) return new TableWidget(rows, align, host, null, '', room)
+  const text = cellText(state, readGrid(state, table), active.row, active.column)
+  return new TableWidget(rows, align, host, active, text, room)
 }

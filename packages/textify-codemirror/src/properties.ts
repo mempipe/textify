@@ -2,9 +2,12 @@ import type { ChangeSpec, EditorState, Text } from '@codemirror/state'
 import { replace } from './change'
 import { childOf, childrenOf, endOf, noteOf, type SyntaxNode } from './syntax'
 
-interface Item {
+interface Range {
   from: number
   to: number
+}
+
+interface Item extends Range {
   text: string
   /** The line of an item that starts with `-`. */
   row?: SyntaxNode
@@ -26,8 +29,14 @@ export interface Property {
   from: number
   /** The end of its last line. */
   to: number
+  /** Its name as it is written, with quotes. */
+  key: Range
   /** Where a value starts. */
   colon: number
+  /** What is after the name on its line, without a comment. */
+  inline: Range
+  /** The end of the line of the name. */
+  line: number
   value: Value
 }
 
@@ -51,6 +60,10 @@ const isDate = (text: string) => {
   const time = Date.parse(text)
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(text)
 }
+
+/** What YAML takes a text without quotes for. */
+const kindOf = (text: string) =>
+  /^(?:true|false)$/i.test(text) ? 'checkbox' : isDate(text) ? 'date' : 'text'
 
 /** Reads the properties of the note's frontmatter, in order. */
 export function propertiesOf(state: EditorState): Property[] {
@@ -95,11 +108,16 @@ function readProperty(doc: Text, rows: SyntaxNode[]): Property {
     name && colon
       ? doc.sliceString(colon.to, to).replace(/^[ \t]*\n?/, '')
       : doc.sliceString(from, to)
+  const start = colon?.to ?? to
+  const tokens = tokensOf(entry).slice(2)
   return {
     name: name ?? '',
     from,
     to,
-    colon: colon?.to ?? to,
+    key: key ?? { from, to: from },
+    colon: start,
+    inline: { from: tokens[0]?.from ?? start, to: tokens.at(-1)?.to ?? start },
+    line: endOf(entry),
     value: value ?? { kind: 'yaml', text: source },
   }
 }
@@ -140,14 +158,7 @@ function readValue(
   const item = readItem(doc, first)
   if (!item) return null
   const quote = first.kind === 'Quoted' ? doc.sliceString(first.from, first.from + 1) : ''
-  const kind = quote
-    ? 'text'
-    : /^(?:true|false)$/i.test(item.text)
-      ? 'checkbox'
-      : isDate(item.text)
-        ? 'date'
-        : 'text'
-  return { ...item, kind, quote }
+  return { ...item, kind: quote ? 'text' : kindOf(item.text), quote }
 }
 
 function readItem(doc: Text, token: SyntaxNode | undefined, row?: SyntaxNode): Item | null {
@@ -228,9 +239,52 @@ export function removeItem({ colon, value }: Property, index: number): ChangeSpe
   return { from: items[index - 1]?.to ?? from, to }
 }
 
+export type Type = 'text' | 'date' | 'checkbox' | 'list'
+
+/** The type of a value, or null when it is only shown. */
+export const typeOf = ({ value: { kind } }: Property): Type | null =>
+  kind === 'yaml' ? null : kind === 'lines' ? 'text' : kind
+
+/** The text of a value. The items of a list have commas between them. */
+export const textOf = ({ value }: Property) =>
+  value.kind === 'list' ? value.items.map(({ text }) => text).join(', ') : value.text
+
+/**
+ * Writes a value again as another type. Null when the text says no day, which someone has to pick.
+ */
+export function setType(
+  state: EditorState,
+  property: Property,
+  type: Type,
+  text = textOf(property),
+): ChangeSpec | null {
+  const { name, value, colon, inline, line, to } = property
+  let insert: string
+  if (type === 'list') {
+    const items = text.split(value.kind === 'lines' ? '\n' : ',').map((item) => item.trim())
+    insert = `[${items.filter(Boolean).map(writeItem).join(', ')}]`
+  } else if (type === 'checkbox') insert = String(text.toLowerCase() === 'true')
+  else if (type === 'date') {
+    if (!isDate(text)) return null
+    insert = text
+  } else if (text) insert = write(text, kindOf(text) === 'text' ? '' : '"')
+  // An empty `tags` is a list.
+  else insert = name.toLowerCase() === 'tags' ? '""' : ''
+  const from = insert ? inline.from : colon
+  return [
+    replace(state, from, inline.to, insert && from === colon ? ` ${insert}` : insert),
+    { from: line, to },
+  ]
+}
+
+const writeName = (name: string) => write(name, name.includes(':') ? '"' : '')
+
+export const renameProperty = (state: EditorState, { key }: Property, name: string) =>
+  replace(state, key.from, key.to, writeName(name))
+
 export const removeProperty = ({ from, to }: Property): ChangeSpec => ({ from, to: to + 1 })
 
 export function addProperty(state: EditorState, name: string): ChangeSpec {
   const end = childrenOf(noteOf(state).frontmatter!, 'Delimiter')[1]
-  return { from: end.from, insert: `${write(name, name.includes(':') ? '"' : '')}:\n` }
+  return { from: end.from, insert: `${writeName(name)}:\n` }
 }
