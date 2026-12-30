@@ -9,6 +9,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { MarkdownHost } from './host'
+import { propertiesWidget } from './properties-form'
 import { childOf, endOf, isFence, linesOf, noteOf, type SyntaxNode } from './syntax'
 import { tableWidget } from './table'
 
@@ -25,11 +26,12 @@ export const refreshed = (tr: Transaction) => tr.effects.some((effect) => effect
 /**
  * Whether the user has moved the caret or typed yet. A note opens with its caret at the start,
  * which would show the marks of its title. A change that sets no selection is not from the caret:
- * another person made it, or it ticked a task.
+ * another person made it, or it ticked a task. Undoing such a change sets the selection it found.
  */
 export const engaged = StateField.define<boolean>({
   create: () => false,
-  update: (value, tr) => value || tr.selection !== undefined,
+  update: (value, tr) =>
+    value || (tr.selection !== undefined && !tr.isUserEvent('undo') && !tr.isUserEvent('redo')),
 })
 
 /** Whether the caret or a selection is on any line from `from` to `to`. */
@@ -42,13 +44,22 @@ export function lineTouches(state: EditorState) {
   return (from: number, to: number) => active.some((range) => from <= range.to && to >= range.from)
 }
 
-/** Whether a block that no other holds has hidden lines: a fence, an underlined heading, a table. */
+/** The blocks that no other holds, with the frontmatter. */
+function blocksOf(state: EditorState) {
+  const { frontmatter, blocks } = noteOf(state)
+  return frontmatter ? [frontmatter, ...blocks] : blocks
+}
+
+/**
+ * Whether a block that no other holds has hidden lines: frontmatter, a fence, an underlined heading
+ * or a table.
+ */
 export function isConcealed(
   state: EditorState,
   block: SyntaxNode,
   touches = lineTouches(state),
 ): boolean {
-  let can = block.kind === 'SetextHeading'
+  let can = block.kind === 'SetextHeading' || block.kind === 'Frontmatter'
   if (block.kind === 'Table')
     can =
       state.facet(tableMode) === 'rendered' &&
@@ -68,13 +79,14 @@ function hiddenLines(state: EditorState, host: MarkdownHost): DecorationSet {
   const { doc } = state
   const touches = lineTouches(state)
   const hide = (from: number, to: number) => ranges.push(Decoration.replace({}).range(from, to))
-  for (const block of noteOf(state).blocks) {
+  for (const block of blocksOf(state)) {
     if (!isConcealed(state, block, touches)) continue
     const first = doc.lineAt(block.from)
     const last = doc.lineAt(endOf(block))
     if (block.kind === 'SetextHeading') hide(last.from - 1, last.to)
-    else if (block.kind === 'Table') {
-      const widget = tableWidget(state, host, block)
+    else if (block.kind === 'Table' || block.kind === 'Frontmatter') {
+      const widget =
+        block.kind === 'Table' ? tableWidget(state, host, block) : propertiesWidget(state)
       ranges.push(Decoration.replace({ widget, block: true }).range(first.from, last.to))
     } else {
       // Each fence joins a line of code, and never the line outside the block.
@@ -97,8 +109,8 @@ export const lineHider = (host: MarkdownHost) =>
 
 /**
  * Where an arrow key puts the caret when its own target `moved` is past a hidden line: on the fence
- * it crosses, the first or last row of a table, or the underline of a heading when moving up. The
- * caret keeps its column. Null when there is no such line.
+ * it crosses, the first or last row of a table, the end of frontmatter, or the underline of a heading
+ * when moving up. The caret keeps its column. Null when there is no such line.
  */
 export function hiddenLineLanding(
   state: EditorState,
@@ -113,9 +125,9 @@ export function hiddenLineLanding(
   if (forward && moved > line.to && line.to < doc.length) probes.unshift(line.to + 1)
   if (!forward && moved < line.from && line.from > 0) probes.unshift(line.from - 1)
   for (const probe of probes) {
-    const block = noteOf(state).blocks.find(
+    const block = blocksOf(state).find(
       (block) =>
-        (block.kind === 'SetextHeading' || block.kind === 'Table' || isFence(block)) &&
+        (/^(?:Frontmatter|SetextHeading|Table)$/.test(block.kind) || isFence(block)) &&
         block.from <= probe &&
         probe <= endOf(block),
     )

@@ -317,7 +317,9 @@ export function decorations(
       }
     }
   }
-  for (const row of note.frontmatter) {
+  const { frontmatter } = note
+  const rows = frontmatter && !isConcealed(state, frontmatter, touches) ? frontmatter.children! : []
+  for (const row of rows) {
     if (row.to < range.from || row.from > range.to) continue
     line(row.from, 'md-frontmatter')
     for (const { kind, from, to } of row.children!)

@@ -6,7 +6,7 @@
 4. Make `tree()` faster, until typing fits the time allowed. Done.
 5. Show it in the CodeMirror example, and check it in browsers. Done.
 6. Write its README, and change the architecture's rule. Done.
-7. Give frontmatter colors. Done.
+7. Give frontmatter colors, and show it as a form. Done.
 
 ## Verified
 
@@ -27,10 +27,17 @@ errors in the console:
 - switching to plain Markdown and back, which kept the line at the top
 - a selection over a table and a code block, in dark colors
 - frontmatter's colors, light and dark, also on a line typed into it
+- the properties form: typing, Tab, a checkbox, items, a new property, undo and redo, and the arrow
+  keys into its text and out again
 - the README's first example without a `host`. It asked the network for nothing.
 
 **Shared text:** two editors with `y-codemirror.next` shared one note through 3,000 random edits
 and undos. Both always had the same text, and looked the same as an editor that opens it.
+
+**Properties:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and `js-yaml` 4.3.2
+read the same values as the form. Two editors with `y-codemirror.next` shared a note through 4,000
+steps, 1,595 of them in a field. Both always had the same text, and the form that was kept through
+the edits looked the same as a new one.
 
 **Real notes:** 14,122 sections of Markdown files were drawn in both editors, and 41 differ. Those
 we looked at are the differences in [D6](spec.md).
@@ -47,16 +54,17 @@ the slower ones. "Far" is a caret that jumps to another part of the note.
 
 The existing editor parses only near what is on screen while someone types, and the rest later.
 This one reads the whole note each time. With all of that work included, and without a browser,
-typing takes 7 ms here and 8 ms in the existing editor.
+typing takes 7 ms here and 8 ms in the existing editor. The properties form adds no time that we
+could measure.
 
 **What a page downloads**, minified and with gzip, in kB:
 
 | | Existing | This |
 | --- | --- | --- |
 | CodeMirror itself | 88 | 88 |
-| The editor and its parser, JavaScript | 89 | 11 |
+| The editor and its parser, JavaScript | 89 | 15 |
 | `editor.wasm` | – | 156 |
-| Total | 177 | 256 |
+| Total | 177 | 260 |
 
 `editor.wasm` also has Mermaid and JSON, so a page that uses those with Textify loads it once.
 

@@ -855,12 +855,15 @@ test('moving up into an underlined heading lands on its hidden underline first',
   expect(hiddenLineLanding(view.state, blankAbove, source.indexOf('Title'), true)).toBeNull()
 })
 
-test.each(['---\ntitle: Field notes\ntags: [a, b]\n---', '+++\ntitle = "Field notes"\n+++'])(
+test.each([
+  ['with the caret in it', '---\ntitle: Field notes\ntags: [a, b]\n---', 5],
+  ['between other marks', '+++\ntitle = "Field notes"\n+++', 40],
+])(
   'leading frontmatter stays literal while the body formats: %s',
-  (frontmatter) => {
+  (_, frontmatter, anchor) => {
     const source = `${frontmatter}\n\n**Body** text`
     const { view } = setup(source)
-    view.dispatch({ selection: { anchor: source.length } })
+    view.dispatch({ selection: { anchor } })
     expect(view.contentDOM.textContent).toBe(frontmatter.replaceAll('\n', '') + 'Body text')
     expect(view.contentDOM.querySelector('.md-h1, .md-h2')).toBeNull()
     expect(view.contentDOM.querySelector('.md-strong')?.textContent).toBe('Body')
@@ -881,6 +884,7 @@ test('frontmatter has colors for its keys, marks and comments, and keeps its tex
       ['---', ':', '# why', ':', '-', '[', ',', ']', '---'],
     )
   }
+  view.dispatch({ selection: { anchor: 0 } })
   expectColors()
   view.dispatch({ selection: { anchor: source.indexOf('A **b**') } })
   expectColors()

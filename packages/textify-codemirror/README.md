@@ -106,16 +106,38 @@ Another person's change leaves your caret, and the Markdown that it shows, alone
 ## What it shows
 
 - **Formatted:** headings, emphasis, strikethrough, code, quotes, lists, links, images, wiki links, embeds and footnotes. A task has a checkbox that changes the text. A table is drawn when the caret is outside it.
-- **As text:** HTML, the definitions of links, and frontmatter. Frontmatter has colors for its keys, marks and comments.
+- **As fields:** frontmatter, under the name [Properties](#properties).
+- **As text:** HTML and the definitions of links.
 - **`[text]` and `[^1]` are a link and a footnote only when the note defines them.** The [main README](../../README.md#markdown) says how Textify reads Markdown, and where it differs from CommonMark.
 
 Enter continues a list, a task or a quote, and a second Enter ends it. Below the first item of a list, the second Enter leaves a blank line between the items instead, and a third ends it. Backspace removes the mark. An address pasted over selected text makes a link of it. The arrow keys reach hidden lines, such as the first line of a code block.
+
+## Properties
+
+Frontmatter between two `---` lines at the top of a note is shown as a form. The YAML is the only copy: a field writes to it as you type, and changes only its own value. Comments, order, quotes and the style of a list stay.
+
+The value decides the field:
+
+| Value | Field |
+| --- | --- |
+| `Draft`, `12`, `"true"` | Text |
+| `true`, `false` | A checkbox |
+| `2027-01-15` | A date |
+| `[a, b]`, or lines that start with `-` | Items. Enter or a comma adds one. |
+| Lines below `\|` or `>` | Text of more than one line |
+| Anything else, such as names inside a name | Its YAML. A click on it edits it as text. |
+
+- **You type text, not YAML.** `a: b` gets the quotes that it needs. `true` or a date gets the field for it when you leave the text.
+- **To make a list, call it `tags`**, or write `[]` as text. An empty `tags` is always a list.
+- **"Edit as text", or a caret in the frontmatter, shows the YAML**, with colors for its keys, marks and comments. The form comes back when the caret leaves. It doesn't show comments.
+- **The form is there only if the note has frontmatter.** Two `---` lines at the top are enough.
 
 ## Limits
 
 - You edit a table as Markdown, not in its cells. A click on a cell puts the caret there.
 - Code in a fence has no colors, and a Mermaid diagram isn't drawn.
 - Math isn't formatted.
+- A property can't be renamed or moved in the form, only as text.
 - **Not checked:** phones, tablets, Firefox, screen readers, and typing with an input method, as for Chinese or Japanese.
 
 It works in a note of 5,000 lines: showing what a caret movement or a letter changes takes 3 to 7 ms at the median. That is the time in headless Chromium and WebKit on a Mac. A change reads the whole note's tree again, so a longer note takes longer.

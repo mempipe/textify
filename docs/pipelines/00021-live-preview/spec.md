@@ -95,12 +95,36 @@ All the existing tests pass except these four, which had to change:
 One line in another test looked at Lezer's own tree, and is gone. Names and comments that named
 the application are neutral now.
 
-### D7 — Frontmatter stays text, and has colors
+### D7 — Frontmatter's text has colors
 
 The existing editor shows it like the text of the note. Here its lines have the code font, its
 keys are muted, and its marks and comments are faint. The values keep the color of the text,
 because they are what people read. The colors are the ones that the style sheet already has.
 
-- Nothing is hidden, so the caret changes nothing in it.
-- Links and emphasis inside a value aren't read, as before.
-- Folding it, and fields to edit it with, are separate work.
+Links and emphasis inside a value aren't read, as before.
+
+### D8 — Frontmatter is a form called Properties
+
+The intent leaves out an editor for frontmatter. The operator asked for one in this pipeline
+after seeing the note without it, so this decision replaces that line. How it works is below.
+
+Proposed: awaiting operator approval.
+
+- **The caret decides, as for a table.** The form is drawn when the caret is outside the
+  frontmatter, and the YAML shows when it is inside.
+- **The YAML is the only copy.** A field writes on each key, and only what differs. So undo,
+  saving and shared text work as in the rest of the note, and there is no draft to lose. The new
+  item of a list and the name of a new property are the exceptions, until Enter.
+- **The value decides the field.** A type kept elsewhere would make one note look different in two
+  places. A field changes only when the focus leaves it, or typing `true` would end at a checkbox.
+- **Quotes are added when YAML needs them**, and for words that some readers take for true, false
+  or nothing, such as `no`. `true`, numbers and dates are written plain, so typing one makes one.
+- **An empty `tags` is a list.** It is the one name that means something here. Otherwise a new list
+  could only be made as text.
+- **What the form can't edit, it shows as YAML.** Of 743 notes with frontmatter that we looked at,
+  735 have nothing like that.
+- **Left out:** renaming and moving a property, names and items suggested by the application, and a
+  way to add frontmatter to a note that has none.
+
+Undoing a change made in the form sets the caret that the change found. That no longer counts as
+the user's own caret in [D5](#d5--only-the-users-own-caret-opens-markdown), or the form would close.

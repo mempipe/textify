@@ -10,8 +10,15 @@ import {textify} from './textify.mjs'
 
 const docs = {
   live: `---
-owner: "[[Ana]]" # who to ask
+status: Draft
+due: 2027-01-15
+public: false
 tags: [launch, plan]
+summary: |
+  What we do before the launch,
+  and who does it.
+links:
+  chat: launch-plan
 ---
 
 # Launch plan

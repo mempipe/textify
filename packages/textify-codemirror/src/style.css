@@ -142,6 +142,126 @@
 .tx-markdown-editor .md-footnote-label {
   font-weight: 500;
 }
+.tx-markdown-editor .md-properties {
+  /* Block widgets are measured without margins, so spacing lives in padding. */
+  padding: 0 var(--line-padding) 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: normal;
+}
+.tx-markdown-editor .md-properties [hidden] {
+  display: none;
+}
+.tx-markdown-editor .md-properties :is(button, input, textarea) {
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.tx-markdown-editor .md-properties button {
+  padding: 2px 6px;
+  color: var(--_muted);
+  cursor: pointer;
+}
+.tx-markdown-editor .md-properties button:hover {
+  color: var(--_text);
+}
+.tx-markdown-editor .md-properties :focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: -1px;
+}
+.tx-markdown-editor .md-properties ::placeholder {
+  color: var(--_faint);
+}
+.tx-markdown-editor .md-properties-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.tx-markdown-editor .md-properties-title {
+  font-weight: 600;
+}
+.tx-markdown-editor .md-properties .md-properties-button {
+  margin: 2px -6px;
+}
+.tx-markdown-editor .md-properties .md-property-new {
+  margin: 2px -6px;
+  padding: 2px 6px;
+}
+.tx-markdown-editor .md-property {
+  display: grid;
+  grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) auto;
+  align-items: start;
+}
+.tx-markdown-editor .md-property-name {
+  padding: 4px 8px 4px 0;
+  color: var(--_muted);
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-property-text {
+  display: grid;
+}
+/* The text area is on top of a copy of its text, which makes both as high as the text. */
+.tx-markdown-editor .md-property-text::after {
+  content: attr(data-text) ' ';
+  visibility: hidden;
+}
+.tx-markdown-editor .md-property-text > textarea,
+.tx-markdown-editor .md-property-text::after {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-property-value > input {
+  padding: 4px 6px;
+}
+.tx-markdown-editor .md-property-value > .md-property-checkbox {
+  width: 14px;
+  height: 14px;
+  margin: 8px 6px;
+  accent-color: var(--_accent);
+}
+.tx-markdown-editor .md-property-value:hover > .md-property-text > textarea:not(:read-only),
+.tx-markdown-editor .md-property-yaml:hover {
+  background: var(--_panel);
+}
+.tx-markdown-editor .md-property-item {
+  display: inline-flex;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 3px 4px 3px 0;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--_panel);
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-property-item > button {
+  margin-right: -6px;
+}
+.tx-markdown-editor .md-property-value > .md-property-new-item {
+  width: 80px;
+}
+.tx-markdown-editor .md-properties .md-property-yaml {
+  width: 100%;
+  padding: 4px 6px;
+  font: 13px/1.6 var(--_code-font);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tx-markdown-editor .md-property-remove {
+  opacity: 0;
+}
+.tx-markdown-editor .md-property:is(:hover, :focus-within) > .md-property-remove {
+  opacity: 1;
+}
 .tx-markdown-editor .cm-line.md-frontmatter {
   font: 13px/1.7 var(--_code-font);
   font-variant-ligatures: none;
