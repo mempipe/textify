@@ -42,6 +42,9 @@ export interface Property {
 
 const SPACE = /^(?:Indent|Space|Eol|Comment)$/
 const tokensOf = (row: SyntaxNode) => row.children!.filter(({ kind }) => !SPACE.test(kind))
+/** Also when that is a mistake. One without spaces is where some are missing. */
+const isIndented = (row: SyntaxNode) =>
+  row.children!.some(({ kind, from, to }) => /^(?:Wrong)?Indent$/.test(kind) && from < to)
 
 /** The text a scalar stands for, or null when it has an escape that JSON doesn't know. */
 function decode(raw: string): string | null {
@@ -77,7 +80,7 @@ export function propertiesOf(state: EditorState): Property[] {
   for (const row of noteOf(state).frontmatter?.children ?? []) {
     if (row.kind === 'Delimiter') continue
     const own = row.kind === 'Entry' || row.kind === 'Unknown'
-    if (own && !childOf(row, 'Indent')) flush()
+    if (own && !isIndented(row)) flush()
     // What is above the first name, such as a comment, belongs to nothing.
     if (rows.length || row.kind !== 'Trivia') rows.push(row)
   }
@@ -100,16 +103,17 @@ function readProperty(doc: Text, rows: SyntaxNode[]): Property {
   const key = childOf(entry, 'Key')
   const colon = childOf(entry, 'Colon')
   const name = key && decode(doc.sliceString(key.from, key.to))
+  // What the lines above it are missing can come before the name.
+  const tokens = colon ? tokensOf(entry).filter(({ from }) => from >= colon.to) : []
   const value =
-    name && colon && entry.kind === 'Entry' && !childOf(entry, 'Indent')
-      ? readValue(doc, name, entry, colon.to, below, to)
+    name && colon && entry.kind === 'Entry' && !isIndented(entry)
+      ? readValue(doc, name, entry, tokens, colon.to, below, to)
       : null
   const source =
     name && colon
       ? doc.sliceString(colon.to, to).replace(/^[ \t]*\n?/, '')
       : doc.sliceString(from, to)
   const start = colon?.to ?? to
-  const tokens = tokensOf(entry).slice(2)
   return {
     name: name ?? '',
     from,
@@ -137,14 +141,15 @@ function readValue(
   doc: Text,
   name: string,
   entry: SyntaxNode,
+  [first, ...rest]: SyntaxNode[],
   colon: number,
   below: SyntaxNode[],
   to: number,
 ): Value | null {
-  const [first, ...rest] = tokensOf(entry).slice(2)
   if (first?.kind === 'Block') {
     const header = doc.sliceString(first.from, first.to)
     if (rest.length || !/^[|>][+-]?$/.test(header)) return null
+    if (below.some(({ kind }) => kind !== 'Text')) return null
     const start = endOf(entry)
     const top = below[0] && childOf(below[0], 'Indent')
     const indent = top ? doc.sliceString(top.from, top.to) : '  '

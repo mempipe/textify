@@ -102,6 +102,17 @@ test('each value has the field that fits it', () => {
   expect(all('.md-property-yaml').map((node) => node.textContent)).toEqual(['*anchor'])
 })
 
+test('a mistake is only shown, and the properties around it can be edited', () => {
+  const read = (frontmatter: string) =>
+    propertiesOf(setup(frontmatter).view.state).map(({ name, value }) => [name, value.kind])
+  for (const text of ['"One', "'One", '[One', '{a: "One'])
+    expect(read(`a: ${text}\nb: 2`), text).toEqual([['a', 'yaml'], ['b', 'text']])
+  for (const text of ['x: y', '@x', '"\\q"', '"x" y', '[x] y', '[x}', '1\n  c: 2', '|\n  x\n y'])
+    expect(read(`a: ${text}\nb: 2`), text).toEqual([['a', 'yaml'], ['b', 'text']])
+  // A quoted text can go on, so this is no mistake.
+  expect(read('a: "One\n  b: 1"\nb: 2')).toEqual([['a', 'yaml'], ['b', 'text']])
+})
+
 test('typing writes only the value, and keeps the field', () => {
   const { field, type, yaml, view } = setup('# top\ntitle:  Plan # why\nabout: |-\n    One\nx: 1')
   const input = field('title')
