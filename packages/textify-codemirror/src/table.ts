@@ -201,23 +201,32 @@ export const redoPlace = invertedEffects.of(({ effects, changes }) =>
   }),
 )
 
+/**
+ * The start of the line that the last undo or redo in a block went to. It is in the state, because an
+ * application can change the text again before the caret is there.
+ */
+const lineBack = StateField.define<number>({
+  create: () => 0,
+  update: (line, tr) => placeBack(tr)?.[0] ?? tr.changes.mapPos(line, 1),
+})
+
 /** Puts the note's caret where an undo or a redo in a block goes. */
-export const caretBack = Prec.lowest(
+export const caretBack = [
+  lineBack,
   // The last one, so that the listeners of the application get the undo before this.
-  EditorView.updateListener.of(({ view, transactions }) => {
-    for (const place of transactions.map(placeBack)) {
+  Prec.lowest(
+    EditorView.updateListener.of(({ view, transactions }) => {
       const { state } = view
-      if (!place?.length || state.field(userPlace) !== 'block') continue
+      if (state.field(userPlace) !== 'block' || !transactions.some(placeBack)) return
       const cell = state.field(activeCell)
-      const { from, to } = state.doc.lineAt(place[0])
+      const { from, to } = state.doc.lineAt(state.field(lineBack))
       const { head } = state.selection.main
       const anchor = cell ? caretIn(state, cell)! : from <= head && head <= to ? head : from
       if (anchor === head) return
-      const effects = inBlock.of(cell)
-      return view.dispatch({ selection: { anchor }, effects, scrollIntoView: true })
-    }
-  }),
-)
+      view.dispatch({ selection: { anchor }, effects: inBlock.of(cell), scrollIntoView: true })
+    }),
+  ),
+]
 
 /** What is typed in a cell changes no other, and the cell stays where it is. */
 const TYPING = 'input.type.table'

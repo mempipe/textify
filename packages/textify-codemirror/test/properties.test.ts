@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
 import { redo, undo } from '@codemirror/commands'
-import { type ChangeSpec, EditorState, StateEffect } from '@codemirror/state'
+import { type ChangeSpec, EditorState, StateEffect, Transaction } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { hiddenLineLanding } from '../src/hidden-lines'
 import { markdownEditor } from '../src/index'
@@ -472,6 +472,32 @@ test('the undo that comes with shared text keeps the form', () => {
   type('a', '2')
   view.dispatch({ selection: { anchor: head } })
   expect(form()).not.toBeNull()
+})
+
+test('undo and redo go to their property when the application changes one above at once', async () => {
+  for (const stamp of ['1, and more', '', '1\nnew: x']) {
+    const { view, type } = setup('updated: 12\ntitle: P\nplace: Rome', '\nText')
+    let stamping = false
+    const write = EditorView.updateListener.of(({ docChanged, view }) => {
+      if (!docChanged || !stamping) return
+      stamping = false
+      const from = '---\nupdated: '.length
+      const annotations = Transaction.addToHistory.of(false)
+      view.dispatch({ changes: { from, to: from + 1, insert: stamp }, annotations })
+    })
+    view.dispatch({ effects: StateEffect.appendConfig.of(write) })
+    type('place', 'Paris')
+    for (const step of [undo, redo]) {
+      view.focus()
+      view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+      await Promise.resolve()
+      stamping = true
+      step(view)
+      await Promise.resolve()
+      expect(document.activeElement!.getAttribute('aria-label'), stamp).toBe('place')
+      expect(stamping).toBe(false)
+    }
+  }
 })
 
 test('undo goes back to the property or the text of its change', () => {

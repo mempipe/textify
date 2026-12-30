@@ -54,18 +54,19 @@ the block beside it needs. Every possible selection in these notes was deleted t
 time the text went, and a block above it stayed the same. So did 19,053 random deletions with two or
 three carets and selections.
 
-**Undo and redo:** 130 runs of up to 700 random steps with 11,326 undos and 3,978 redos, in both modes,
-with 3,191 changes by someone else in between. These were above, between and inside the tables. Each undo
-and redo went to the cell, the property or the text that it changed, and gave the text from before or
-after that change. Undo of a new, moved or deleted row or column went to the cell it came from, and redo
-to the cell it led to. 48 runs ended early, because someone else had written inside a row or a column that
-an undo took back, or exactly where a redo put one. CodeMirror's history decides where such text goes.
+**Undo and redo:** 130 runs of up to 700 random steps with 11,409 undos and 3,832 redos, in both modes,
+with 3,371 changes by someone else in between. These were above, between and inside the tables. In 4,955
+of the undos and redos, an application also changed the text above from its own listener. Each undo and
+redo went to the cell, the property or the text that it changed, and gave the text from before or after
+that change. Undo of a new, moved or deleted row or column went to the cell it came from, and redo to the
+cell it led to. 46 runs ended early, because someone else had written inside a row or a column that an
+undo took back, or exactly where a redo put one. CodeMirror's history decides where such text goes.
 
 **The caret and the focus:** two editors shared a note through 72 runs of 1,200 random steps, such as
 clicks, keys, menus, undo and a change of the mode. Half used the editor's own undo, and half that of
 `y-codemirror.next`. The cell in use always showed the note's text, and the text never had the focus
 with its caret under a drawn block. The steps cut no emoji in half, because Yjs replaces the halves.
-In 72 more runs an application changed the line above on each change of the text, from its own listener.
+In 72 more runs an application added or took away an empty line at the top on each change of the text.
 They used the editor's own undo, and gave the same result.
 
 **Real notes:** 14,122 sections of Markdown files were drawn in both editors, and 41 differ. Those

@@ -642,22 +642,28 @@ test('redo goes to the cell of its change from anywhere', async () => {
   expect([at(), area().value]).toEqual([[1, 1], 'pear'])
 })
 
-test('undo goes back into its cell when the application writes above the table at once', async () => {
-  const { view, click, type, at, area } = setup()
-  const stamp = EditorView.updateListener.of(({ docChanged, transactions, view }) => {
-    if (docChanged && transactions.some((tr) => tr.isUserEvent('undo')))
-      view.dispatch({ changes: { from: 0, insert: '!' }, annotations: Transaction.addToHistory.of(false) })
-  })
-  view.dispatch({ effects: StateEffect.appendConfig.of(stamp) })
-  click(2, 1)
-  type('13')
-  view.focus()
-  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
-  await Promise.resolve()
-  undo(view)
-  await Promise.resolve()
-  expect(view.state.doc.toString()).toBe(`!Before\n\n${TABLE}\n\nAfter`)
-  expect([at(), area().value]).toEqual([[2, 1], '12'])
+test('undo goes back into its cell when the application changes the text above at once', async () => {
+  const above = 'Some words above the table'
+  for (const [to, insert] of [[0, '!'], [above.length, '']] as const) {
+    const { view, click, type, at, area } = setup(TABLE, `${above}\n\n`, '')
+    const errors: unknown[] = []
+    const write = EditorView.updateListener.of(({ transactions, view }) => {
+      const annotations = Transaction.addToHistory.of(false)
+      if (transactions.some((tr) => tr.isUserEvent('undo')))
+        view.dispatch({ changes: { from: 0, to, insert }, annotations })
+    })
+    const sink = EditorView.exceptionSink.of((error) => errors.push(error))
+    view.dispatch({ effects: StateEffect.appendConfig.of([write, sink]) })
+    click(2, 1)
+    type('13')
+    view.focus()
+    view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
+    await Promise.resolve()
+    undo(view)
+    await Promise.resolve()
+    expect(view.state.doc.toString()).toBe(`${insert}${above.slice(to)}\n\n${TABLE}`)
+    expect([at(), area().value, errors]).toEqual([[2, 1], '12', []])
+  }
 })
 
 test('undo goes to where a new row or column came from, and redo to where it led', async () => {
