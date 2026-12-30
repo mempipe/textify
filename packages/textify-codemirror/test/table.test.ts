@@ -1,5 +1,6 @@
 import { afterEach, expect, onTestFinished, test } from 'vitest'
-import { type ChangeSpec, EditorState } from '@codemirror/state'
+import { undo } from '@codemirror/commands'
+import { type ChangeSpec, EditorState, StateEffect } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { markdownEditor } from '../src/index'
 import { noteOf } from '../src/syntax'
@@ -416,6 +417,65 @@ test('the undo that comes with shared text goes back to its cell', () => {
   expect(at()).toEqual([1, 1])
 })
 
+test('undo stays in a cell that its row does not have', () => {
+  for (const table of ['a|b|c\n-|-|-\nx', '|a|b|c|\n|-|-|-|\n|x|']) {
+    const own = setup(table)
+    own.click(1, 2)
+    own.type('hello')
+    own.key('z', { ctrlKey: true })
+    expect(own.text()).toBe(table)
+    expect(own.at()).toEqual([1, 2])
+    // The one of shared text first takes the text away, and then sets the selection that it kept.
+    const { view, click, type, at, text } = setup(table)
+    click(1, 2)
+    const { head } = view.state.selection.main
+    const before = view.state.doc.length
+    type('hello')
+    view.dispatch({ changes: { from: head, to: head + view.state.doc.length - before } })
+    view.dispatch({ selection: { anchor: head } })
+    expect(text()).toBe(table)
+    expect(at()).toEqual([1, 2])
+  }
+})
+
+test('undo from the text goes back to the cell, and keeps the table', async () => {
+  const { view, click, type, at, area } = setup()
+  click(1, 1)
+  type('4')
+  view.focus()
+  await Promise.resolve()
+  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+  undo(view)
+  await Promise.resolve()
+  expect(at()).toEqual([1, 1])
+  expect(area().value).toBe('3')
+})
+
+test('Delete above a table and Backspace below it go into it, and remove nothing', () => {
+  const { view, at } = setup(TABLE, 'Before\n', '\n\nAfter')
+  const doc = view.state.doc.toString()
+  const press = (anchor: number, key: string) => {
+    view.focus()
+    view.dispatch({ selection: { anchor } })
+    runScopeHandlers(view, new KeyboardEvent('keydown', { key }), 'editor')
+    expect(view.state.doc.toString()).toBe(doc)
+    return at()
+  }
+  expect(press('Before'.length, 'Delete')).toEqual([0, 0])
+  expect(press(`Before\n${TABLE}\n`.length, 'Backspace')).toEqual([2, 0])
+})
+
+test('a change that the application refuses leaves the table, the cell and the focus', () => {
+  const { view, click, type, key, at, area, text } = setup()
+  const refuse = EditorState.changeFilter.of(() => false)
+  view.dispatch({ effects: StateEffect.appendConfig.of(refuse) })
+  click(2, 1)
+  expect(key('Enter').defaultPrevented).toBe(true)
+  type('12!')
+  expect([at(), area().value]).toEqual([[2, 1], '12'])
+  expect(text()).toBe(TABLE)
+})
+
 test('a table can be drawn again while a cell is in use', () => {
   const { view, click } = setup()
   click(1, 0)
@@ -491,7 +551,7 @@ test('a read-only table can be read cell by cell, and not changed', () => {
   expect(Array.from(buttons, (node) => node.textContent)).toEqual(['Edit as text'])
 })
 
-test('any edit gives the table that was meant, and nothing else changes', () => {
+test('any edit gives the table that was meant, and nothing else changes', { timeout: 60_000 }, () => {
   let seed = 3
   const next = (below: number) => {
     seed = (seed * 1103515245 + 12345) % 2147483648

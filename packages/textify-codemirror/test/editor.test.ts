@@ -54,11 +54,11 @@ test('Delete in an opened note shows what it changed', () => {
   expect(view.contentDOM.textContent).toBe('*bold** text')
 })
 
-test('the caret of an opened note is not in the hidden line of a code block', () => {
+test('a code block at the caret of an opened note shows its fences when the text has the focus', () => {
   const { view } = setup('```js\ncode\n```\n')
-  view.focus()
-  expect(view.state.selection.main.head).toBe(6)
   expect(view.contentDOM.textContent).toBe('code')
+  view.focus()
+  expect(view.contentDOM.textContent).toBe('```jscode```')
 })
 
 test('a caret reveals only its containing inline construct, leaving same-line siblings formatted', () => {

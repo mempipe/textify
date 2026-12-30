@@ -27,11 +27,18 @@ export const userPlace = StateField.define<'nowhere' | 'text' | 'block'>({
   update(value, tr) {
     if (tr.effects.some((effect) => effect.is(inBlock))) return 'block'
     if (tr.isUserEvent(UNCOVER)) return 'nowhere'
-    if (!tr.selection || value === 'text') return value
+    if (!tr.selection) return value
     // An undo sets the caret that its change found. The one that comes with shared text has no event.
     const event = tr.annotation(Transaction.userEvent)
-    if (event && !/^(?:undo|redo)\b/.test(event)) return 'text'
-    if (value === 'block') return blockAt(tr.state, tr.selection.main.head) ? value : 'text'
+    const undo = event !== undefined && /^(?:undo|redo)\b/.test(event)
+    if (value === 'text' ? !undo : event && !undo) return 'text'
+    const block = blockAt(tr.state, tr.selection.main.head)
+    if (value === 'block') return block ? value : 'text'
+    if (value === 'text') {
+      const before = blockAt(tr.startState, tr.startState.selection.main.head)
+      const isOpen = before && tr.changes.mapPos(before.from) === block?.from
+      return block && !isOpen ? 'block' : value
+    }
     return tr.selection.eq(tr.startState.selection.map(tr.changes)) ? value : 'text'
   },
 })
@@ -82,6 +89,14 @@ export function leave(view: EditorView, node: HTMLElement, forward: boolean) {
   return true
 }
 
+/** Puts the focus where the note's caret is, after an undo. */
+export function resume(view: EditorView) {
+  const { head } = view.state.selection.main
+  const drawn = view.state.field(userPlace) === 'block' && drawnAt(view, head)
+  if (drawn) drawn.resume()
+  else view.focus()
+}
+
 /**
  * Gives undo and save to the note, which knows what was typed in a field. Returns whether the event
  * was one of them.
@@ -90,10 +105,6 @@ export function noteKeys(view: EditorView, event: KeyboardEvent) {
   if (!(event.metaKey || event.ctrlKey) || !/^[zys]$/i.test(event.key)) return false
   const { doc } = view.state
   if (runScopeHandlers(view, event, 'editor')) event.preventDefault()
-  if (view.state.doc === doc) return true
-  const { head } = view.state.selection.main
-  const drawn = view.state.field(userPlace) === 'block' && drawnAt(view, head)
-  if (drawn) drawn.resume()
-  else view.focus()
+  if (view.state.doc !== doc) resume(view)
   return true
 }

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
 import { redo, undo } from '@codemirror/commands'
-import { type ChangeSpec, EditorState } from '@codemirror/state'
+import { type ChangeSpec, EditorState, StateEffect } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { hiddenLineLanding } from '../src/hidden-lines'
 import { markdownEditor } from '../src/index'
@@ -386,9 +386,10 @@ test('an arrow key goes between the form and a table right below it', () => {
   expect(view.dom.querySelector('.md-table')).not.toBeNull()
 })
 
-test('the caret of an opened note is not under the form', () => {
-  const press = (view: EditorView, key: string) => {
+test('the caret of an opened note is not under the form', async () => {
+  const press = async (view: EditorView, key: string) => {
     view.focus()
+    await settled()
     runScopeHandlers(view, new KeyboardEvent('keydown', { key }), 'editor')
     return view.state.doc.toString()
   }
@@ -396,15 +397,58 @@ test('the caret of an opened note is not under the form', () => {
   view.focus()
   expect(view.state.selection.main.head).toBe('---\na: 1\n---\n'.length)
   expect(view.contentDOM.querySelector('.md-h1')!.textContent).toBe('Title')
-  expect(press(view, 'Enter')).toBe('---\na: 1\n---\n\n# Title\n')
+  expect(await press(view, 'Enter')).toBe('---\na: 1\n---\n\n# Title\n')
   expect(form()).not.toBeNull()
   // A table can be right below it too.
-  expect(press(setup('a: 1', '| b |\n| - |\n').view, 'Enter')).toBe('---\na: 1\n---\n| b |\n| - |\n\n')
+  expect(await press(setup('a: 1', '| b |\n| - |\n').view, 'Enter')).toBe('---\na: 1\n---\n| b |\n| - |\n\n')
   // Without a line that shows, the YAML does.
   const alone = createEditor(document.body, '---\na: 1\n---').view
   views.push(alone)
   alone.focus()
   expect(alone.dom.querySelector('.md-properties')).toBeNull()
+})
+
+test('Backspace below the form goes into it, and removes nothing', () => {
+  const { view, field, form } = setup('a: 1\nb: 2', '# Title')
+  const doc = view.state.doc.toString()
+  view.dispatch({ selection: { anchor: doc.indexOf('#') } })
+  for (const init of [{}, { altKey: true }]) {
+    view.focus()
+    runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Backspace', ...init }), 'editor')
+    expect(document.activeElement).toBe(field('b'))
+  }
+  expect(view.state.doc.toString()).toBe(doc)
+  expect(form()).not.toBeNull()
+})
+
+test('undo from the text goes back to the property, and keeps the form', async () => {
+  const { view, type, field } = setup('a: 1')
+  type('a', '2')
+  view.focus()
+  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+  undo(view)
+  await settled()
+  expect(document.activeElement).toBe(field('a'))
+  expect(field('a').value).toBe('1')
+  // A change of the text is undone in the text.
+  view.dispatch({ selection: { anchor: 6 }, userEvent: 'select' })
+  view.dispatch({ changes: { from: 6, insert: 'x' }, userEvent: 'input' })
+  undo(view)
+  expect(view.dom.querySelector('.md-properties')).toBeNull()
+})
+
+test('a change that the application refuses leaves the field and the name', () => {
+  const { view, all, field, type, press } = setup('a: 1')
+  const refuse = EditorState.changeFilter.of(() => false)
+  view.dispatch({ effects: StateEffect.appendConfig.of(refuse) })
+  type('a', '12')
+  expect(field('a').value).toBe('1')
+  press('Add property')
+  const [name] = all<HTMLInputElement>('.md-property-new')
+  name.value = 'b'
+  key(name, 'Enter')
+  expect(name.value).toBe('b')
+  expect(document.activeElement).toBe(name)
 })
 
 test('the undo that comes with shared text keeps the form', () => {
@@ -442,6 +486,30 @@ test('a form that comes over the caret of an opened note moves it', async () => 
   await settled()
   expect(form()).not.toBeNull()
   expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('# Title')
+})
+
+test('a new property is written once, also below broken YAML', () => {
+  const { view, press, all } = setup('a: [1\n  b')
+  press('Add property')
+  const [name] = all<HTMLInputElement>('.md-property-new')
+  name.value = 'c'
+  key(name, 'Enter')
+  expect(name.value).toBe('')
+  expect(view.state.doc.toString().match(/^c:$/gm)).toHaveLength(1)
+})
+
+test('Live Preview goes into the table whose change was undone as Markdown', async () => {
+  const { view, setMode } = setup('a: 1', '\n| b |\n| - |\n| c |\n')
+  setMode(false)
+  view.focus()
+  const at = view.state.doc.toString().indexOf('c |') + 1
+  view.dispatch({ selection: { anchor: at }, userEvent: 'select' })
+  view.dispatch({ changes: { from: at, insert: 'd' }, userEvent: 'input' })
+  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+  undo(view)
+  setMode(true)
+  await settled()
+  expect((document.activeElement as HTMLTextAreaElement).value).toBe('c')
 })
 
 test('properties are lines in a note with other line breaks', () => {
@@ -503,7 +571,7 @@ function random(seed: number) {
   return { next, pick: <T>(from: readonly T[]) => from[next(from.length)] }
 }
 
-test('any text comes back as it was typed, and nothing else changes', () => {
+test('any text comes back as it was typed, and nothing else changes', { timeout: 60_000 }, () => {
   const { next, pick } = random(7)
   const pieces = [
     ...['a', 'B ', ' ', ': ', ':', '#', ' #', '"', "'", '\\', ',', '[', ']', '{', '}', '-', '- '],

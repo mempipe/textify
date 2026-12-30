@@ -7,7 +7,7 @@ import {
 } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import { blockAt, type Cell, drawnBlocks, inBlock, leave, noteKeys, userPlace } from './caret'
-import { lines } from './change'
+import { dispatchEdit, lines } from './change'
 import { autolinkAddress } from './decode'
 import {
   atEdge,
@@ -155,47 +155,47 @@ export const activeCell = StateField.define<Cell | null>({
 /** What is typed in a cell changes no other, and the cell stays where it is. */
 const TYPING = 'input.type.table'
 
-/** The cell at a place. A row can end before its last cell, which then is the one that was in use. */
+/** The cell at a place. The cells that a row doesn't have are all at its end. */
 function cellAt(state: EditorState, pos: number, old: Cell | null): Cell | null {
   const table = tableAt(state, pos)
   if (!table) return null
+  if (old?.table === table.from && caretIn(state, old) === pos) return old
   const { rows, columns } = readGrid(state, table)
   const row = Math.max(0, rows.findIndex(({ from, to }) => from <= pos && pos <= to))
   const column = rows[row].slots.findIndex(({ to }) => pos <= to)
-  return {
-    table: table.from,
-    row,
-    column: Math.min(column < 0 ? (old?.column ?? columns) : column, columns - 1),
-  }
+  return { table: table.from, row, column: Math.min(column < 0 ? columns : column, columns - 1) }
 }
 
 /** Where the note's caret is while a cell is edited: at its end. */
 function caretIn(state: EditorState, { table, row, column }: Cell) {
-  const { slots, to } = readGrid(state, tableAt(state, table)!).rows[row]
-  return slots[column]?.to ?? to
+  const line = readGrid(state, tableAt(state, table)!).rows[row]
+  return line && (line.slots[column]?.to ?? line.to)
 }
 
-/** Follows a cell through a change of someone else, also when a row above it is new. */
+/**
+ * Follows a cell through a change of someone else. Its row and its column can both move. The header
+ * says where the column is, because a row can end before it.
+ */
 function followCell({ table, row, column }: Cell, { startState, state, changes }: Transaction) {
   const { rows } = readGrid(startState, tableAt(startState, table)!)
-  const line = rows[row]
-  // The header has the cells that a short row doesn't.
-  const inHeader = !line.slots[column]
-  const slot = (inHeader ? rows[0] : line).slots[column]
-  // What takes a cell or a row away also takes a pipe or a line break.
+  const ranges = [rows[row], rows[0].slots[column]]
+  // What takes a row or a column away also takes a line break or a pipe.
   let gone = false
   changes.iterChangedRanges((from, to) => {
-    for (const range of [slot, line])
+    for (const range of ranges)
       gone ||= from <= range.from && range.to <= to && to - from > range.to - range.from
   })
-  // A new cell or row before this one goes before the place.
-  const [lineAt, slotAt] = [line, slot].map(({ from }) => changes.mapPos(from, 1))
-  const next = gone ? undefined : tableAt(state, lineAt)
+  // A new row or column before this one goes before the place.
+  const [line, slot] = ranges.map(({ from }) => changes.mapPos(from, 1))
+  const next = gone ? undefined : tableAt(state, line)
   if (!next) return null
   const grid = readGrid(state, next)
-  const at = grid.rows.findIndex(({ from, to }) => from <= lineAt && lineAt <= to)
-  const to = (inHeader ? grid.rows[0] : grid.rows[at])?.slots.findIndex(({ to }) => slotAt <= to)
-  return at < 0 || to < 0 || to >= grid.columns ? null : { table: next.from, row: at, column: to }
+  const cell = {
+    table: next.from,
+    row: grid.rows.findIndex(({ from, to }) => from <= line && line <= to),
+    column: grid.rows[0].slots.findIndex(({ to }) => slot <= to),
+  }
+  return cell.row < 0 || cell.column < 0 ? null : cell
 }
 
 const keyOf = (segments: Segment[], align: Align) => JSON.stringify([segments, align])
@@ -209,7 +209,7 @@ const END = Infinity
 /** Puts the user in a cell. */
 function goTo(view: EditorView, cell: Cell, select: Select) {
   view.dispatch({
-    selection: { anchor: caretIn(view.state, cell) },
+    selection: { anchor: caretIn(view.state, cell)! },
     effects: inBlock.of(cell),
   })
   for (const node of view.contentDOM.children) tables.get(node)?.focus(select)
@@ -324,9 +324,13 @@ class DrawnTable {
     drawnBlocks.set(this.dom, {
       enter: (forward) => this.enter(forward ? 0 : this.cells.length - 1, 0, END),
       resume: () => {
-        if (!isFocused(this.dom)) return this.focus(END)
-        this.reveal = true
-        this.place()
+        if (this.active && isFocused(this.dom)) {
+          this.reveal = true
+          this.place()
+          return
+        }
+        const { state } = view
+        goTo(view, cellAt(state, state.selection.main.head, this.active)!, END)
       },
     })
   }
@@ -396,9 +400,9 @@ class DrawnTable {
     const box = element(this.box, 'div', 'md-cell-editor')
     const field = textField(box, false, (text) => {
       const { active } = this
-      if (!active) return
+      if (!active) return false
       const changes = setCell(view.state, this.grid, active.row, active.column, text, this.space)
-      view.dispatch({ changes, userEvent: TYPING })
+      return dispatchEdit(view, { changes, userEvent: TYPING })
     })
     field.area.readOnly = view.state.readOnly
     if (!view.state.readOnly) field.area.setAttribute('aria-keyshortcuts', 'Shift+F10')
@@ -494,11 +498,11 @@ class DrawnTable {
     const table = node.from
     // Undo comes back to here.
     if (!this.active) goTo(view, { table, row: 0, column: 0, ...this.over }, END)
-    view.dispatch({
+    const accepted = dispatchEdit(view, {
       changes: edit(readGrid(view.state, node)),
       annotations: [Transaction.userEvent.of('input.table'), isolateHistory.of('full')],
     })
-    goTo(view, { table, row, column }, END)
+    if (accepted) goTo(view, { table, row, column }, END)
   }
 
   private addRowAfter(row: number, column = this.here?.column ?? 0) {
@@ -672,7 +676,7 @@ class DrawnTable {
     let done = false
     if (key === 'Escape') {
       done = true
-      if (!out(true)) view.focus()
+      if (!out(true)) this.openText()
     } else if (event.target !== this.field?.area) return
     else if (isMenuKey(event)) {
       done = true

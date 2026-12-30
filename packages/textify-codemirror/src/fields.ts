@@ -44,8 +44,15 @@ export function onLeave(node: HTMLElement, leave: () => void) {
   })
 }
 
-/** A text area that is as high as its text, and writes on each key. */
-export function textField(parent: HTMLElement, multiline: boolean, write: (text: string) => void) {
+/**
+ * A text area that is as high as its text, and writes on each key. `write` returns whether the note
+ * has changed. If it hasn't, the field shows what the note has.
+ */
+export function textField(
+  parent: HTMLElement,
+  multiline: boolean,
+  write: (text: string) => boolean,
+) {
   // The box behind the text area has the same text, and gives it its height.
   const box = element(parent, 'div', 'md-field')
   const area = element(box, 'textarea')
@@ -62,11 +69,13 @@ export function textField(parent: HTMLElement, multiline: boolean, write: (text:
     box.dataset.text = text
   }
   area.addEventListener('input', () => {
+    const old = box.dataset.text!
     const text = multiline ? area.value : area.value.replace(/\s*\n\s*/g, ' ')
     set(text)
     writing = true
-    write(text)
+    const changed = write(text)
     writing = false
+    if (!changed) set(old)
   })
   return {
     area,

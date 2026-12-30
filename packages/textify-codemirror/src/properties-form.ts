@@ -1,6 +1,7 @@
 import { isolateHistory } from '@codemirror/commands'
 import { type ChangeSpec, type EditorState, Transaction } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
+import { dispatchEdit } from './change'
 import { drawnBlocks, inBlock, leave, noteKeys, userPlace } from './caret'
 import {
   atEdge,
@@ -163,8 +164,10 @@ class Row {
       const text = next()
       const write = save && text && text !== this.property.name && !taken()
       input.replaceWith(name)
-      if (write) form.write(renameProperty(form.view.state, this.property, text), this)
-      return write ? text : this.property.name
+      const { name: old } = this.property
+      return write && form.write(renameProperty(form.view.state, this.property, text), this)
+        ? text
+        : old
     }
     input.addEventListener('input', () => input.setAttribute('aria-invalid', String(taken())))
     input.addEventListener('keydown', (event) => {
@@ -221,7 +224,7 @@ class Row {
     let quote = ''
     const { area, show } = textField(this.field, this.kind === 'lines', (text) => {
       const changes = setText(this.form.view.state, this.property, text, quote)
-      this.form.write(changes, this, 'input.type.property')
+      return this.form.write(changes, this, 'input.type.property')
     })
     this.use(area)
     onLeave(area, () => this.form.refresh())
@@ -370,7 +373,7 @@ class Form {
       if (event.key === 'Tab' && !name) return
       event.preventDefault()
       event.stopPropagation()
-      if (event.key !== 'Escape' && name) this.addNamed(name).focus()
+      if (event.key !== 'Escape' && name) this.addNamed(name)?.focus()
       else this.endNaming()
     })
     onLeave(this.newName, () => {
@@ -443,11 +446,11 @@ class Form {
     this.view.dispatch({ selection: { anchor }, effects: inBlock.of(null) })
   }
 
-  /** Changes a property. Undo comes back to it. */
+  /** Changes a property. Undo comes back to it. Returns whether the note has changed. */
   write(changes: ChangeSpec, row?: Row, userEvent = 'input.property') {
-    if (this.readOnly) return
+    if (this.readOnly) return false
     this.place(row)
-    this.view.dispatch({
+    return dispatchEdit(this.view, {
       changes,
       annotations: [
         Transaction.userEvent.of(userEvent),
@@ -517,10 +520,11 @@ class Form {
 
   /** Adds a property, or finds the one that has the name. */
   private addNamed(name: string) {
-    if (!this.has(name)) this.write(addProperty(this.view.state, name))
-    const row = this.byName.get(`0 ${name}`)!
+    if (!this.has(name) && !this.write(addProperty(this.view.state, name))) return
+    // Broken YAML above it can take the new line for something else.
+    const row = this.byName.get(`0 ${name}`)
     this.newName.value = ''
-    if (isFocused(this.newName)) row.focus()
+    if (isFocused(this.newName)) row?.focus()
     this.endNaming()
     return row
   }
@@ -544,7 +548,7 @@ class Form {
     let done = false
     if (key === 'Escape') {
       done = true
-      if (!out(true)) view.focus()
+      if (!out(true)) this.openText(view.state.selection.main.head)
     } else if (index >= 0 && isMenuKey(event)) {
       done = true
       this.openMenu(this.rows[index], true)

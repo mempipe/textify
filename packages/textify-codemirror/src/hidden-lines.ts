@@ -9,7 +9,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { MarkdownHost } from './host'
-import { drawnAt, UNCOVER, userPlace } from './caret'
+import { blockAt, drawnAt, resume, UNCOVER, userPlace } from './caret'
 import { propertiesWidget } from './properties-form'
 import { childOf, endOf, isFence, linesOf, noteOf, type SyntaxNode } from './syntax'
 import { activeCell, tableWidget } from './table'
@@ -152,40 +152,57 @@ const enterHiddenLine = (forward: boolean) => (view: EditorView) => {
 }
 
 /**
- * Moves a caret that hidden lines cover to the first line that shows. Keys would change text that
- * nobody sees. Without such a line, the block shows its text.
+ * Moves a caret that is under a form or a table to the line below. Keys would change text that nobody
+ * sees. Without such a line, the block shows its text, as the other blocks with hidden lines do.
  */
 function uncover(view: EditorView) {
   const { state } = view
   if (state.field(userPlace) === 'text') return
   const { head } = state.selection.main
-  let anchor = head
-  for (const block of blocksOf(state)) {
-    if (block.from > anchor) break
-    if (endOf(block) < anchor || block.kind === 'SetextHeading' || !isConcealed(state, block)) continue
-    const { to } = state.doc.lineAt(isFence(block) ? block.from : endOf(block))
-    if (anchor <= to) anchor = to + 1
-  }
-  if (anchor === head) return
-  const shows = anchor <= state.doc.length
+  const block = blocksOf(state).find(
+    (block) => block.from <= head && head <= endOf(block) && isConcealed(state, block),
+  )
+  if (!block) return
+  const below = endOf(block) + 1
+  const moves = blockAt(state, head) !== undefined && below <= state.doc.length
   view.dispatch({
-    selection: { anchor: shows ? anchor : head },
-    userEvent: shows ? UNCOVER : 'select',
+    selection: { anchor: moves ? below : head },
+    userEvent: moves ? UNCOVER : 'select',
   })
 }
 
-/** Uncovers the caret of a note that has the focus. A block can also come over it later. */
+/** Keeps the text from having the focus while its caret is where nobody sees it. */
 export const uncoverCaret = [
   EditorView.domEventHandlers({ focus: (_event, view) => uncover(view) }),
+  // An undo can go back to a block, and a block can come over the caret.
   EditorView.updateListener.of(({ view }) => {
-    if (view.hasFocus && view.state.field(userPlace) !== 'text')
-      queueMicrotask(() => view.hasFocus && uncover(view))
+    if (!view.hasFocus || view.state.field(userPlace) === 'text') return
+    queueMicrotask(() => {
+      if (!view.hasFocus) return
+      if (view.state.field(userPlace) === 'block') resume(view)
+      else uncover(view)
+    })
   }),
 ]
+
+/** Goes into a drawn block, instead of removing the line break beside it and with that the block. */
+function deleteIntoBlock(view: EditorView, forward: boolean) {
+  const { main, ranges } = view.state.selection
+  const line = view.state.doc.lineAt(main.head)
+  if (ranges.length > 1 || !main.empty || main.head !== (forward ? line.to : line.from)) return false
+  const drawn = drawnAt(view, forward ? line.to + 1 : line.from - 1)
+  drawn?.enter(forward)
+  return drawn !== undefined
+}
 
 export const hiddenLineKeys = Prec.high(
   keymap.of([
     { key: 'ArrowDown', run: enterHiddenLine(true) },
     { key: 'ArrowUp', run: enterHiddenLine(false) },
+    // With any other key held too, such as the one that removes a word.
+    {
+      any: (view, { key }) =>
+        (key === 'Backspace' || key === 'Delete') && deleteIntoBlock(view, key === 'Delete'),
+    },
   ]),
 )

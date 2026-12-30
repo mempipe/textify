@@ -68,9 +68,12 @@ also sets the caret, as typing does.
 - **The note's caret is where the user is.** It goes along into a cell or a property, which stays
   drawn over it. So every undo comes back to the cell, the property or the text of its change, also the
   undo of a library for shared text, which only knows this caret.
-- **No key acts on a line that is hidden.** When the text gets the focus, a caret under a form, a table
-  or the fence of a code block goes to the first line that shows. Without one, the block shows its
-  text.
+- **One undo shows a table's or a form's Markdown instead.** It is that library's undo, started from
+  the text, of a change in a cell or a property. The editor can't tell it from another person's change.
+- **No key acts on a line that is hidden.** When the text gets the focus, a caret under a form or a
+  table goes to the line below. Without one, and for any other block, the block shows its text.
+- **Backspace below a drawn block, and Delete above it, go into it.** The block shows its text, and
+  the next key deletes there. Otherwise one key would break a table that still looks whole.
 - **Marks in a line can still be hidden at the first key.** Typing at the start of an opened note goes
   before the `#` of its title. They show at that key, and undo takes it back.
 
@@ -155,8 +158,10 @@ Proposed: awaiting operator approval.
   as `- x` would otherwise make it a list.
 - **The cell in use follows the changes of others.** It is kept as a place in the text. So a menu
   changes only the text that it moves, adds or takes away, and never the cells beside it. When the
-  cell is taken away, or is the one that moves, editing ends. A row can end before the cell, and then
-  the header says where it is.
+  cell is taken away, or is the one that moves, editing ends. A row can end before the cell, so the
+  header always says which column it is in.
+- **The application can refuse a change**, as a `changeFilter` does. The cell or the field then shows
+  the note's text again.
 - **An arrow key goes into a cell**, and into a field of the properties, and not into the text.
 - **A click on a link edits its cell.** Many cells hold only a link, and would have no other place to
   click. Ctrl or Command opens it. On a touch screen, it can't be opened from the table.

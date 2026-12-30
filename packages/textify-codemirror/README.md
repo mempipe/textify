@@ -68,6 +68,7 @@ const editor = markdownEditor(module, {
 - **The editor loads only the images that you return an address for.** So a note can't make it fetch something from the network by itself.
 - **A click on a link opens it only if `canOpenLink` agrees.** Any other click puts the caret there. Hold Alt to put the caret in a link that opens.
 - **Each method answers at once.** If you have to fetch the answer, return `{status: 'pending'}` from `resolveWiki`, and call `refresh` when you have it.
+- **To insert text with a button of your own**, call `view.focus()` first. While someone edits a cell or a property, the selection of the view is inside that table or frontmatter. The call moves it to the line below.
 - **`mountEmbed`** draws what `![[Page]]` shows. Without it, a card shows the page's path.
 
 [`host.ts`](src/host.ts) describes each method. `fileListHost` is a ready one with a fixed list of files, for a demo or a test.
@@ -112,7 +113,7 @@ Another person's change leaves your caret, the Markdown that it shows, and the f
 - **As text:** HTML and the definitions of links.
 - **`[text]` and `[^1]` are a link and a footnote only when the note defines them.** The [main README](../../README.md#markdown) says how Textify reads Markdown, and where it differs from CommonMark.
 
-Enter continues a list, a task or a quote, and a second Enter ends it. Below the first item of a list, the second Enter leaves a blank line between the items instead, and a third ends it. Backspace removes the mark. An address pasted over selected text makes a link of it. The arrow keys reach hidden lines, such as the first line of a code block.
+Enter continues a list, a task or a quote, and a second Enter ends it. Below the first item of a list, the second Enter leaves a blank line between the items instead, and a third ends it. Backspace removes the mark. An address pasted over selected text makes a link of it. The arrow keys reach hidden lines, such as the first line of a code block. Backspace just below a table, a form or a code block shows its Markdown first, and so does Delete just above it.
 
 ## Tables
 

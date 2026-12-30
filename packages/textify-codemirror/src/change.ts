@@ -1,10 +1,18 @@
-import { type ChangeSpec, type EditorState, Text } from '@codemirror/state'
+import { type ChangeSpec, type EditorState, Text, type TransactionSpec } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 
 /**
  * A text to insert. An application can have another line separator, such as `\r\n`, and CodeMirror
  * then takes `\n` in a string for a letter.
  */
 export const lines = (text: string) => Text.of(text.split('\n'))
+
+/** Changes the note. Returns whether it did, because an application can refuse a change. */
+export function dispatchEdit(view: EditorView, spec: TransactionSpec) {
+  const { doc } = view.state
+  view.dispatch(spec)
+  return view.state.doc !== doc
+}
 
 /** The part of a text that another text has differently. */
 export function difference(old: string, text: string) {
