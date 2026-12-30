@@ -281,17 +281,17 @@ pub enum MarkdownSyntax {
 }
 /// Where the YAML of frontmatter is.
 #[cfg(feature = "yaml")]
-pub type Front = textify_yaml::Mode;
+pub type Front = textify_yaml::State;
 #[cfg(not(feature = "yaml"))]
 pub type Front = ();
 // Not `Front::default()`: clippy rejects a unit value passed to a function,
 // which is what that is without YAML.
 #[cfg(feature = "yaml")]
-const OPENED: Mode = Mode::Front(textify_yaml::Mode::Plain);
+const OPENED: Mode = Mode::Front(textify_yaml::State::START);
 #[cfg(not(feature = "yaml"))]
 const OPENED: Mode = Mode::Front(());
-/// Each line keeps two of these, so they stay at four bytes. That is why a `u16` in
-/// one is two bytes here: its alignment would make them larger.
+/// Each line keeps two of these, so they stay small. That is why a `u16` in one is
+/// two bytes here: its alignment would make them larger.
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
 pub enum Mode {
     /// Before the first line.
@@ -778,7 +778,11 @@ impl Lexer for Markdown {
                 state.mode = OPENED;
                 out.emit(Dashes, s.len())
             }
-            Mode::Front(_) if delimiter(s) => {
+            Mode::Front(_front) if delimiter(s) => {
+                #[cfg(feature = "yaml")]
+                if let Some(kind) = textify_yaml::Yaml.end(&_front) {
+                    out.missing(Yaml(kind))
+                }
                 state.mode = Mode::Prose;
                 out.emit(Dashes, s.len())
             }

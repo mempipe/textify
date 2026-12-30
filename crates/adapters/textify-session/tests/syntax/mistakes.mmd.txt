@@ -1,0 +1,126 @@
+0..3 mermaid.Dashes < mermaid.Delimiter < mermaid.Document
+3..4 mermaid.Eol < mermaid.Delimiter < mermaid.Document
+4..9 yaml.Key < yaml.Entry < mermaid.Document
+9..10 yaml.Colon < yaml.Entry < mermaid.Document
+10..11 yaml.Space < yaml.Entry < mermaid.Document
+11..27 yaml.Unquoted < yaml.Entry < mermaid.Document
+27..28 yaml.Eol < yaml.Entry < mermaid.Document
+28..32 yaml.Key < yaml.Entry < mermaid.Document
+32..33 yaml.Colon < yaml.Entry < mermaid.Document
+33..34 yaml.Space < yaml.Entry < mermaid.Document
+34..42 yaml.Quoted < yaml.Entry < mermaid.Document
+42..43 yaml.Space < yaml.Entry < mermaid.Document
+43..47 yaml.Unexpected < yaml.Entry < mermaid.Document
+47..48 yaml.Eol < yaml.Entry < mermaid.Document
+48..52 yaml.Key < yaml.Entry < mermaid.Document
+52..53 yaml.Colon < yaml.Entry < mermaid.Document
+53..54 yaml.Space < yaml.Entry < mermaid.Document
+54..57 yaml.Quoted < yaml.Entry < mermaid.Document
+57..59 yaml.WrongEscape < yaml.Entry < mermaid.Document
+59..63 yaml.Quoted < yaml.Entry < mermaid.Document
+63..64 yaml.Eol < yaml.Entry < mermaid.Document
+64..69 yaml.Key < yaml.Entry < mermaid.Document
+69..70 yaml.Colon < yaml.Entry < mermaid.Document
+70..71 yaml.Space < yaml.Entry < mermaid.Document
+71..75 yaml.Unquoted < yaml.Entry < mermaid.Document
+75..76 yaml.Eol < yaml.Entry < mermaid.Document
+76..78 yaml.WrongIndent < yaml.Entry < mermaid.Document
+78..82 yaml.Key < yaml.Entry < mermaid.Document
+82..83 yaml.Colon < yaml.Entry < mermaid.Document
+83..84 yaml.Space < yaml.Entry < mermaid.Document
+84..85 yaml.Scalar < yaml.Entry < mermaid.Document
+85..86 yaml.Eol < yaml.Entry < mermaid.Document
+86..95 yaml.Scalar < yaml.Value < mermaid.Document
+95..95 yaml.MissingColon
+95..96 yaml.Eol < yaml.Value < mermaid.Document
+96..100 yaml.Key < yaml.Entry < mermaid.Document
+100..101 yaml.Colon < yaml.Entry < mermaid.Document
+101..102 yaml.Space < yaml.Entry < mermaid.Document
+102..103 yaml.Open < yaml.Entry < mermaid.Document
+103..104 yaml.Scalar < yaml.Entry < mermaid.Document
+104..105 yaml.Comma < yaml.Entry < mermaid.Document
+105..106 yaml.Space < yaml.Entry < mermaid.Document
+106..107 yaml.Scalar < yaml.Entry < mermaid.Document
+107..108 yaml.Unexpected < yaml.Entry < mermaid.Document
+108..109 yaml.Eol < yaml.Entry < mermaid.Document
+109..114 yaml.Key < yaml.Entry < mermaid.Document
+114..115 yaml.Colon < yaml.Entry < mermaid.Document
+115..116 yaml.Space < yaml.Entry < mermaid.Document
+116..123 yaml.Quoted < yaml.Entry < mermaid.Document
+123..124 yaml.Eol < yaml.Entry < mermaid.Document
+124..124 yaml.MissingQuote
+124..131 yaml.Key < yaml.Entry < mermaid.Document
+131..132 yaml.Colon < yaml.Entry < mermaid.Document
+132..133 yaml.Space < yaml.Entry < mermaid.Document
+133..134 yaml.Open < yaml.Entry < mermaid.Document
+134..135 yaml.Scalar < yaml.Entry < mermaid.Document
+135..136 yaml.Comma < yaml.Entry < mermaid.Document
+136..137 yaml.Space < yaml.Entry < mermaid.Document
+137..138 yaml.Scalar < yaml.Entry < mermaid.Document
+138..139 yaml.Eol < yaml.Entry < mermaid.Document
+139..139 yaml.MissingBracket
+139..143 yaml.Key < yaml.Entry < mermaid.Document
+143..144 yaml.Colon < yaml.Entry < mermaid.Document
+144..145 yaml.Space < yaml.Entry < mermaid.Document
+145..146 yaml.Open < yaml.Entry < mermaid.Document
+146..151 yaml.Scalar < yaml.Entry < mermaid.Document
+151..152 yaml.Close < yaml.Entry < mermaid.Document
+152..153 yaml.Space < yaml.Entry < mermaid.Document
+153..157 yaml.Unexpected < yaml.Entry < mermaid.Document
+157..158 yaml.Eol < yaml.Entry < mermaid.Document
+158..162 yaml.Key < yaml.Entry < mermaid.Document
+162..163 yaml.Colon < yaml.Entry < mermaid.Document
+163..164 yaml.Space < yaml.Entry < mermaid.Document
+164..168 yaml.Quoted < yaml.Entry < mermaid.Document
+168..169 yaml.Eol < yaml.Entry < mermaid.Document
+169..170 yaml.Eol < yaml.Trivia < mermaid.Document
+170..172 yaml.Indent < yaml.Value < mermaid.Document
+172..176 yaml.Quoted < yaml.Value < mermaid.Document
+176..177 yaml.Space < yaml.Value < mermaid.Document
+177..183 yaml.Comment < yaml.Value < mermaid.Document
+183..184 yaml.Eol < yaml.Value < mermaid.Document
+184..188 yaml.Key < yaml.Entry < mermaid.Document
+188..189 yaml.Colon < yaml.Entry < mermaid.Document
+189..190 yaml.Space < yaml.Entry < mermaid.Document
+190..192 yaml.Unknown < yaml.Entry < mermaid.Document
+192..193 yaml.Space < yaml.Entry < mermaid.Document
+193..195 yaml.Unknown < yaml.Entry < mermaid.Document
+195..196 yaml.Space < yaml.Entry < mermaid.Document
+196..197 yaml.Open < yaml.Entry < mermaid.Document
+197..198 yaml.Space < yaml.Entry < mermaid.Document
+198..201 yaml.Scalar < yaml.Entry < mermaid.Document
+201..202 yaml.Space < yaml.Entry < mermaid.Document
+202..203 yaml.Colon < yaml.Entry < mermaid.Document
+203..204 yaml.Space < yaml.Entry < mermaid.Document
+204..206 yaml.Unknown < yaml.Entry < mermaid.Document
+206..207 yaml.Space < yaml.Entry < mermaid.Document
+207..208 yaml.Close < yaml.Entry < mermaid.Document
+208..209 yaml.Eol < yaml.Entry < mermaid.Document
+209..213 yaml.Key < yaml.Entry < mermaid.Document
+213..214 yaml.Colon < yaml.Entry < mermaid.Document
+214..215 yaml.Space < yaml.Entry < mermaid.Document
+215..220 yaml.Quoted < yaml.Entry < mermaid.Document
+220..221 yaml.Eol < yaml.Entry < mermaid.Document
+221..221 yaml.MissingQuote
+221..224 mermaid.Dashes < mermaid.Delimiter < mermaid.Document
+224..225 mermaid.Eol < mermaid.Delimiter < mermaid.Document
+225..232 mermaid.Header < mermaid.Header < mermaid.Document
+232..233 mermaid.Eol < mermaid.Header < mermaid.Document
+233..235 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Document
+235..239 mermaid.Label < mermaid.Item < mermaid.Branch < mermaid.Document
+239..240 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Document
+240..244 mermaid.Indent < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+244..245 mermaid.Label < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+245..246 mermaid.Eol < mermaid.Item < mermaid.Branch < mermaid.Branch < mermaid.Document
+errors
+11..27 yaml.Unquoted
+43..47 yaml.Unexpected
+57..59 yaml.WrongEscape
+71..75 yaml.Unquoted
+76..78 yaml.WrongIndent
+95..95 yaml.MissingColon
+107..108 yaml.Unexpected
+124..124 yaml.MissingQuote
+139..139 yaml.MissingBracket
+153..157 yaml.Unexpected
+221..221 yaml.MissingQuote

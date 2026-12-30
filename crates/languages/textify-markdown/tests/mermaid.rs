@@ -178,8 +178,8 @@ fn a_diagram_ends_as_code_does() {
 }
 /// Each line of a note keeps two of these, also without a diagram.
 #[test]
-fn a_mode_is_at_most_four_bytes() {
-    assert!(size_of::<textify_markdown::Mode>() <= 4)
+fn a_mode_is_at_most_eight_bytes() {
+    assert!(size_of::<textify_markdown::Mode>() <= 8)
 }
 /// Without its name, a diagram is code. What follows the fence is the same.
 #[test]

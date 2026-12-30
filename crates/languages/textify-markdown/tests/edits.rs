@@ -46,6 +46,7 @@ fn replace(
 }
 
 const SOURCES: &[&str] = &[
+    "---\na: x: y\nb: \"c\n  \\q d\ne: [f,\n  'g\n h: @i\n---\n# A\ntext\n",
     "```mermaid\n---\u{a0}\nx: 1\n---\u{a0}\nmindmap\nroot\n  a[\"`two\nlines`\"]\n  ::icon(x\n)\n  b[]\n\u{a0}%% [foo\n```\n",
     "```mermaid\nmindmap\nroot\n  a[\"x %%{init: {\n y: 1\n}}%%\"] %%{init: {\n```\n# Plan\n",
     "---\ntitle: Notes\ntags: [a,\n  b]\n---\n# Plan\n```mermaid\n---\ntitle: |\n  Plan\n---\nmindmap\n  root\n    a[A]\n```\ntext\n",
@@ -98,6 +99,8 @@ const PIECES: &[&str] = &[
     "[",
     "]",
     "\"",
+    "'",
+    "\\",
     "x",
     "é",
     "  ",

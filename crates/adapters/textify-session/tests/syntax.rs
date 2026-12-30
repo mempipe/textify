@@ -15,13 +15,15 @@ const PLAIN: usize = 0;
 const MERMAID: usize = 1;
 const MARKDOWN: usize = 2;
 const JSON: usize = 3;
-const FILES: [(&str, usize); 8] = [
+const FILES: [(&str, usize); 10] = [
     ("gantt.mmd", MERMAID),
     ("sequence.mmd", MERMAID),
     ("flow.mmd", MERMAID),
     ("mindmap.mmd", MERMAID),
     ("frontmatter.mmd", MERMAID),
+    ("mistakes.mmd", MERMAID),
     ("notes.md", MARKDOWN),
+    ("mistakes.md", MARKDOWN),
     ("broken.json", JSON),
     ("invalid.json", JSON),
 ];

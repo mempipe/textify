@@ -158,7 +158,7 @@ Item - |
     }
     for header in ["|x", "|--", "|22", ">0", "|a b"] {
         assert!(
-            tokens(&format!("k: {header}")).contains("Unknown("),
+            tokens(&format!("k: {header}")).contains("Unquoted("),
             "{header}"
         );
         assert_eq!(
@@ -224,7 +224,7 @@ Entry &k key: !!str v
     Unknown ? complex
     Unknown x: 1
 Entry q: \"open
-  Entry r: 's
+  Value r: 's
 Entry t: 1
 ";
     assert_eq!(outline(source), expected);
@@ -243,23 +243,23 @@ Entry t: 1
         ),
         (
             "k: \"open # c",
-            "Key(k) Colon(:) Space( ) Unknown(\"open # c)",
+            "Key(k) Colon(:) Space( ) Quoted(\"open # c)",
         ),
         (
             "k: 'a' b",
-            "Key(k) Colon(:) Space( ) Quoted('a') Space( ) Unknown(b)",
+            "Key(k) Colon(:) Space( ) Quoted('a') Space( ) Unexpected(b)",
         ),
-        ("a: b: c", "Key(a) Colon(:) Space( ) Unknown(b: c)"),
-        ("a: b:", "Key(a) Colon(:) Space( ) Unknown(b:)"),
-        ("k: - x", "Key(k) Colon(:) Space( ) Unknown(- x)"),
-        ("k: ]", "Key(k) Colon(:) Space( ) Unknown(])"),
+        ("a: b: c", "Key(a) Colon(:) Space( ) Unquoted(b: c)"),
+        ("a: b:", "Key(a) Colon(:) Space( ) Unquoted(b:)"),
+        ("k: - x", "Key(k) Colon(:) Space( ) Unquoted(- x)"),
+        ("k: ]", "Key(k) Colon(:) Space( ) Unquoted(])"),
         (
             "k: [a] b",
-            "Key(k) Colon(:) Space( ) Open([) Scalar(a) Close(]) Space( ) Unknown(b)",
+            "Key(k) Colon(:) Space( ) Open([) Scalar(a) Close(]) Space( ) Unexpected(b)",
         ),
         (": v", "Unknown(: v)"),
         ("? a: b", "Unknown(? a: b)"),
-        ("\"a\":b", "Quoted(\"a\") Unknown(:b)"),
+        ("\"a\":b", "Quoted(\"a\") Unexpected(:b)"),
         (
             "k: \"a\"#c",
             "Key(k) Colon(:) Space( ) Quoted(\"a\") Unknown(#c)",
@@ -387,4 +387,182 @@ fn an_indentation_or_a_depth_past_255_counts_as_255() {
     // A flow collection that opens 256 brackets is still open on the next line.
     let source = format!("k: {}\n  x: 1\n", "[".repeat(256));
     assert_eq!(kinds(&source), [Entry, Value]);
+}
+/// Each error with its text. One without a width has the line it is on, before `|`.
+fn errors(s: &str) -> Vec<String> {
+    let units = u(s);
+    let d = Document::new(Yaml, &units);
+    let show = |units: &[u16]| String::from_utf16_lossy(units);
+    d.diagnostics()
+        .into_iter()
+        .map(|e| {
+            if !e.range.is_empty() {
+                return format!("{:?} {}", e.kind, show(&units[e.range]));
+            }
+            let at = e.range.start;
+            let from = units[..at]
+                .iter()
+                .rposition(|&c| c == 10)
+                .map_or(0, |i| i + 1);
+            let to = units[at..].iter().position(|&c| c == 10);
+            let to = to.map_or(units.len(), |i| at + i);
+            format!(
+                "{:?} {}|{}",
+                e.kind,
+                show(&units[from..at]),
+                show(&units[at..to])
+            )
+        })
+        .collect()
+}
+#[test]
+fn a_mistake_has_a_kind_and_a_range() {
+    for (source, expected) in [
+        ("a: b: c # d\n", "Unquoted b: c"),
+        ("a: b:\n", "Unquoted b:"),
+        ("- a: b: c\n", "Unquoted b: c"),
+        ("a: @b\n", "Unquoted @b"),
+        ("a: `b`\n", "Unquoted `b`"),
+        ("a: %b\n", "Unquoted %b"),
+        ("a: - b\n", "Unquoted - b"),
+        ("a: [@b, c]\n", "Unquoted @b"),
+        ("a: \"b\" c # d\n", "Unexpected c"),
+        ("a: 'b's c'\n", "Unexpected s c'"),
+        ("a: [b] c\n", "Unexpected c"),
+        ("a: [b]]\n", "Unexpected ]"),
+        ("a: [b}\n", "Unexpected }"),
+        ("a: {\n  b: 1\n]\n", "Unexpected ]"),
+        ("a: | b\n", "Unexpected b"),
+        ("a: \"b\\w\"\n", "WrongEscape \\w"),
+        ("a: \"\\x4g\"\n", "WrongEscape \\x4"),
+        ("a: \"\\\u{1f9ea}\"\n", "WrongEscape \\\u{1f9ea}"),
+        ("a: [\"\\w\"]\n", "WrongEscape \\w"),
+        ("\"\\w\": 1\n", "WrongEscape \\w"),
+        ("a: \"b\nc: 1\n", "MissingQuote |c: 1"),
+        ("a: 'b", "MissingQuote a: 'b|"),
+        ("a: 'b\n---\n", "MissingQuote |---"),
+        ("- 'a\n- b\n", "MissingQuote |- b"),
+        ("a: ['b, c]\nd: 1\n", "MissingQuote |d: 1"),
+        ("a: [b\nc: 1\n", "MissingBracket |c: 1"),
+        ("a: {b: 1", "MissingBracket a: {b: 1|"),
+        ("a: 1\n    b: 2\n", "WrongIndent     "),
+        ("a:\n    b: 1\n  c: 2\n", "WrongIndent   "),
+        ("  a: 1\nb: 2\n", "WrongIndent |b: 2"),
+        ("a:\n  - b\n - c\n", "WrongIndent  "),
+        ("- a\nb: 1\n", "WrongIndent |b: 1"),
+        ("a: 1\n- b\n", "WrongIndent |- b"),
+        ("a: b\n  c: d\n", "WrongIndent   "),
+        ("a:\n\tb: 1\n", "WrongIndent \t"),
+        ("a:\n  b: 1\n \tc: 2\n", "WrongIndent  \t"),
+        ("a: 1\nb # c\nd: 2\n", "MissingColon b| # c"),
+        ("a: 1\n\"b\"\nd: 2\n", "MissingColon \"b\"|"),
+        ("a:b\nc: 1\n", "MissingColon |c: 1"),
+        ("a: \"b\"\n  c\n", "Unexpected c"),
+        ("a: b # c\n  d\n", "Unexpected d"),
+        ("a: |\n    b\n  c\n", "Unexpected c"),
+    ] {
+        assert_eq!(errors(source), [expected], "{source}")
+    }
+}
+#[test]
+fn one_mistake_does_not_hide_or_cause_another() {
+    let source = "\
+a: b: c
+d: \"e
+f: [g
+  h: 1
+  i: 2
+j: 'k' l
+  m
+n: 1
+";
+    assert_eq!(
+        errors(source),
+        [
+            "Unquoted b: c",
+            "MissingQuote |f: [g",
+            "MissingBracket |j: 'k' l",
+            "Unexpected l"
+        ]
+    );
+    // The lines of a wrong indentation agree with each other.
+    assert_eq!(errors("a: 1\n  b: 2\n  c: 3\nd: 4\n"), ["WrongIndent   "]);
+    assert_eq!(
+        outline("a: \"b\nc:\n  d: 1\ne: 2\n"),
+        "Entry a: \"b\nEntry c:\n  Entry d: 1\nEntry e: 2\n"
+    )
+}
+#[test]
+fn what_is_not_read_is_not_an_error() {
+    for source in [
+        "a: &b\n  c: 1\nd: *b\ne:\n  <<: *b\n",
+        "a: !!str 1\nb: !!map\n  c: 1\n",
+        "a: *b # c\nd: *important*\n",
+        "? a\n: b\n? - c\n  - d\n:\n- e\n- f: 1\n  \"g\" h\ni: 1\n",
+        "- ? a\n  : b\n- c\n",
+        "[a]: 1\n[b, c]: 2\n{d: e}: 3\nf: 4\n",
+        "- [a]: 1\n  b: 2\n- c\n",
+        "&a b: 1\n*a : 2\nc: 3\n",
+        "- &a b\n- *a : 1\n  c: 2\n",
+        "%YAML 1.2\n---\na: 1\n",
+        "a:\n \tb\nc: 1\n",
+        "a: [b\n  'c, d\n  @e]\nf: 1\n",
+        "a: 1\n\t# b\nc: 1\n",
+        // js-yaml or saphyr-parser accept these.
+        "a: \"b\"#c\n",
+        "--- a: 1\n",
+        "a: \"b\nc\"\nd: [e,\nf]\n",
+        // These have a line break that Textify doesn't end a line at.
+        "a: b\rc: d\n  e: 1\nf\n",
+        // Deeper than the columns it keeps.
+        "a:\n                b:\n                  c: 1\n                d: 1\ne: 1\n",
+    ] {
+        assert_eq!(errors(source), [""; 0], "{source}")
+    }
+    let deep = format!("a: {}\n  }}\nb: 1\n", "[".repeat(12));
+    assert_eq!(errors(&deep), [""; 0])
+}
+#[test]
+fn a_quoted_scalar_goes_on_until_its_quote() {
+    let source = "a: \"b\n  c: d # e\n\n  f\" # g\nh: ['i\n  j', k]\nl: 1\n";
+    let expected = "\
+Entry a: \"b
+  Value c: d # e
+  Trivia
+  Value f\" # g
+Entry h: ['i
+  Value j', k]
+Entry l: 1
+";
+    assert_eq!(outline(source), expected);
+    assert_eq!(errors(source), [""; 0])
+}
+#[test]
+fn a_byte_order_mark_is_skipped_only_where_a_document_starts() {
+    let mark = '\u{feff}';
+    let line = |source: &str, i: usize| doc(source).line(i).unwrap().1.syntax;
+    use textify_yaml::YamlSyntax::{Entry, Trivia};
+    assert_eq!(line(&format!("{mark}# a\n"), 0).kind, Trivia);
+    let indented = line(&format!("{mark}  a: 1\n"), 0);
+    assert_eq!((indented.kind, indented.level), (Entry, 2));
+    for start in ["", "# a\n", "a: 1\n...\n"] {
+        let source = format!("{start}{mark}b: 1");
+        let last = doc(&source).line_count() - 1;
+        assert_eq!(first(&source, last), format!("Unknown({mark})"));
+    }
+    for start in ["a: 1\n", "---\n"] {
+        let source = format!("{start}{mark}b: 1");
+        assert_eq!(first(&source, 1), format!("Key({mark}b)"));
+    }
+}
+/// The first token of a line.
+fn first(source: &str, line: usize) -> String {
+    let d = doc(source);
+    let line = d.line(line).unwrap().1;
+    let t = line.tokens.iter().next().unwrap();
+    format!(
+        "{:?}({})",
+        t.kind,
+        String::from_utf16_lossy(&line.source[..t.width])
+    )
 }

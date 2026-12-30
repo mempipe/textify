@@ -20,7 +20,8 @@ const mermaid=[
    'Participant','Message','Note','Block','Nodes']]
 const yaml=[
   ['Indent','Dash','Key','Colon','Space','Scalar','Quoted','Block','Text','Open','Close','Comma',
-   'Comment','Marker','Unknown','Eol'],
+   'Comment','Marker','Unknown','Eol','Unexpected','Unquoted','WrongEscape','WrongIndent',
+   'MissingQuote','MissingBracket','MissingColon'],
   ['Entry','Item','Value','Text','Marker','Trivia','Unknown']]
 export const json=[
   ['LBrace','RBrace','LBracket','RBracket','Comma','Colon','Key','String','Number','True','False','Null',

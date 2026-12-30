@@ -25,6 +25,7 @@
 52..54 yaml.Indent < yaml.Text < mermaid.Document
 54..58 yaml.Text < yaml.Text < mermaid.Document
 58..59 yaml.Eol < yaml.Text < mermaid.Document
+59..59 yaml.WrongIndent
 59..60 yaml.Dash < yaml.Item < mermaid.Document
 60..61 yaml.Space < yaml.Item < mermaid.Document
 61..65 yaml.Scalar < yaml.Item < mermaid.Document
@@ -33,8 +34,8 @@
 69..70 yaml.Eol < yaml.Marker < mermaid.Document
 70..75 yaml.Scalar < yaml.Value < mermaid.Document
 75..76 yaml.Eol < yaml.Value < mermaid.Document
-76..85 yaml.Unknown < yaml.Unknown < mermaid.Document
-85..86 yaml.Eol < yaml.Unknown < mermaid.Document
+76..85 yaml.Scalar < yaml.Value < mermaid.Document
+85..86 yaml.Eol < yaml.Value < mermaid.Document
 86..89 mermaid.Dashes < mermaid.Delimiter < mermaid.Document
 89..90 mermaid.Eol < mermaid.Delimiter < mermaid.Document
 90..100 mermaid.Comment < mermaid.Trivia < mermaid.Document
@@ -178,6 +179,7 @@
 467..474 mermaid.Comment < mermaid.Trivia < mermaid.Branch < mermaid.Document
 474..475 mermaid.Eol < mermaid.Trivia < mermaid.Branch < mermaid.Document
 errors
+59..59 yaml.WrongIndent
 274..274 mermaid.MissingEnd
 288..288 mermaid.MissingColon
 291..291 mermaid.MissingName
