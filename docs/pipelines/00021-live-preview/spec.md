@@ -66,14 +66,17 @@ opened when another person typed, or when a click ticked a task. Now a change co
 also sets the caret, as typing does.
 
 - **The note's caret is where the user is.** It goes along into a cell or a property, which stays
-  drawn over it. So every undo comes back to the cell, the property or the text of its change, also the
-  undo of a library for shared text, which only knows this caret.
-- **One undo shows a table's or a form's Markdown instead.** It is that library's undo, started from
-  the text, of a change in a cell or a property. The editor can't tell it from another person's change.
+  drawn over it. So undo comes back to the cell, the property or the text of its change.
+- **The editor's own undo also keeps the cell with each change.** The caret isn't enough. Two cells
+  that a row doesn't have end at the same place, and an edit of a table's Markdown can be there too.
+- **The undo of a library for shared text only knows the caret.** Started from the text, it shows the
+  Markdown of a table or a form, because it looks like another person's change. Among cells that a row
+  doesn't have, it stays in the one in use.
 - **No key acts on a line that is hidden.** When the text gets the focus, a caret under a form or a
   table goes to the line below. Without one, and for any other block, the block shows its text.
-- **Backspace below a drawn block, and Delete above it, go into it.** The block shows its text, and
-  the next key deletes there. Otherwise one key would break a table that still looks whole.
+- **No deletion joins text to a hidden line.** Backspace below a block, or Delete above it, goes into
+  the block instead: into a cell, a property, or the line that was hidden. That holds for every command
+  that deletes, and with more than one caret. Otherwise one key would end a block that nobody touched.
 - **Marks in a line can still be hidden at the first key.** Typing at the start of an opened note goes
   before the `#` of its title. They show at that key, and undo takes it back.
 
@@ -161,7 +164,7 @@ Proposed: awaiting operator approval.
   cell is taken away, or is the one that moves, editing ends. A row can end before the cell, so the
   header always says which column it is in.
 - **The application can refuse a change**, as a `changeFilter` does. The cell or the field then shows
-  the note's text again.
+  what the note has. A menu changes a table as a whole or not at all, because a part could break it.
 - **An arrow key goes into a cell**, and into a field of the properties, and not into the text.
 - **A click on a link edits its cell.** Many cells hold only a link, and would have no other place to
   click. Ctrl or Command opens it. On a touch screen, it can't be opened from the table.

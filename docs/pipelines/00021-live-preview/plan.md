@@ -44,9 +44,12 @@ and undos. Both always had the same text, and looked the same as an editor that 
 
 **Properties and tables:** after each of 6,000 random edits, the npm packages `yaml` 2.9.1 and
 `js-yaml` 4.3.2 read the same values as the form. Two editors with `y-codemirror.next` shared a note
-through eight runs of 1,500 steps, with 2,764 actions from the menus. Both editors always had the same
+through eight runs of 1,500 steps, with 2,818 actions from the menus. Both editors always had the same
 text, and the forms and tables that were kept through the edits looked the same as new ones. That
 library's undo kept the cell and the form that it was used in.
+
+**Deleting beside hidden lines:** eight commands that delete ran at every place of four notes, with one
+caret and with two. None of the 19,120 runs changed a line that was hidden.
 
 **The caret and the focus:** two editors shared a note through 36 runs of 1,200 random steps, such as
 clicks, keys, menus, undo and a change of the mode. Half used the editor's own undo, and half that of
@@ -79,7 +82,7 @@ that we could measure.
 | CodeMirror itself | 88 | 88 |
 | The editor and its parser, JavaScript | 89 | 23 |
 | `editor.wasm` | – | 156 |
-| Total | 177 | 267 |
+| Total | 177 | 268 |
 
 `editor.wasm` also has Mermaid and JSON, so a page that uses those with Textify loads it once.
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, onTestFinished, test } from 'vitest'
-import { undo } from '@codemirror/commands'
+import { redo, undo } from '@codemirror/commands'
 import { type ChangeSpec, EditorState, StateEffect } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { markdownEditor } from '../src/index'
@@ -451,18 +451,60 @@ test('undo from the text goes back to the cell, and keeps the table', async () =
   expect(area().value).toBe('3')
 })
 
-test('Delete above a table and Backspace below it go into it, and remove nothing', () => {
+test('Delete above a table and Backspace below it go into it, and remove nothing', async () => {
   const { view, at } = setup(TABLE, 'Before\n', '\n\nAfter')
   const doc = view.state.doc.toString()
-  const press = (anchor: number, key: string) => {
+  const press = async (anchor: number, key: string) => {
     view.focus()
-    view.dispatch({ selection: { anchor } })
+    view.dispatch({ selection: { anchor }, userEvent: 'select' })
     runScopeHandlers(view, new KeyboardEvent('keydown', { key }), 'editor')
+    await Promise.resolve()
     expect(view.state.doc.toString()).toBe(doc)
     return at()
   }
-  expect(press('Before'.length, 'Delete')).toEqual([0, 0])
-  expect(press(`Before\n${TABLE}\n`.length, 'Backspace')).toEqual([2, 0])
+  expect(await press('Before'.length, 'Delete')).toEqual([0, 0])
+  expect(await press(`Before\n${TABLE}\n`.length, 'Backspace')).toEqual([2, 1])
+})
+
+test('undo and redo go to the cell of the change where a row has neither cell', async () => {
+  const { view, click, type, at, area } = setup('| A | B | C |\n| - | - | - |\n| x |')
+  for (const [changed, other] of [[2, 1], [1, 2]]) {
+    click(1, changed)
+    type('q')
+    click(1, other)
+    undo(view)
+    expect([at(), area().value]).toEqual([[1, changed], ''])
+    click(1, other)
+    redo(view)
+    expect([at(), area().value]).toEqual([[1, changed], 'q'])
+    undo(view)
+  }
+})
+
+test('undo of a table edited as text shows its text', async () => {
+  const { view, at: cell } = setup(TABLE, 'Before\n')
+  view.focus()
+  const at = view.state.doc.toString().indexOf('12') + 2
+  view.dispatch({ selection: { anchor: at }, userEvent: 'select' })
+  view.dispatch({ changes: { from: at, insert: '3' }, userEvent: 'input.type' })
+  view.dispatch({ selection: { anchor: 0 }, userEvent: 'select' })
+  undo(view)
+  await Promise.resolve()
+  expect(document.activeElement).toBe(view.contentDOM)
+  expect(cell()).toBeNull()
+  expect(view.contentDOM.textContent).toContain('| 12 |')
+})
+
+test('a change of columns that the application takes only in part changes nothing', () => {
+  const { view, click, at } = setup()
+  const doc = view.state.doc.toString()
+  const body = doc.indexOf('\n')
+  const keep = EditorState.changeFilter.of(() => [body, doc.length])
+  view.dispatch({ effects: StateEffect.appendConfig.of(keep) })
+  click(0, 1)
+  view.dom.querySelector<HTMLElement>('.md-add-column')!.click()
+  expect(view.state.doc.toString()).toBe(doc)
+  expect(at()).toEqual([0, 1])
 })
 
 test('a change that the application refuses leaves the table, the cell and the focus', () => {

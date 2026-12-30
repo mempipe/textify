@@ -408,13 +408,14 @@ test('the caret of an opened note is not under the form', async () => {
   expect(alone.dom.querySelector('.md-properties')).toBeNull()
 })
 
-test('Backspace below the form goes into it, and removes nothing', () => {
+test('Backspace below the form goes into it, and removes nothing', async () => {
   const { view, field, form } = setup('a: 1\nb: 2', '# Title')
   const doc = view.state.doc.toString()
   view.dispatch({ selection: { anchor: doc.indexOf('#') } })
-  for (const init of [{}, { altKey: true }]) {
+  for (const init of [{}, { ctrlKey: true }]) {
     view.focus()
     runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Backspace', ...init }), 'editor')
+    await settled()
     expect(document.activeElement).toBe(field('b'))
   }
   expect(view.state.doc.toString()).toBe(doc)
@@ -498,18 +499,36 @@ test('a new property is written once, also below broken YAML', () => {
   expect(view.state.doc.toString().match(/^c:$/gm)).toHaveLength(1)
 })
 
-test('Live Preview goes into the table whose change was undone as Markdown', async () => {
-  const { view, setMode } = setup('a: 1', '\n| b |\n| - |\n| c |\n')
+test('Live Preview goes back to the property whose change was undone in plain Markdown', async () => {
+  const { view, setMode, type, field } = setup('a: 1\nb: 2')
+  type('a', '3')
   setMode(false)
   view.focus()
-  const at = view.state.doc.toString().indexOf('c |') + 1
-  view.dispatch({ selection: { anchor: at }, userEvent: 'select' })
-  view.dispatch({ changes: { from: at, insert: 'd' }, userEvent: 'input' })
   view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
   undo(view)
   setMode(true)
   await settled()
-  expect((document.activeElement as HTMLTextAreaElement).value).toBe('c')
+  expect(document.activeElement).toBe(field('a'))
+  expect(field('a').value).toBe('1')
+})
+
+test('a control shows what the note has when the application refuses its change', () => {
+  const { view, field, all } = setup('on: false\nday: 2027-01-15\ntags: [x]')
+  view.dispatch({
+    effects: StateEffect.appendConfig.of(EditorState.changeFilter.of(() => false)),
+  })
+  const change = (name: string, set: (input: HTMLInputElement) => void) => {
+    const input = field(name) as unknown as HTMLInputElement
+    set(input)
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    return input
+  }
+  expect(change('on', (input) => (input.checked = true)).checked).toBe(false)
+  expect(change('day', (input) => (input.value = '2027-02-01')).value).toBe('2027-01-15')
+  const [item] = all<HTMLInputElement>('.md-property-new-item')
+  item.value = 'y'
+  item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  expect(item.value).toBe('y')
 })
 
 test('properties are lines in a note with other line breaks', () => {

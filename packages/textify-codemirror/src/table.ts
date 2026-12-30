@@ -1,5 +1,6 @@
-import { isolateHistory } from '@codemirror/commands'
+import { invertedEffects, isolateHistory } from '@codemirror/commands'
 import {
+  type ChangeSet,
   type ChangeSpec,
   type EditorState,
   StateField,
@@ -145,11 +146,24 @@ const tableAt = (state: EditorState, pos: number) => {
 export const activeCell = StateField.define<Cell | null>({
   create: () => null,
   update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(inBlock)) return effect.value
+    for (const effect of tr.effects)
+      if (effect.is(inBlock))
+        return effect.value && cellOf(tr.state, tr.newSelection.main.head, effect.value)
     if (tr.reconfigured || tr.state.field(userPlace) !== 'block') return null
     if (tr.selection) return cellAt(tr.state, tr.selection.main.head, value)
     return value && tr.docChanged && !tr.isUserEvent(TYPING) ? followCell(value, tr) : value
   },
+})
+
+/** Keeps with a change where the user was, for its undo. */
+export const undoPlace = invertedEffects.of(({ docChanged, effects, startState }) => {
+  if (!docChanged) return []
+  // An undo says where it goes, and its redo changes the same block.
+  const own = effects.filter((effect) => effect.is(inBlock))
+  if (own.length) return own
+  return startState.field(userPlace) === 'block'
+    ? [inBlock.of(startState.field(activeCell, false) ?? null)]
+    : []
 })
 
 /** What is typed in a cell changes no other, and the cell stays where it is. */
@@ -164,6 +178,16 @@ function cellAt(state: EditorState, pos: number, old: Cell | null): Cell | null 
   const row = Math.max(0, rows.findIndex(({ from, to }) => from <= pos && pos <= to))
   const column = rows[row].slots.findIndex(({ to }) => pos <= to)
   return { table: table.from, row, column: Math.min(column < 0 ? columns : column, columns - 1) }
+}
+
+/**
+ * The cell that an effect names. An undo can bring back one that isn't there, or that has moved. So the
+ * caret says which row it is, and the effect only which column.
+ */
+function cellOf(state: EditorState, pos: number, cell: Cell) {
+  const at = cellAt(state, pos, null)
+  const same = at?.table === cell.table && at.row === cell.row
+  return same && cell.column < readGrid(state, tableAt(state, pos)!).columns ? cell : at
 }
 
 /** Where the note's caret is while a cell is edited: at its end. */
@@ -498,11 +522,18 @@ class DrawnTable {
     const table = node.from
     // Undo comes back to here.
     if (!this.active) goTo(view, { table, row: 0, column: 0, ...this.over }, END)
-    const accepted = dispatchEdit(view, {
-      changes: edit(readGrid(view.state, node)),
+    const { state } = view
+    const changes = state.changes(edit(readGrid(state, node)))
+    const tr = state.update({
+      changes,
       annotations: [Transaction.userEvent.of('input.table'), isolateHistory.of('full')],
     })
-    if (accepted) goTo(view, { table, row, column }, END)
+    // An application can refuse a part of it. A table with only the rest would be wrong.
+    const after = (set: ChangeSet) =>
+      set.apply(state.doc).sliceString(set.mapPos(table, -1), set.mapPos(endOf(node), 1))
+    if (after(tr.changes) !== after(changes)) return
+    view.dispatch(tr)
+    goTo(view, { table, row, column }, END)
   }
 
   private addRowAfter(row: number, column = this.here?.column ?? 0) {

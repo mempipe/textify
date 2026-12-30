@@ -1,6 +1,5 @@
 import {
-  type EditorState,
-  Facet,
+  EditorState,
   Prec,
   type Range,
   StateEffect,
@@ -9,16 +8,19 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { MarkdownHost } from './host'
-import { blockAt, drawnAt, resume, UNCOVER, userPlace } from './caret'
+import {
+  blockAt,
+  blocksOf,
+  canHide,
+  drawnAt,
+  inBlock,
+  resume,
+  UNCOVER,
+  userPlace,
+} from './caret'
 import { propertiesWidget } from './properties-form'
-import { childOf, endOf, isFence, linesOf, noteOf, type SyntaxNode } from './syntax'
+import { endOf, type SyntaxNode } from './syntax'
 import { activeCell, tableWidget } from './table'
-
-export type TableMode = 'rendered' | 'source'
-
-export const tableMode = Facet.define<TableMode, TableMode>({
-  combine: (values) => values[0] ?? 'rendered',
-})
 
 /** Draws the note again after the host's answers change. */
 export const refreshEffect = StateEffect.define<null>()
@@ -34,34 +36,18 @@ export function lineTouches(state: EditorState) {
   return (from: number, to: number) => active.some((range) => from <= range.to && to >= range.from)
 }
 
-/** The blocks that no other holds, with the frontmatter. */
-function blocksOf(state: EditorState) {
-  const { frontmatter, blocks } = noteOf(state)
-  return frontmatter ? [frontmatter, ...blocks] : blocks
-}
-
-/**
- * Whether a block that no other holds has hidden lines: frontmatter, a fence, an underlined heading
- * or a table.
- */
-export function isConcealed(
+/** Whether a block that no other holds has hidden lines now. */
+export const isConcealed = (
   state: EditorState,
   block: SyntaxNode,
   touches = lineTouches(state),
-): boolean {
-  let can = block.kind === 'SetextHeading' || block.kind === 'Frontmatter'
-  if (block.kind === 'Table')
-    can =
-      state.facet(tableMode) === 'rendered' &&
-      // An indented table starts after the start of its line, where a click wouldn't find it.
-      state.doc.lineAt(block.from).from === block.from
-  else if (isFence(block)) {
-    const { first, last } = linesOf(state.doc, block)
-    // An open fence and an empty one keep their marks.
-    can = childOf(block.children!.at(-1)!, 'EndFence') !== undefined && last - first >= 2
-  }
-  return can && !touches(block.from, endOf(block))
-}
+) => canHide(state, block) && !touches(block.from, endOf(block))
+
+/** The block with hidden lines at a place. */
+const concealedAt = (state: EditorState, pos: number) =>
+  blocksOf(state).find(
+    (block) => block.from <= pos && pos <= endOf(block) && isConcealed(state, block),
+  )
 
 // Hiding a line removes a line break, and only a state field may do that.
 function hiddenLines(state: EditorState, host: MarkdownHost): DecorationSet {
@@ -119,16 +105,10 @@ export function hiddenLineLanding(
   if (forward && moved > line.to && line.to < doc.length) probes.unshift(line.to + 1)
   if (!forward && moved < line.from && line.from > 0) probes.unshift(line.from - 1)
   for (const probe of probes) {
-    const block = blocksOf(state).find(
-      (block) =>
-        (/^(?:Frontmatter|SetextHeading|Table)$/.test(block.kind) || isFence(block)) &&
-        block.from <= probe &&
-        probe <= endOf(block),
-    )
+    const block = concealedAt(state, probe)
     if (!block) continue
     const inside = block.from <= head && head <= endOf(block)
-    if (inside || !isConcealed(state, block) || (block.kind === 'SetextHeading' && forward))
-      return null
+    if (inside || (block.kind === 'SetextHeading' && forward)) return null
     const edge = doc.lineAt(forward ? block.from : endOf(block))
     return edge.from + Math.min(head - line.from, edge.length)
   }
@@ -159,9 +139,7 @@ function uncover(view: EditorView) {
   const { state } = view
   if (state.field(userPlace) === 'text') return
   const { head } = state.selection.main
-  const block = blocksOf(state).find(
-    (block) => block.from <= head && head <= endOf(block) && isConcealed(state, block),
-  )
+  const block = concealedAt(state, head)
   if (!block) return
   const below = endOf(block) + 1
   const moves = blockAt(state, head) !== undefined && below <= state.doc.length
@@ -185,24 +163,32 @@ export const uncoverCaret = [
   }),
 ]
 
-/** Goes into a drawn block, instead of removing the line break beside it and with that the block. */
-function deleteIntoBlock(view: EditorView, forward: boolean) {
-  const { main, ranges } = view.state.selection
-  const line = view.state.doc.lineAt(main.head)
-  if (ranges.length > 1 || !main.empty || main.head !== (forward ? line.to : line.from)) return false
-  const drawn = drawnAt(view, forward ? line.to + 1 : line.from - 1)
-  drawn?.enter(forward)
-  return drawn !== undefined
-}
+/**
+ * Goes into a block, instead of removing the line break beside its hidden line. That would join the
+ * line to one that nobody sees, and end the block.
+ */
+export const deleteIntoBlock = EditorState.transactionFilter.of((tr) => {
+  const forward = tr.isUserEvent('delete.forward')
+  if (!forward && !tr.isUserEvent('delete.backward')) return tr
+  const { startState: state } = tr
+  let target: number | undefined
+  tr.changes.iterChangedRanges((from, to) => {
+    const [above, below] = [state.doc.lineAt(from), state.doc.lineAt(to)]
+    if (target !== undefined || above.number === below.number) return
+    const [shown, edge] = forward ? [above, below.to] : [below, above.from]
+    const block = concealedAt(state, edge)
+    if (!block || (block.kind === 'SetextHeading' && forward)) return
+    // An empty line can go, but below a table it keeps the next text out of the table.
+    if (shown.length || blockAt(state, edge)) target = forward ? below.from : above.to
+  })
+  if (target === undefined) return tr
+  const place = blockAt(state, target) ? { effects: inBlock.of(null) } : { userEvent: 'select' }
+  return { selection: { anchor: target }, scrollIntoView: true, ...place }
+})
 
 export const hiddenLineKeys = Prec.high(
   keymap.of([
     { key: 'ArrowDown', run: enterHiddenLine(true) },
     { key: 'ArrowUp', run: enterHiddenLine(false) },
-    // With any other key held too, such as the one that removes a word.
-    {
-      any: (view, { key }) =>
-        (key === 'Backspace' || key === 'Delete') && deleteIntoBlock(view, key === 'Delete'),
-    },
   ]),
 )

@@ -1,5 +1,12 @@
 import { afterEach, expect, onTestFinished, test } from 'vitest'
-import { cursorCharLeft, cursorCharRight, deleteCharForward, redo, undo } from '@codemirror/commands'
+import {
+  cursorCharLeft,
+  cursorCharRight,
+  deleteCharBackward,
+  deleteCharForward,
+  redo,
+  undo,
+} from '@codemirror/commands'
 import { EditorSelection, EditorState, StateEffect, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { hiddenLineLanding } from '../src/hidden-lines'
@@ -1545,4 +1552,58 @@ test('starting a nested item does not make a heading of the item above', () => {
   expect(view.contentDOM.querySelector('.md-h2')).toBeNull()
   view.dispatch(view.state.replaceSelection('b'))
   expect(view.contentDOM.querySelectorAll('.md-list-marker')).toHaveLength(2)
+})
+
+test.each([
+  ['below a code block', '```js\ncode\n```\n|after\n\n# T', deleteCharBackward, '```'],
+  ['above a code block', 'before|\n```js\ncode\n```', deleteCharForward, '```js'],
+  ['below an underlined heading', 'T\n===\n|after', deleteCharBackward, '==='],
+  ['with another caret', 'a\n\n```js\ncode\n```\n|after', deleteCharBackward, '```'],
+])('a deletion %s shows its hidden line first', (name, source, run, line) => {
+  const at = source.indexOf('|')
+  const doc = source.replace('|', '')
+  const { view } = createEditor(document.body, doc)
+  onTestFinished(() => view.destroy())
+  const { cursor, create } = EditorSelection
+  const carets = name.includes('another') ? [cursor(1), cursor(at)] : [cursor(at)]
+  view.dispatch({ selection: create(carets), userEvent: 'select' })
+  expect(view.contentDOM.textContent).not.toContain(line)
+  run(view)
+  expect(view.state.doc.toString()).toBe(doc)
+  const { main, ranges } = view.state.selection
+  expect([ranges.length, view.state.doc.lineAt(main.head).text]).toEqual([1, line])
+  expect(view.contentDOM.textContent).toContain(line)
+})
+
+test('a deletion removes an empty line beside a code block', () => {
+  const { view } = createEditor(document.body, '```js\ncode\n```\n\nafter')
+  onTestFinished(() => view.destroy())
+  view.dispatch({ selection: { anchor: 15 }, userEvent: 'select' })
+  deleteCharBackward(view)
+  expect(view.state.doc.toString()).toBe('```js\ncode\n```\nafter')
+})
+
+test('undo in a table that is not drawn shows the marks at the caret', () => {
+  const doc = '| a |\n| - |\n| **bold** |\n\nafter'
+  const { view, setTableMode } = createEditor(document.body, doc)
+  onTestFinished(() => view.destroy())
+  setTableMode('source')
+  const at = doc.indexOf('** |') + 2
+  view.dispatch({ selection: { anchor: at }, userEvent: 'select' })
+  view.dispatch({ changes: { from: at, insert: '!' }, userEvent: 'input.type' })
+  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+  undo(view)
+  expect(view.contentDOM.textContent).toContain('**bold**')
+})
+
+test('a task keeps its box when the application refuses the change', () => {
+  const { view } = createEditor(document.body, 'a\n\n- [ ] b')
+  onTestFinished(() => view.destroy())
+  view.dispatch({
+    effects: StateEffect.appendConfig.of(EditorState.changeFilter.of(() => false)),
+  })
+  const box = view.dom.querySelector<HTMLInputElement>('.md-task-checkbox')!
+  box.click()
+  expect(box.checked).toBe(false)
+  expect(view.state.doc.toString()).toBe('a\n\n- [ ] b')
 })

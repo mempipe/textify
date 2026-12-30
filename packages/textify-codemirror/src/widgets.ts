@@ -43,11 +43,10 @@ export class TaskCheckbox extends WidgetType {
     input.checked = this.checked
     input.setAttribute('aria-label', `Task: ${this.label}`)
     input.addEventListener('change', () => {
+      const { checked } = input
+      input.checked = this.checked
       // A read-only document stops typing, not a dispatch.
-      if (view.state.readOnly) {
-        input.checked = this.checked
-        return
-      }
+      if (view.state.readOnly) return
       // The text before a widget that is kept can have moved it.
       const start = view.posAtDOM(input)
       const from = start + this.prefix.length
@@ -57,7 +56,7 @@ export class TaskCheckbox extends WidgetType {
       )
         throw new Error('This checkbox no longer matches its task')
       view.dispatch({
-        changes: { from: from + 1, to: from + 2, insert: input.checked ? 'x' : ' ' },
+        changes: { from: from + 1, to: from + 2, insert: checked ? 'x' : ' ' },
         annotations: [Transaction.userEvent.of('input.task'), isolateHistory.of('full')],
       })
       view.focus()

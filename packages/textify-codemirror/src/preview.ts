@@ -9,7 +9,8 @@ import {
 } from '@codemirror/view'
 import { autolinkAddress } from './decode'
 import { userPlace } from './caret'
-import { isConcealed, lineTouches, refreshed, tableMode } from './hidden-lines'
+import { tableMode } from './caret'
+import { isConcealed, lineTouches, refreshed } from './hidden-lines'
 import type { MarkdownHost } from './host'
 import { follow, linkLook, linkParts, type Look, type WikiParts, wikiLook, wikiParts } from './links'
 import {

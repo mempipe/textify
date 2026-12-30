@@ -276,7 +276,7 @@ class Row {
     const add = () => {
       const text = input.value.trim()
       input.value = ''
-      if (text) form.write(addItem(form.view.state, this.property, text), this)
+      if (text && !form.write(addItem(form.view.state, this.property, text), this)) input.value = text
     }
     const remove = (index: number) => form.write(removeItem(this.property, index), this)
     input.addEventListener('keydown', (event) => {
@@ -450,13 +450,16 @@ class Form {
   write(changes: ChangeSpec, row?: Row, userEvent = 'input.property') {
     if (this.readOnly) return false
     this.place(row)
-    return dispatchEdit(this.view, {
+    const changed = dispatchEdit(this.view, {
       changes,
       annotations: [
         Transaction.userEvent.of(userEvent),
         ...(userEvent === 'input.property' ? [isolateHistory.of('full')] : []),
       ],
     })
+    // The field already has what the note refused.
+    if (!changed) row?.show(row.property)
+    return changed
   }
 
   openText(anchor: number) {

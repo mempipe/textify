@@ -1,20 +1,19 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, scrollPastEnd } from '@codemirror/view'
-import { userPlace } from './caret'
+import { type TableMode, tableMode, userPlace } from './caret'
 import {
+  deleteIntoBlock,
   hiddenLineKeys,
   lineHider,
   refreshEffect,
-  type TableMode,
-  tableMode,
   uncoverCaret,
 } from './hidden-lines'
 import type { MarkdownHost } from './host'
 import { altCursor, preview } from './preview'
 import { pointerAnchor } from './scroll'
 import { markdownSyntax } from './syntax'
-import { activeCell } from './table'
+import { activeCell, undoPlace } from './table'
 import { typing } from './typing'
 
 export type EditorMode = 'live' | 'source'
@@ -51,8 +50,10 @@ export function markdownEditor(
     preview(host),
     altCursor,
     activeCell,
+    undoPlace,
     lineHider(host),
     hiddenLineKeys,
+    deleteIntoBlock,
     uncoverCaret,
     pointerAnchor,
     EditorView.editorAttributes.of({ class: 'live-preview' }),

@@ -113,7 +113,7 @@ Another person's change leaves your caret, the Markdown that it shows, and the f
 - **As text:** HTML and the definitions of links.
 - **`[text]` and `[^1]` are a link and a footnote only when the note defines them.** The [main README](../../README.md#markdown) says how Textify reads Markdown, and where it differs from CommonMark.
 
-Enter continues a list, a task or a quote, and a second Enter ends it. Below the first item of a list, the second Enter leaves a blank line between the items instead, and a third ends it. Backspace removes the mark. An address pasted over selected text makes a link of it. The arrow keys reach hidden lines, such as the first line of a code block. Backspace just below a table, a form or a code block shows its Markdown first, and so does Delete just above it.
+Enter continues a list, a task or a quote, and a second Enter ends it. Below the first item of a list, the second Enter leaves a blank line between the items instead, and a third ends it. Backspace removes the mark. An address pasted over selected text makes a link of it. The arrow keys reach hidden lines, such as the first line of a code block. Backspace just below a table, the form or a code block first goes into it, and so does Delete just above it.
 
 ## Tables
 
