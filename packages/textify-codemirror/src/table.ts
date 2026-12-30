@@ -293,6 +293,9 @@ function goTo(view: EditorView, cell: Cell, select: Select) {
   for (const node of view.contentDOM.children) tables.get(node)?.focus(select)
 }
 
+/** A cell in its table. Where the table starts isn't here, because it can move while it stays drawn. */
+type Spot = Pick<Cell, 'row' | 'column'>
+
 export class TableWidget extends WidgetType {
   private readonly look: string
   constructor(
@@ -300,7 +303,7 @@ export class TableWidget extends WidgetType {
     readonly rows: readonly Segment[][][],
     readonly align: readonly Align[],
     readonly host: MarkdownHost,
-    readonly active: Cell | null = null,
+    readonly active: Spot | null = null,
     /** The Markdown of the active cell, and the spaces around it. */
     readonly text = '',
     readonly space = { before: ' ', after: ' ' },
@@ -352,9 +355,9 @@ class DrawnTable {
   private cells: { dom: HTMLTableCellElement; key: string }[][] = []
   private align: readonly Align[] = []
   private host!: MarkdownHost
-  private active: Cell | null = null
+  private active: Spot | null = null
   /** The cell under the pointer, which has the handles while no cell is edited. */
-  private over: { row: number; column: number } | null = null
+  private over: Spot | null = null
   private field?: ReturnType<typeof textField> & { box: HTMLElement }
   private space = { before: ' ', after: ' ' }
   /** Whether the cell that is edited still has to be scrolled into sight. */
@@ -408,7 +411,8 @@ class DrawnTable {
           return
         }
         const { state } = view
-        goTo(view, this.active ?? cellAt(state, state.selection.main.head, null)!, END)
+        const cell = state.field(activeCell) ?? cellAt(state, state.selection.main.head, null)
+        goTo(view, cell!, END)
       },
     })
   }

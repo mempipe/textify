@@ -642,6 +642,24 @@ test('redo goes to the cell of its change from anywhere', async () => {
   expect([at(), area().value]).toEqual([[1, 1], 'pear'])
 })
 
+test('undo goes back into its cell when the application writes above the table at once', async () => {
+  const { view, click, type, at, area } = setup()
+  const stamp = EditorView.updateListener.of(({ docChanged, transactions, view }) => {
+    if (docChanged && transactions.some((tr) => tr.isUserEvent('undo')))
+      view.dispatch({ changes: { from: 0, insert: '!' }, annotations: Transaction.addToHistory.of(false) })
+  })
+  view.dispatch({ effects: StateEffect.appendConfig.of(stamp) })
+  click(2, 1)
+  type('13')
+  view.focus()
+  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
+  await Promise.resolve()
+  undo(view)
+  await Promise.resolve()
+  expect(view.state.doc.toString()).toBe(`!Before\n\n${TABLE}\n\nAfter`)
+  expect([at(), area().value]).toEqual([[2, 1], '12'])
+})
+
 test('undo goes to where a new row or column came from, and redo to where it led', async () => {
   const steps: [number[], (table: ReturnType<typeof setup>) => void, number[]][] = [
     [[2, 1], ({ key }) => key('Tab'), [3, 0]],

@@ -65,6 +65,8 @@ an undo took back, or exactly where a redo put one. CodeMirror's history decides
 clicks, keys, menus, undo and a change of the mode. Half used the editor's own undo, and half that of
 `y-codemirror.next`. The cell in use always showed the note's text, and the text never had the focus
 with its caret under a drawn block. The steps cut no emoji in half, because Yjs replaces the halves.
+In 72 more runs an application changed the line above on each change of the text, from its own listener.
+They used the editor's own undo, and gave the same result.
 
 **Real notes:** 14,122 sections of Markdown files were drawn in both editors, and 41 differ. Those
 we looked at are the differences in [D6](spec.md).
