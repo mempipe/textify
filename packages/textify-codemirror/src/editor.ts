@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, scrollPastEnd } from '@codemirror/view'
-import { type TableMode, tableMode, userPlace } from './caret'
+import { userPlace } from './caret'
 import {
   hiddenLineKeys,
   keepBlocks,
@@ -22,8 +22,6 @@ export interface MarkdownEditorOptions {
   host?: MarkdownHost
   /** `live` formats the note, and `source` shows its Markdown. */
   mode?: EditorMode
-  /** `rendered` draws a table when the caret is outside it, and `source` never does. */
-  tables?: TableMode
   /** Lets the last line scroll to the top. Turn it off in an editor that is as high as its text. */
   scrollPastEnd?: boolean
   /** The editor's own undo. Turn it off when people share the text, and add an undo that knows. */
@@ -39,13 +37,11 @@ export function markdownEditor(
   {
     host = {},
     mode = 'live',
-    tables = 'rendered',
     scrollPastEnd: pastEnd = true,
     history: ownHistory = true,
   }: MarkdownEditorOptions = {},
 ) {
   const modes = new Compartment()
-  const tableModes = new Compartment()
   const live = [
     preview(host),
     altCursor,
@@ -65,7 +61,6 @@ export function markdownEditor(
     activeCell,
     redoPlace,
     caretBack,
-    tableModes.of(tableMode.of(tables)),
     ownHistory ? [history(), keymap.of(historyKeymap)] : [],
     keymap.of(defaultKeymap),
     drawSelection(),
@@ -91,9 +86,6 @@ export function markdownEditor(
           ? EditorView.scrollIntoView(anchor, { y: 'start', yMargin: coords.top - top })
           : view.scrollSnapshot()
       view.dispatch({ effects: [modes.reconfigure(next === 'live' ? live : []), scroll] })
-    },
-    setTableMode(view: EditorView, next: TableMode) {
-      view.dispatch({ effects: tableModes.reconfigure(tableMode.of(next)) })
     },
     /** Asks the host again, after an answer of its has changed. */
     refresh(view: EditorView) {

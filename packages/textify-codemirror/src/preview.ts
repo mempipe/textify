@@ -8,7 +8,7 @@ import {
   type WidgetType,
 } from '@codemirror/view'
 import { autolinkAddress } from './decode'
-import { tableMode, userPlace } from './caret'
+import { userPlace } from './caret'
 import { isConcealed, lineTouches, refreshed } from './hidden-lines'
 import type { MarkdownHost } from './host'
 import { follow, linkLook, linkParts, type Look, type WikiParts, wikiLook, wikiParts } from './links'
@@ -343,8 +343,7 @@ export const preview = (host: MarkdownHost) =>
           update.docChanged ||
           update.selectionSet ||
           update.viewportChanged ||
-          update.transactions.some(refreshed) ||
-          update.startState.facet(tableMode) !== update.state.facet(tableMode)
+          update.transactions.some(refreshed)
         )
           this.decorations = decorations(update.state, host, update.view.viewport)
       }

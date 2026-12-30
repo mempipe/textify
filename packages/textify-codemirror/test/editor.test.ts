@@ -977,16 +977,6 @@ test('entering a table shows its styled source with formatted cells', () => {
   expect(view.contentDOM.querySelector('.md-strong')?.textContent).toBe('kept')
 })
 
-test('the styled-source table mode never renders a table and can switch back', () => {
-  const source = `Start\n\n${TABLE}\n\nAfter`
-  const editor = setup(source, files)
-  editor.setTableMode('source')
-  expect(editor.view.contentDOM.querySelector('table.md-table')).toBeNull()
-  expect(editor.view.contentDOM.querySelectorAll('.md-table-line')).toHaveLength(4)
-  editor.setTableMode('rendered')
-  expect(editor.view.contentDOM.querySelector('table.md-table')).not.toBeNull()
-})
-
 test('rows are padded or trimmed to the header, and empty cells stay empty', () => {
   const source = 'Start\n\na | b\n--- | ---\n|  | y | extra\nonly'
   const { view } = setup(source)
@@ -1581,19 +1571,6 @@ test('a deletion removes an empty line beside a code block', () => {
   view.dispatch({ selection: { anchor: 15 }, userEvent: 'select' })
   deleteCharBackward(view)
   expect(view.state.doc.toString()).toBe('```js\ncode\n```\nafter')
-})
-
-test('undo in a table that is not drawn shows the marks at the caret', () => {
-  const doc = '| a |\n| - |\n| **bold** |\n\nafter'
-  const { view, setTableMode } = createEditor(document.body, doc)
-  onTestFinished(() => view.destroy())
-  setTableMode('source')
-  const at = doc.indexOf('** |') + 2
-  view.dispatch({ selection: { anchor: at }, userEvent: 'select' })
-  view.dispatch({ changes: { from: at, insert: '!' }, userEvent: 'input.type' })
-  view.dispatch({ selection: { anchor: view.state.doc.length }, userEvent: 'select' })
-  undo(view)
-  expect(view.contentDOM.textContent).toContain('**bold**')
 })
 
 test('a task keeps its box when the application refuses the change', () => {

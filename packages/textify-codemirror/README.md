@@ -34,14 +34,12 @@ These are the options, all optional:
 
 - **`host`** connects it to your application. See [the next section](#connect-it-to-your-application).
 - **`mode`** is `live`, or `source` to show plain Markdown.
-- **`tables`** is `rendered`, or `source` to never draw a table.
 - **`scrollPastEnd`** lets the last line scroll to the top.
 - **`history`** is the editor's own undo.
 
 `editor` also has functions that change the view later:
 
 - **`setMode(view, mode)`** switches between Live Preview and plain Markdown. The text, the selection, the undo history and the scroll position stay.
-- **`setTableMode(view, tables)`** does the same for tables.
 - **`refresh(view)`** asks your `host` again. Call it when an answer has changed.
 
 The package also exports `insertNewlineContinueMarkup`, the command that Enter runs to continue a list or a quote. Bind it to another key where Enter does something else, such as sending a message.
@@ -133,7 +131,7 @@ The row and the column that you are in, or point at, each have a handle on the e
 - **A pipe in a cell is written as `\|`** for you. Pasted line breaks become spaces.
 - **Pipes are never lined up again.** Only the cells that you change are written.
 - **A click on a link edits its cell.** Hold Ctrl, or Command on a Mac, to open it. Without a keyboard, a link in a table can't be opened.
-- **A table in a quote or a list, or one that is indented, is edited as text.** So are tables with `tables: 'source'`.
+- **A table in a quote or a list, or one that is indented, is edited as text.**
 
 ## Properties
 

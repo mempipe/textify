@@ -2,8 +2,6 @@
 
 ### D1 — One package, in TypeScript, that an application's bundler builds
 
-Proposed: awaiting operator approval.
-
 The editor is `packages/textify-codemirror`. It exports its TypeScript source and a CSS file,
 as the existing editor does.
 
@@ -14,8 +12,6 @@ as the existing editor does.
 - **`textify-wasm` now has type definitions**, which the editor's own type check needs.
 
 ### D2 — The editor reads the whole tree after each edit
-
-Proposed: awaiting operator approval.
 
 It calls `tree()` once for each version of the text, when something first asks for it. Moving
 the caret reads nothing again.
@@ -32,8 +28,6 @@ the caret reads nothing again.
 
 ### D3 — Enter, Backspace and pasting are adapted from CodeMirror's Markdown package
 
-Proposed: awaiting operator approval.
-
 The existing editor gets them from `@codemirror/lang-markdown`, which reads Lezer's tree. The
 code in `typing.ts` does the same with Textify's tree, and has that package's MIT notice.
 
@@ -46,8 +40,6 @@ code in `typing.ts` does the same with Textify's tree, and has that package's MI
 
 ### D4 — A bullet without text doesn't make a heading of the line above
 
-Proposed: awaiting operator approval.
-
 Someone types `- a`, then `  - ` below it to start a nested list. Until they type more, that is
 a heading in CommonMark: `a` with an underline of `-`. Textify reads it that way too. The editor
 shows `a` as ordinary text, and Enter turns the empty bullet into the next item after `a`.
@@ -57,8 +49,6 @@ shows `a` as ordinary text, and Enter turns the empty bullet into the next item 
 - An underline of one `-` in a list item is shown as text for good, if someone does mean it.
 
 ### D5 — Only the user's own caret opens Markdown
-
-Proposed: awaiting operator approval.
 
 A note opens formatted, with its caret at the start. The title's marks show after the user
 moves the caret or types. In the existing editor any change of the text counted, so the title
@@ -88,8 +78,6 @@ also sets the caret, as typing does.
 
 ### D6 — Where it differs from the existing editor
 
-Proposed: awaiting operator approval.
-
 These follow from how Textify reads Markdown:
 
 - **A wiki link wins inside a link's text.** `[see [[A]]](address)` is a wiki link and text.
@@ -103,8 +91,10 @@ These are the editor's own:
 - **An address is pasted as a link** only if it has no spaces.
 - **A card for an embedded page** shows the page's text or its path. It said where to open the
   page in the application, which only that application can say.
+- **Tables are always drawn in Live Preview.** The existing editor has an option for that, which no
+  application uses.
 
-All the existing tests pass except these six, which had to change:
+All the existing tests pass except these. Six had to change, and the last is gone:
 
 | Test | Why |
 | --- | --- |
@@ -114,6 +104,7 @@ All the existing tests pass except these six, which had to change:
 | A wiki link inside a Markdown link | the same, so it now expects the wiki link |
 | A link in a table opens on a click | the click edits the cell, and one with a key opens the link |
 | A freshly opened note shows formatted | it sets the caret where it is, which now has to say that it is the user's |
+| The table mode never renders a table and can switch back | the option is gone |
 
 One line in another test looked at Lezer's own tree, and is gone. Names and comments that named
 the application are neutral now.
@@ -130,8 +121,6 @@ Links and emphasis inside a value aren't read, as before.
 
 The intent leaves out an editor for frontmatter. The operator asked for one in this pipeline
 after seeing the note without it, so this decision replaces that line. How it works is below.
-
-Proposed: awaiting operator approval.
 
 - **The caret decides, as for a table.** The form is drawn when the caret is outside the
   frontmatter, and the YAML shows when it is inside.
@@ -156,8 +145,6 @@ Proposed: awaiting operator approval.
 
 The intent leaves this out too, and the operator asked for it in this pipeline. How it works is
 below.
-
-Proposed: awaiting operator approval.
 
 - **A cell is a text area with the cell's Markdown.** An editor inside the editor would have its
   own undo and selection, which would have to agree with those of the note.

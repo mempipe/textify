@@ -1,19 +1,12 @@
 import {
   type ChangeDesc,
   type EditorState,
-  Facet,
   StateEffect,
   StateField,
   Transaction,
 } from '@codemirror/state'
 import { type EditorView, runScopeHandlers } from '@codemirror/view'
 import { childOf, endOf, isFence, linesOf, noteOf, type SyntaxNode } from './syntax'
-
-export type TableMode = 'rendered' | 'source'
-
-export const tableMode = Facet.define<TableMode, TableMode>({
-  combine: (values) => values[0] ?? 'rendered',
-})
 
 /** A cell, in the table that starts at `table`. Row 0 is the header. */
 export interface Cell {
@@ -117,12 +110,8 @@ export function blocksOf(state: EditorState) {
  * fence, an underlined heading or a table.
  */
 export function canHide(state: EditorState, block: SyntaxNode) {
-  if (block.kind === 'Table')
-    return (
-      state.facet(tableMode) === 'rendered' &&
-      // An indented table starts after the start of its line, where a click wouldn't find it.
-      state.doc.lineAt(block.from).from === block.from
-    )
+  // An indented table starts after the start of its line, where a click wouldn't find it.
+  if (block.kind === 'Table') return state.doc.lineAt(block.from).from === block.from
   if (isFence(block)) {
     const { first, last } = linesOf(state.doc, block)
     // An open fence and an empty one keep their marks.

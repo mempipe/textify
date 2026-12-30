@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { markdownEditor, type MarkdownHost, type TableMode } from '../src/index'
+import { markdownEditor, type MarkdownHost } from '../src/index'
 
 const wasm = `${import.meta.dirname}/../../textify-wasm/dist/editor.wasm`
 export const module = new WebAssembly.Module(readFileSync(wasm))
@@ -27,7 +27,6 @@ export function createEditor(
   return {
     view,
     setMode: (live: boolean) => editor.setMode(view, live ? 'live' : 'source'),
-    setTableMode: (next: TableMode) => editor.setTableMode(view, next),
     refresh: () => editor.refresh(view),
   }
 }
