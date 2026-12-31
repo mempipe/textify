@@ -211,8 +211,9 @@ impl<L: Language> Document<L> {
         Some(out)
     }
     /// The tokens that overlap a range, in source order, and the missing syntax
-    /// in it or at either end. An end-of-input error comes last. Only the lines
-    /// that touch the range are read, or the blocks, as in [`Self::visit_tree`].
+    /// in it or at either end. An end-of-input error comes last. This reads the
+    /// lines that touch the range, or the whole blocks they are in, as
+    /// [`Self::visit_tree`] does.
     pub fn visit_tokens(
         &self,
         range: Range<usize>,
@@ -236,9 +237,9 @@ impl<L: Language> Document<L> {
     /// end-of-input error isn't among them.
     ///
     /// A language can read a whole block for any part of it, as Markdown does with
-    /// a paragraph, and nothing is kept for the next call. So read all visible
-    /// lines at once. What overlaps or touches one of them is what a call for that
-    /// line alone would give.
+    /// a paragraph, and nothing is kept for the next call. So read each visible
+    /// range in one call, not line by line. What overlaps or touches a line in it is
+    /// what a call for that line alone would give.
     pub fn visit_tree(
         &self,
         range: Range<usize>,
