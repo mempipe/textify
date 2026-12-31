@@ -80,4 +80,6 @@ same time as on `main`, within the noise.
 | `lines` | 194,541 (64,090) | 208,551 (68,453) |
 | `json` | 111,116 (37,416) | 111,116 (37,416) |
 
-Not verified: nobody has looked at frontmatter with mistakes in the editor in a browser.
+**The editor in Chrome**, with the example of `textify-codemirror`: the form around properties with
+mistakes in light, dark and a narrow window, editing and removing the ones next to them, and
+the errors in a Mermaid diagram's frontmatter.

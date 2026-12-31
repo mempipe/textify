@@ -2,13 +2,17 @@
 
 ### D1 — A line that looks like an entry ends a quote or a bracket that was forgotten
 
-When an unindented line starts with `name:` or `- `, Textify reports the missing quote or
-bracket before it, and reads the line as an entry. The mistakes below it are still found.
+When a line that is indented too little starts with `name:`, `? name` or `- `, Textify reports
+the missing quote or bracket before it, and reads the line as an entry. The mistakes below it
+are still found.
 
 - Textify reads a line without the ones below it, so it can't look for a quote further down.
-- `js-yaml` accepts such a line inside quotes, and often inside brackets. YAML and the other
-  two parsers don't. This is the first exception to the intent's rule that all three must
-  reject the text.
+- YAML doesn't allow such a line inside quotes or brackets, but `js-yaml` often accepts it. In a
+  list, `saphyr-parser` can accept it too. This is the first exception to the intent's rule that
+  all three must reject the text.
+- Mermaid uses `js-yaml`, so it accepts JSON that is pasted below `config: {` without indentation.
+  Textify reports a missing bracket there. None of the 5,284 real frontmatter blocks has this.
+  An exception for quoted names would miss brackets that really were forgotten.
 - A line that doesn't look like an entry goes on with the text in quotes or brackets.
 
 ### D2 — Seven kinds of error
