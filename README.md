@@ -344,7 +344,8 @@ These mistakes are not reported, though other parsers reject the text:
 - an alias without its anchor, or a `*`, `&` or `!` without a name
 - a `?`, `:` or `%` line where none can be
 - an entry at a wrong column past the 15th, or below text that is `Unknown`
-- text after brackets, or the wrong closing bracket, when more than 7 brackets were open at the end of a line
+- a missing or wrong closing bracket, or text after the last one, when more than 7 brackets were open at the end of a line
+- a tab in front of the first entry
 
 ## Language limitations
 

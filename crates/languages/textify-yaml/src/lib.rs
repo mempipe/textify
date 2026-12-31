@@ -277,7 +277,7 @@ fn escape(s: &[u16]) -> (usize, bool) {
         // At the end of a line it joins the next one.
         None => return (1, true),
         // Not half of a character.
-        Some(0xd800..=0xdbff) if s.len() > 2 => return (3, false),
+        Some(0xd800..=0xdbff) if matches!(s.get(2), Some(0xdc00..=0xdfff)) => return (3, false),
         Some(&c) => return (2, is(c, b"0abt\tnvfre \"/\\N_LP")),
     };
     let hex = |c: &&u16| char::from_u32(u32::from(**c)).is_some_and(|c| c.is_ascii_hexdigit());
@@ -462,8 +462,8 @@ impl<'a> Scan<'a> {
             return;
         }
         // A quote or a bracket can close on any line, so only one that looks like
-        // an entry shows that it was forgotten.
-        let entry = || indicator(text, b'-') || keyed(text);
+        // an entry shows that it was forgotten. After a tab it can't be one.
+        let entry = || !blank(text[0]) && (indicator(text, b'-') || keyed(text) || explicit(text));
         let within = |min: u8| column >= min.into() || !entry();
         match self.state.mode {
             Mode::Block(min) | Mode::Text(min) if column >= min.into() => {
@@ -766,7 +766,9 @@ impl<'a> Scan<'a> {
                 self.string(Quoted, n, c == 34)
             } else if before != Scalar && (is(c, b"&!") || c == 63 && stop(1)) {
                 // The node after it is still read.
-                let end = (1..s.len()).find(|&i| stop(i));
+                // A tag in `!<…>` can have commas.
+                let full = s.starts_with(&[33, 60]);
+                let end = (1..s.len()).find(|&i| if full { s[i - 1] == 62 } else { stop(i) });
                 self.take(Unknown, end.unwrap_or(s.len()))
             } else {
                 let end = (1..s.len())

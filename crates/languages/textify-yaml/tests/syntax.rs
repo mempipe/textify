@@ -444,6 +444,7 @@ fn a_mistake_has_a_kind_and_a_range() {
         ("- 'a\n- b\n", "MissingQuote |- b"),
         ("a: ['b, c]\nd: 1\n", "MissingQuote |d: 1"),
         ("a: \"b\n&c d: 1\n", "MissingQuote |&c d: 1"),
+        ("a: \"b\n? c\n: d\n", "MissingQuote |? c"),
         ("a: [b\nc: 1\n", "MissingBracket |c: 1"),
         ("a: [b\n!c d: 1\n", "MissingBracket |!c d: 1"),
         ("a: {b: 1", "MissingBracket a: {b: 1|"),
@@ -518,7 +519,9 @@ fn what_is_not_read_is_not_an_error() {
         "a:\n \tb\nc: 1\n",
         "a: [b\n  'c, d\n  @e]\nf: 1\n",
         "a: 1\n\t# b\nc: 1\n",
+        "a: [!<tag:b,2002:c> \"d ] e\"]\nf: 1\n",
         // js-yaml or saphyr-parser accept these.
+        "a: {\n\t\"b\": 1,\n\t\"c\": 2\n}\nd: \"e\n\tf: g\"\n",
         "a: \"b\"#c\n",
         "--- a: 1\n",
         "a: \"b\nc\"\nd: [e,\nf]\n",
@@ -529,6 +532,14 @@ fn what_is_not_read_is_not_an_error() {
     ] {
         assert_eq!(errors(source), [""; 0], "{source}")
     }
+    // Half of a character is one unit of a wrong escape.
+    let mut half = u("a: \"\\?\"");
+    half[5] = 0xd800;
+    let error = &Document::new(Yaml, &half).diagnostics()[0];
+    assert_eq!(
+        (error.kind, error.range.clone()),
+        (YamlToken::WrongEscape, 4..6)
+    );
     let deep = format!("a: {}\n  }}\nb: 1\n", "[".repeat(12));
     assert_eq!(errors(&deep), [""; 0])
 }
