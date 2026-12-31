@@ -490,6 +490,11 @@ If it passes for you but fails in CI:
 
 [CHANGELOG.md](CHANGELOG.md) lists what is in each version and how to move from 0.4.
 
+## Contributing
+
+Before submitting a pull request, read [how to contribute](CONTRIBUTING.md)
+and the [Textify Contributor License Agreement](CLA.md).
+
 ## License
 
 Copyright (C) 2026 Mempipe Pte. Ltd.
