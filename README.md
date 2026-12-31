@@ -318,6 +318,35 @@ Its [README](crates/extensions/textify-yrs/README.md) has an example, and covers
 
 No other crate depends on Yrs, and neither do the WebAssembly modules. Building only the core doesn't download or compile Yrs. In a checkout, Cargo does need the crates.io index once, because the workspace shares one lockfile.
 
+## YAML errors
+
+`diagnostics()` lists the mistakes in frontmatter, in Markdown and in Mermaid. The language of these tokens is `yaml`. An entry with a mistake doesn't stop the ones below it from being read.
+
+| Kind | What is wrong | Example |
+| --- | --- | --- |
+| `Unquoted` | A plain value that needs quotes | `title: Launch: the plan`, `owner: @ana` |
+| `Unexpected` | Text after a value that has ended, a line that fits nowhere, or the wrong closing bracket | `title: "Launch" plan`, `tags: [a, b}` |
+| `WrongEscape` | An escape that doesn't exist | `path: "C:\work"` |
+| `WrongIndent` | An entry at a column where none can be, or a tab as indentation | `b: 2` indented below `a: 1` |
+| `MissingQuote` | A quote that is never closed | `title: "Launch` |
+| `MissingBracket` | A bracket that is never closed | `tags: [a, b` |
+| `MissingColon` | A line that is neither an entry nor part of a value | `just text` between two entries |
+
+- **The last three have no width.** `MissingColon` is at the end of the text that lacks it, or before the next line if only that line shows it. The other two are before the line that shows the mistake: the next one that looks like an entry and is indented too little, or the end of the YAML.
+- **Two kinds of text are reported though some of the three parsers accept them**, because Textify reads a line without the ones below it:
+  - Text in quotes or brackets that goes on with a line that looks like an entry and is indented too little. YAML doesn't allow it. `js-yaml` often accepts it, and so does Mermaid, which uses `js-yaml`. In a list, `saphyr-parser` can accept it too.
+  - A key whose `:` is on the next line. `yaml` accepts it.
+
+These mistakes are not reported, though other parsers reject the text:
+
+- a comma that is missing between items in brackets, or one too many, and a second `: ` in one item, such as `{a: b: c}`
+- the same key twice
+- an alias without its anchor, or a `*`, `&` or `!` without a name
+- a `?`, `:` or `%` line where none can be
+- an entry at a wrong column past the 15th, or below text that is `Unknown`
+- a missing or wrong closing bracket, or text after the last one, when more than 7 brackets were open at the end of a line
+- a tab in front of the first entry
+
 ## Language limitations
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most edits stay local, even at the error itself. Some parse the whole document again, such as typing a quote that no later quote or line break ends, or a `[` in a JSON Lines record. The [spec](docs/pipelines/00008-local-damage-edits/spec.md#what-still-parses-the-whole-document) lists them. JSON Lines is read record by record, though each missing comma is an error. A closing bracket that doesn't fit is usually an error of its own. Text after the outermost value is an error too, but it keeps its syntax.
@@ -325,12 +354,11 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Without a line that closes it, there is no frontmatter, and the first `---` is a `Rule`.
 - **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.
-  - It reads block mappings and sequences, comments, `---` and `...`, block scalars (`|` and `>`), and plain and quoted scalars that end on their line.
+  - It reads block mappings and sequences, comments, `---` and `...`, block scalars (`|` and `>`), and plain and quoted scalars.
   - A flow collection such as `{a: [1, 2]}` is split into tokens, with no tree inside it.
-  - Anchors, aliases, tags, `?` keys, directives and lines indented with a tab are kept as unknown text. So is a quoted scalar that doesn't end on its line. Nothing is reported as an error yet.
-  - A plain scalar that continues on the next line isn't joined to its first line. A continuation that starts with `-`, `[`, `{`, `|` or `>` is read as that construct, not as text.
-  - A block scalar takes every line indented more than its key. Its indentation indicator isn't used. So a comment below it that is indented less than its text, but more than its key, is read as part of it.
-  - A block scalar or a flow collection that starts on the line below its key continues on lines indented at least as far as that line. YAML also accepts less, down to one more than the key.
+  - A scalar that continues on the next line has a token on each line. They aren't joined.
+  - Anchors, aliases, tags, `?` keys, directives and lines indented with a tab are `Unknown` text, and so is a line with a carriage return that no line feed follows. `Unknown` isn't an error, though the tab before it can be one. What is nested below a `?` key or such a line is `Unknown` too.
+  - It reports a mistake only if `saphyr-parser`, `js-yaml` and `yaml` all reject the text. [YAML errors](#yaml-errors) lists what it reports, the two exceptions and what it misses.
   - Values stay text. Textify doesn't decide that `true` is a boolean, and it doesn't process escapes.
   - One line is one node. In `- key: value`, the entries on the lines below are children of the `-` line, though YAML makes them siblings of `key`.
   - `---` and `...` each open a branch. Lines after a `...` are under it until the next marker.

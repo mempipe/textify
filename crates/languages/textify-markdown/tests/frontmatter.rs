@@ -212,15 +212,17 @@ fn every_kind_has_its_place_in_the_table() {
     let mermaid = textify_mermaid::MermaidToken::ALL.len();
     #[cfg(not(feature = "mermaid"))]
     let mermaid = 0;
-    let yaml = 16 * usize::from(cfg!(feature = "yaml"));
+    let yaml = 23 * usize::from(cfg!(feature = "yaml"));
     assert_eq!(MarkdownToken::ALL.len(), 32 + mermaid + yaml);
 }
 #[cfg(feature = "yaml")]
 #[test]
 fn frontmatter_reports_the_errors_yaml_reports() {
+    use textify_syntax::TokenKind;
     use textify_yaml::Yaml;
+    // One of each error. The last isn't closed when the frontmatter is.
     let yaml =
-        "title: Plan\nconfig:\n  theme: dark # note\n  list: [a, {b: c}]\n  text: |\n    x\n";
+        "title: \"Plan\" b\na: x: y\nb: @c\nc: \"\\q\"\n  d: 1\nname\ne: [a\nf: [a, \"b\n  c\n";
     let alone: Vec<_> = Document::new(Yaml, &u(yaml))
         .diagnostics()
         .into_iter()
@@ -237,4 +239,33 @@ fn frontmatter_reports_the_errors_yaml_reports() {
         .map(|d| (d.kind, d.range))
         .collect();
     assert_eq!(hosted, alone);
+    let mut found: Vec<_> = hosted.iter().map(|(k, _)| k.id()).collect();
+    found.sort();
+    found.dedup();
+    assert_eq!(found.len(), 7, "{hosted:?}");
+}
+#[cfg(feature = "yaml")]
+#[test]
+fn a_mistake_stays_in_the_frontmatter() {
+    let body = "# Heading\n\"text\n[a\n```\ncode\n```\n";
+    let below = kinds(body);
+    for yaml in [
+        "a: \"b",
+        "a: [b",
+        "a: {b: \"c",
+        "a: b: c",
+        "  a: 1\nb: @",
+        "a: 'b\n\n  c",
+    ] {
+        let source = format!("---\n{yaml}\n---\n{body}");
+        let kinds = kinds(&source);
+        let close = yaml.lines().count() + 1;
+        assert_eq!(kinds[close], Delimiter, "{yaml:?}");
+        assert_eq!(kinds[close + 1..], below, "{yaml:?}");
+        let errors = Document::new(Markdown, &u(&source)).diagnostics();
+        assert!(!errors.is_empty(), "{yaml:?}");
+        for e in errors {
+            assert!(e.range.end <= source.find("---\n#").unwrap(), "{yaml:?}")
+        }
+    }
 }

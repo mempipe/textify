@@ -1,0 +1,153 @@
+0..3 markdown.Dashes < markdown.Delimiter < markdown.Document
+3..4 markdown.Eol < markdown.Delimiter < markdown.Document
+4..9 yaml.Key < yaml.Entry < markdown.Document
+9..10 yaml.Colon < yaml.Entry < markdown.Document
+10..11 yaml.Space < yaml.Entry < markdown.Document
+11..27 yaml.Unquoted < yaml.Entry < markdown.Document
+27..28 yaml.Eol < yaml.Entry < markdown.Document
+28..32 yaml.Key < yaml.Entry < markdown.Document
+32..33 yaml.Colon < yaml.Entry < markdown.Document
+33..34 yaml.Space < yaml.Entry < markdown.Document
+34..42 yaml.Quoted < yaml.Entry < markdown.Document
+42..43 yaml.Space < yaml.Entry < markdown.Document
+43..47 yaml.Unexpected < yaml.Entry < markdown.Document
+47..48 yaml.Eol < yaml.Entry < markdown.Document
+48..52 yaml.Key < yaml.Entry < markdown.Document
+52..53 yaml.Colon < yaml.Entry < markdown.Document
+53..54 yaml.Space < yaml.Entry < markdown.Document
+54..57 yaml.Quoted < yaml.Entry < markdown.Document
+57..59 yaml.WrongEscape < yaml.Entry < markdown.Document
+59..63 yaml.Quoted < yaml.Entry < markdown.Document
+63..64 yaml.Eol < yaml.Entry < markdown.Document
+64..69 yaml.Key < yaml.Entry < markdown.Document
+69..70 yaml.Colon < yaml.Entry < markdown.Document
+70..71 yaml.Space < yaml.Entry < markdown.Document
+71..75 yaml.Unquoted < yaml.Entry < markdown.Document
+75..76 yaml.Eol < yaml.Entry < markdown.Document
+76..78 yaml.WrongIndent < yaml.Entry < markdown.Document
+78..82 yaml.Key < yaml.Entry < markdown.Document
+82..83 yaml.Colon < yaml.Entry < markdown.Document
+83..84 yaml.Space < yaml.Entry < markdown.Document
+84..85 yaml.Scalar < yaml.Entry < markdown.Document
+85..86 yaml.Eol < yaml.Entry < markdown.Document
+86..95 yaml.Scalar < yaml.Value < markdown.Document
+95..95 yaml.MissingColon
+95..96 yaml.Eol < yaml.Value < markdown.Document
+96..100 yaml.Key < yaml.Entry < markdown.Document
+100..101 yaml.Colon < yaml.Entry < markdown.Document
+101..102 yaml.Space < yaml.Entry < markdown.Document
+102..103 yaml.Open < yaml.Entry < markdown.Document
+103..104 yaml.Scalar < yaml.Entry < markdown.Document
+104..105 yaml.Comma < yaml.Entry < markdown.Document
+105..106 yaml.Space < yaml.Entry < markdown.Document
+106..107 yaml.Scalar < yaml.Entry < markdown.Document
+107..108 yaml.Unexpected < yaml.Entry < markdown.Document
+108..109 yaml.Eol < yaml.Entry < markdown.Document
+109..114 yaml.Key < yaml.Entry < markdown.Document
+114..115 yaml.Colon < yaml.Entry < markdown.Document
+115..116 yaml.Space < yaml.Entry < markdown.Document
+116..123 yaml.Quoted < yaml.Entry < markdown.Document
+123..124 yaml.Eol < yaml.Entry < markdown.Document
+124..124 yaml.MissingQuote
+124..131 yaml.Key < yaml.Entry < markdown.Document
+131..132 yaml.Colon < yaml.Entry < markdown.Document
+132..133 yaml.Space < yaml.Entry < markdown.Document
+133..134 yaml.Open < yaml.Entry < markdown.Document
+134..135 yaml.Scalar < yaml.Entry < markdown.Document
+135..136 yaml.Comma < yaml.Entry < markdown.Document
+136..137 yaml.Space < yaml.Entry < markdown.Document
+137..138 yaml.Scalar < yaml.Entry < markdown.Document
+138..139 yaml.Eol < yaml.Entry < markdown.Document
+139..139 yaml.MissingBracket
+139..143 yaml.Key < yaml.Entry < markdown.Document
+143..144 yaml.Colon < yaml.Entry < markdown.Document
+144..145 yaml.Space < yaml.Entry < markdown.Document
+145..146 yaml.Open < yaml.Entry < markdown.Document
+146..151 yaml.Scalar < yaml.Entry < markdown.Document
+151..152 yaml.Close < yaml.Entry < markdown.Document
+152..153 yaml.Space < yaml.Entry < markdown.Document
+153..157 yaml.Unexpected < yaml.Entry < markdown.Document
+157..158 yaml.Eol < yaml.Entry < markdown.Document
+158..162 yaml.Key < yaml.Entry < markdown.Document
+162..163 yaml.Colon < yaml.Entry < markdown.Document
+163..164 yaml.Space < yaml.Entry < markdown.Document
+164..168 yaml.Quoted < yaml.Entry < markdown.Document
+168..169 yaml.Eol < yaml.Entry < markdown.Document
+169..170 yaml.Eol < yaml.Trivia < markdown.Document
+170..172 yaml.Indent < yaml.Value < markdown.Document
+172..176 yaml.Quoted < yaml.Value < markdown.Document
+176..177 yaml.Space < yaml.Value < markdown.Document
+177..183 yaml.Comment < yaml.Value < markdown.Document
+183..184 yaml.Eol < yaml.Value < markdown.Document
+184..188 yaml.Key < yaml.Entry < markdown.Document
+188..189 yaml.Colon < yaml.Entry < markdown.Document
+189..190 yaml.Space < yaml.Entry < markdown.Document
+190..192 yaml.Unknown < yaml.Entry < markdown.Document
+192..193 yaml.Space < yaml.Entry < markdown.Document
+193..195 yaml.Unknown < yaml.Entry < markdown.Document
+195..196 yaml.Space < yaml.Entry < markdown.Document
+196..197 yaml.Open < yaml.Entry < markdown.Document
+197..198 yaml.Space < yaml.Entry < markdown.Document
+198..199 yaml.Unknown < yaml.Entry < markdown.Document
+199..200 yaml.Space < yaml.Entry < markdown.Document
+200..201 yaml.Scalar < yaml.Entry < markdown.Document
+201..202 yaml.Space < yaml.Entry < markdown.Document
+202..203 yaml.Colon < yaml.Entry < markdown.Document
+203..204 yaml.Space < yaml.Entry < markdown.Document
+204..206 yaml.Unknown < yaml.Entry < markdown.Document
+206..207 yaml.Space < yaml.Entry < markdown.Document
+207..208 yaml.Close < yaml.Entry < markdown.Document
+208..209 yaml.Eol < yaml.Entry < markdown.Document
+209..213 yaml.Key < yaml.Entry < markdown.Document
+213..214 yaml.Colon < yaml.Entry < markdown.Document
+214..215 yaml.Space < yaml.Entry < markdown.Document
+215..220 yaml.Quoted < yaml.Entry < markdown.Document
+220..221 yaml.Eol < yaml.Entry < markdown.Document
+221..221 yaml.MissingQuote
+221..224 markdown.Dashes < markdown.Delimiter < markdown.Document
+224..225 markdown.Eol < markdown.Delimiter < markdown.Document
+225..226 markdown.Hashes < markdown.Heading < markdown.Branch < markdown.Document
+226..227 markdown.Indent < markdown.Heading < markdown.Branch < markdown.Document
+227..231 markdown.Text < markdown.Heading < markdown.Branch < markdown.Document
+231..232 markdown.Eol < markdown.Heading < markdown.Branch < markdown.Document
+232..235 markdown.CodeFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+235..242 markdown.Info < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+242..243 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+243..246 mermaid.Dashes < mermaid.Delimiter < markdown.Branch < markdown.Branch < markdown.Document
+246..247 mermaid.Eol < mermaid.Delimiter < markdown.Branch < markdown.Branch < markdown.Document
+247..252 yaml.Key < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+252..253 yaml.Colon < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+253..254 yaml.Space < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+254..258 yaml.Unquoted < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+258..259 yaml.Eol < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+259..260 yaml.Key < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+260..261 yaml.Colon < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+261..262 yaml.Space < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+262..264 yaml.Quoted < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+264..265 yaml.Eol < yaml.Entry < markdown.Branch < markdown.Branch < markdown.Document
+265..265 yaml.MissingQuote
+265..268 mermaid.Dashes < mermaid.Delimiter < markdown.Branch < markdown.Branch < markdown.Document
+268..269 mermaid.Eol < mermaid.Delimiter < markdown.Branch < markdown.Branch < markdown.Document
+269..276 mermaid.Header < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
+276..277 mermaid.Eol < mermaid.Header < markdown.Branch < markdown.Branch < markdown.Document
+277..279 mermaid.Indent < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+279..283 mermaid.Label < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+283..284 mermaid.Eol < mermaid.Item < markdown.Branch < markdown.Branch < markdown.Branch < markdown.Document
+284..287 markdown.EndFence < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+287..288 markdown.Eol < markdown.Fence < markdown.Branch < markdown.Branch < markdown.Document
+288..292 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+292..293 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
+errors
+11..27 yaml.Unquoted
+43..47 yaml.Unexpected
+57..59 yaml.WrongEscape
+71..75 yaml.Unquoted
+76..78 yaml.WrongIndent
+95..95 yaml.MissingColon
+107..108 yaml.Unexpected
+124..124 yaml.MissingQuote
+139..139 yaml.MissingBracket
+153..157 yaml.Unexpected
+221..221 yaml.MissingQuote
+254..258 yaml.Unquoted
+265..265 yaml.MissingQuote

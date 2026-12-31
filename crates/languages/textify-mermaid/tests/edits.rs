@@ -47,6 +47,7 @@ fn replace(
 }
 
 const SOURCES: &[&str] = &[
+    "---\na: x: y\nb: \"c\n  \\q d\ne: [f,\n  'g\n h: @i\n---\nmindmap\n  root\n",
     "mindmap\nroot\n  ::icon()a[\"\"\"<b\n title=\"(ok)\nnext\">Docs</b>\"] %% hi\n    b\n",
     "mindmap\nroot\n  a[\"`two\nlines`\"]\n  ::icon(x\n)\n  b[]\n",
     "---\ntitle: Plan\nconfig:\n  theme: dark\n---\nmindmap\n  root((Plan))\n    a[A]\n    b\n",
@@ -97,6 +98,8 @@ const PIECES: &[&str] = &[
     "%%{",
     "}%%",
     "\"",
+    "'",
+    "\\",
     "\t",
     "x",
     "é",

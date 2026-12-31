@@ -28,6 +28,7 @@ fn verify(d: &Document<Yaml>, source: &[u16]) {
         assert_eq!((x.before(), x.after()), (y.before(), y.after()));
         text.extend_from_slice(&x.source)
     }
+    assert_eq!(d.diagnostics(), fresh.diagnostics());
     assert_eq!(text, source);
     same_tree(d.green(), fresh.green())
 }
@@ -48,12 +49,15 @@ const SOURCES: &[&str] = &[
     "key: |\n  text\n\n   more\n  # text\nnext: >-\n  folded\nlast: 1\n",
     "key: [a,\n  b, {c: 1},\n# note\n  \"d\"]\nmap: {\n  k: 'v'\n}\nnext: 1\n",
     "---\na: \"q\"\n--- |\n text\n...\n- &x b\n- *x\n",
+    "a: \"b\n  c\" d\ne: ['f\n  g', h}\ni: \"j\nk: |2\n   l\n # m\nn: \"\\w\"\n",
+    "a:\n    b: 1\n  c: 2\n- d\ne: f: g\nh\n\ti: 1\n? j\n: k\nl: @m\n",
     "a:\r\n  - b: |\r\n      t\r\n    c: [1,\r\n      2]\r\n\td: 1\r\n? e\r\n",
 ];
 /// Characters that open, close or move a construct.
 const PIECES: &[&str] = &[
     " ", "\n", "\r\n", ":", ": ", "- ", "#", " #", "\"", "'", "[", "]", "{", "}", ",", "|", ">",
-    "-", ".", "&", "*", "!", "?", "\t", "x", "é", "\u{feff}", "  ", "a: |\n", "---\n",
+    "-", ".", "&", "*", "!", "?", "\t", "x", "é", "\u{feff}", "  ", "a: |\n", "---\n", "\\", "@",
+    "\r",
 ];
 
 #[test]
@@ -135,8 +139,9 @@ fn an_edit_parses_the_lines_it_affects() {
     let d = replace(&d, &mut text, 5..5, &u(" \"open"));
     let next = replace(&d, &mut text.clone(), value + 6..value + 7, &u("22"));
     assert_eq!(next.rebuilt, 1);
+    // The next entry shows that the quote was forgotten, and ends it.
     let next = replace(&d, &mut text.clone(), value + 6..value + 7, &u("\"2"));
-    assert_eq!(next.rebuilt, 1);
+    assert_eq!(next.rebuilt, 2);
     // Opening a block scalar or a flow collection parses the lines it covers.
     let end = at + 6 + "k1000:".len();
     for open in [" |", " ["] {

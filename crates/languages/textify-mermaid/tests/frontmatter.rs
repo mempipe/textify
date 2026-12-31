@@ -197,15 +197,17 @@ fn every_kind_has_its_place_in_the_table() {
     assert_eq!(MermaidToken::Dashes.id(), 10);
     assert_eq!(
         MermaidToken::ALL.len(),
-        43 + 16 * usize::from(cfg!(feature = "yaml"))
+        43 + 23 * usize::from(cfg!(feature = "yaml"))
     );
 }
 #[cfg(feature = "yaml")]
 #[test]
 fn frontmatter_reports_the_errors_yaml_reports() {
+    use textify_syntax::TokenKind;
     use textify_yaml::Yaml;
+    // One of each error. The last isn't closed when the frontmatter is.
     let yaml =
-        "title: Plan\nconfig:\n  theme: dark # note\n  list: [a, {b: c}]\n  text: |\n    x\n";
+        "title: \"Plan\" b\na: x: y\nb: @c\nc: \"\\q\"\n  d: 1\nname\ne: [a\nf: [a, \"b\n  c\n";
     let alone: Vec<_> = Document::new(Yaml, &u(yaml))
         .diagnostics()
         .into_iter()
@@ -222,10 +224,42 @@ fn frontmatter_reports_the_errors_yaml_reports() {
         .map(|d| (d.kind, d.range))
         .collect();
     assert_eq!(hosted, alone);
+    let mut found: Vec<_> = hosted.iter().map(|(k, _)| k.id()).collect();
+    found.sort();
+    found.dedup();
+    assert_eq!(found.len(), 7, "{hosted:?}");
 }
 
 #[test]
 fn a_lone_carriage_return_can_hide_a_closing_delimiter() {
     let d = doc("---\ntitle: ok\n---\rmindmap\nroot");
     assert!(d.diagnostics().is_empty());
+}
+#[cfg(feature = "yaml")]
+#[test]
+fn a_mistake_stays_in_the_frontmatter() {
+    let body = "mindmap\n  root\n    a[A]\n";
+    let below = kinds(body);
+    for yaml in [
+        "a: \"b",
+        "a: [b",
+        "a: {b: \"c",
+        "a: b: c",
+        "  a: 1\nb: @",
+        "a: 'b\n\n  c",
+    ] {
+        let source = format!("---\n{yaml}\n---\n{body}");
+        let kinds = kinds(&source);
+        let close = yaml.lines().count() + 1;
+        assert_eq!(kinds[close], Delimiter, "{yaml:?}");
+        assert_eq!(kinds[close + 1..], below, "{yaml:?}");
+        let errors = doc(&source).diagnostics();
+        assert!(!errors.is_empty(), "{yaml:?}");
+        for e in errors {
+            assert!(
+                e.range.end <= source.find("---\nmindmap").unwrap(),
+                "{yaml:?}"
+            )
+        }
+    }
 }

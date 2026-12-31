@@ -241,13 +241,13 @@ pub enum MermaidSyntax {
 }
 /// Where the YAML of frontmatter is.
 #[cfg(feature = "yaml")]
-pub type Front = textify_yaml::Mode;
+pub type Front = textify_yaml::State;
 #[cfg(not(feature = "yaml"))]
 pub type Front = ();
 // Not `Front::default()`: clippy rejects a unit value passed to a function,
 // which is what that is without YAML.
 #[cfg(feature = "yaml")]
-const OPENED: LexerState = LexerState::Front(textify_yaml::Mode::Plain);
+const OPENED: LexerState = LexerState::Front(textify_yaml::State::START);
 #[cfg(not(feature = "yaml"))]
 const OPENED: LexerState = LexerState::Front(());
 
@@ -579,6 +579,12 @@ impl Mermaid {
         let mut hidden = false;
         let mode = match *state {
             Start | Front(_) if delimiter(line) => {
+                #[cfg(feature = "yaml")]
+                if let Front(yaml) = state
+                    && let Some(kind) = textify_yaml::Yaml.end(yaml)
+                {
+                    emit(Yaml(kind), 0)
+                }
                 *state = if *state == Start {
                     OPENED
                 } else {
@@ -779,6 +785,9 @@ impl Mermaid {
         self,
         tokens: impl Iterator<Item = Token<MermaidToken>>,
     ) -> Syntax<MermaidSyntax> {
+        // What the frontmatter is missing can come before the line that closes it.
+        #[cfg(feature = "yaml")]
+        let tokens = tokens.skip_while(|t| t.width == 0 && matches!(t.kind, Yaml(_)));
         let mut tokens = tokens.peekable();
         #[cfg(feature = "yaml")]
         if let Some(Yaml(_)) = tokens.peek().map(|t| t.kind) {

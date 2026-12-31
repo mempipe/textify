@@ -72,10 +72,8 @@ fn rows(group: &Green<Yaml>, from: usize) -> Vec<Row> {
                 _ => unreachable!(),
             })
             .collect();
-        let indent = match tokens.first() {
-            Some((YamlToken::Indent, s)) => s.len(),
-            _ => 0,
-        };
+        let indent = tokens.iter().find(|t| t.0 == YamlToken::Indent);
+        let indent = indent.map_or(0, |t| t.1.len());
         Row {
             kind,
             indent,
@@ -97,7 +95,7 @@ fn significant(tokens: &[Piece]) -> Vec<&Piece> {
     use YamlToken::*;
     tokens
         .iter()
-        .filter(|t| !matches!(t.0, Indent | Space | Comment | Eol))
+        .filter(|t| !matches!(t.0, Indent | Space | Comment | Eol) && t.1 != "\u{feff}")
         .collect()
 }
 fn unquote(s: &str) -> String {
@@ -108,17 +106,19 @@ fn unquote(s: &str) -> String {
         inner.replace("\\\"", "\"")
     }
 }
-/// The text of a block scalar, for the simple cases the fixtures use: no
-/// indentation indicator, and folded lines that only join.
+/// The text of a block scalar, for the simple cases the fixtures use: folded lines
+/// that only join, and an indentation indicator only at the top.
 fn block(header: &str, lines: &[Row]) -> String {
     let mut lines: Vec<&str> = lines.iter().map(|r| r.text.trim_end()).collect();
     while !header.contains('+') && lines.last() == Some(&"") {
         lines.pop();
     }
-    let indent = lines
-        .iter()
-        .find(|l| !l.is_empty())
-        .map_or(0, |l| l.len() - l.trim_start().len());
+    let first = lines.iter().find(|l| !l.is_empty());
+    let digit = header.chars().find_map(|c| c.to_digit(10));
+    let indent = match digit {
+        Some(digit) => digit as usize,
+        None => first.map_or(0, |l| l.len() - l.trim_start().len()),
+    };
     let lines: Vec<&str> = lines
         .iter()
         .map(|l| l.get(indent..).unwrap_or(""))
@@ -139,7 +139,13 @@ fn flow(tokens: &mut std::iter::Peekable<std::vec::IntoIter<&Piece>>) -> Node {
     };
     match (next.0, next.1.as_str()) {
         (Scalar, text) => Node::Scalar(text.into()),
-        (Quoted, text) => Node::Scalar(unquote(text)),
+        (Quoted, text) => {
+            let mut text = text.to_owned();
+            while let Some(more) = tokens.next_if(|t| t.0 == Quoted) {
+                text = text + " " + &more.1
+            }
+            Node::Scalar(unquote(&text))
+        }
         (Open, "[") => {
             let mut items = vec![];
             while !closed(tokens) {
@@ -173,9 +179,18 @@ fn value(tokens: &[&Piece], inside: &[Row]) -> Node {
     let Some(first) = tokens.first() else {
         return collection(inside);
     };
+    // The lines of a scalar join with a space, in the cases the fixtures use.
+    let joined = || {
+        let more = inside.iter().flat_map(|row| significant(&row.tokens));
+        let all: Vec<&str> = std::iter::once(*first)
+            .chain(more)
+            .map(|t| t.1.trim())
+            .collect();
+        all.join(" ")
+    };
     match first.0 {
-        Scalar => Node::Scalar(first.1.clone()),
-        Quoted => Node::Scalar(unquote(&first.1)),
+        Scalar => Node::Scalar(joined()),
+        Quoted => Node::Scalar(unquote(&joined())),
         Block => Node::Scalar(block(&first.1, inside)),
         Open => {
             let rest = inside.iter().flat_map(|row| significant(&row.tokens));
@@ -224,6 +239,11 @@ fn item(row: &Row) -> Node {
     Node::Map(pairs)
 }
 fn collection(rows: &[Row]) -> Node {
+    if let Some(at) = rows.iter().position(|r| r.kind != YamlSyntax::Trivia)
+        && rows[at].kind == YamlSyntax::Value
+    {
+        return value(&significant(&rows[at].tokens), &rows[at + 1..]);
+    }
     let rows: Vec<&Row> = rows
         .iter()
         .filter(|r| r.kind != YamlSyntax::Trivia)
@@ -232,10 +252,6 @@ fn collection(rows: &[Row]) -> Node {
         None => Node::Null,
         Some(YamlSyntax::Entry) => Node::Map(rows.iter().map(|r| entry(r)).collect()),
         Some(YamlSyntax::Item) => Node::Seq(rows.iter().map(|r| item(r)).collect()),
-        Some(YamlSyntax::Value) => {
-            let tokens: Vec<&Piece> = rows.iter().flat_map(|r| significant(&r.tokens)).collect();
-            value(&tokens, &[])
-        }
         other => panic!("{other:?}"),
     }
 }
@@ -285,11 +301,72 @@ const FIXTURES: &[&str] = &[
     "a:\n-  c: 1\n   d: 2\nb:\tx\n",
     "key:\n  [a,\n  b]\nnext: {\"a\" :1, 'b' : [2]}\n",
     "[a,\nb]\n",
+    "a: first\n  - second\nb: c\n  [d\n  | e\nf:\n  g\n  > h\n",
+    "a: |2\n   text\n # comment\nb: >1\n  c\n",
+    "a: |\n    text\n  # comment\nb: 1\n",
+    "a:\n    |\n  text\nb:\n    [c,\n  d]\ne:\n    >-\n  f\n",
+    "    [a,\n  b\n ]\n",
+    "\u{feff}  a: 1\n  b: 2\n",
+    "\u{feff}# a\nb: 1\n",
+    "a: \"b\n  c: d\"\ne: 'f\n  ''g'\nh: ['i\n  j', k]\n",
 ];
 
 #[test]
 fn structure_matches_the_reference() {
     for source in FIXTURES {
-        assert_eq!(read(source), reference(source), "{source}")
+        assert_eq!(read(source), reference(source), "{source}");
+        assert_eq!(errors(source), [], "{source}")
     }
+}
+fn errors(source: &str) -> Vec<YamlToken> {
+    let units: Vec<u16> = source.encode_utf16().collect();
+    let errors = Document::new(Yaml, &units).diagnostics();
+    errors.into_iter().map(|e| e.kind).collect()
+}
+/// A false error is worse than a missed one: something that trusts it would break
+/// a file that was right.
+#[test]
+fn an_error_is_one_for_the_reference_too() {
+    // Without a tab, which the reference allows in a few places that YAML doesn't.
+    const PIECES: &[&str] = &[
+        "\"", "'", "[", "]", "{", "}", ":", ": ", " ", "  ", "- ", "\n", "\n  ", "#", " #", ",",
+        "@", "`", "|", ">", "\\", "&a ", "*", "%", "!", "? ", "x",
+    ];
+    // The fixtures have nothing that Textify doesn't read.
+    const UNREAD: &str = "a: [&b \"c ] d\", !!str 'e, }']\n&f g: {&h 'i: }': *b}\n";
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut random = |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % below as u64) as usize
+    };
+    let mut found = 0;
+    for _ in 0..40_000 {
+        let mut source: Vec<char> = FIXTURES
+            .get(random(FIXTURES.len() + 1))
+            .unwrap_or(&UNREAD)
+            .chars()
+            .collect();
+        for _ in 0..=random(3) {
+            let at = random(source.len() + 1);
+            let end = (at + random(3)).min(source.len());
+            source.splice(at..end, PIECES[random(PIECES.len())].chars());
+        }
+        let source: String = source.into_iter().collect();
+        let errors = errors(&source);
+        // A line that looks like an entry ends an open quote or bracket. The
+        // reference sometimes goes on, and finds the end further down.
+        let forgotten =
+            |k: &YamlToken| matches!(k, YamlToken::MissingQuote | YamlToken::MissingBracket);
+        if !errors.is_empty() && !errors.iter().any(forgotten) {
+            found += 1;
+            let mut events = Parser::new_from_str(&source);
+            assert!(
+                events.any(|event| event.is_err()),
+                "{source:?} has no {errors:?}"
+            )
+        }
+    }
+    assert!(found > 10_000, "{found}")
 }

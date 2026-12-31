@@ -9,7 +9,7 @@ const load=name=>new WebAssembly.Module(readFileSync(new URL(import.meta.resolve
 const module=load('editor')
 const samples=new URL('../../../crates/adapters/textify-session/tests/syntax/',import.meta.url)
 const languages={'gantt.mmd':'mermaid','mindmap.mmd':'mermaid','frontmatter.mmd':'mermaid','sequence.mmd':'mermaid',
-  'notes.md':'markdown','broken.json':'json','invalid.json':'json'}
+  'mistakes.mmd':'mermaid','notes.md':'markdown','mistakes.md':'markdown','broken.json':'json','invalid.json':'json'}
 const read=file=>readFileSync(new URL(file,samples),'utf8')
 const name=e=>`${e.language}.${e.kind}`
 
@@ -23,9 +23,12 @@ test('the answers match Rust',()=>{
     })
     const errors=doc.diagnostics()
     // An error is one of the tokens, without its language.
-    const tokens=doc.tokens().map(({from,to,kind})=>({from,to,kind}))
-    for(const e of errors)assert(tokens.some(t=>t.from===e.from&&t.to===e.to&&t.kind===e.kind))
-    const named=errors.map(e=>`${e.from}..${e.to} ${language==='json'?'json':'mermaid'}.${e.kind}`)
+    const tokens=doc.tokens()
+    const named=errors.map(e=>{
+      const token=tokens.find(t=>t.from===e.from&&t.to===e.to&&t.kind===e.kind)
+      assert(token)
+      return `${e.from}..${e.to} ${name(token)}`
+    })
     assert.equal([...lines,'errors',...named,''].join('\n'),read(file+'.txt'),file)
     // The tree gives the same tokens, and what is around each. Two diagrams
     // never close something, and the error for that isn't in the tree.
