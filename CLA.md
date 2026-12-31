@@ -8,8 +8,9 @@ that organization.
 
 ## Work covered
 
-You accept this agreement by posting the applicable [acceptance statement](CONTRIBUTING.md#acceptance)
-from your GitHub account on a pull request to
+To accept, the individual or the organization's authorized representative
+posts the applicable [acceptance statement](CONTRIBUTING.md#acceptance)
+from their own GitHub account on a pull request to
 [mempipe/textify](https://github.com/mempipe/textify).
 
 Your contribution is the original work you authorize for inclusion in
@@ -49,8 +50,7 @@ These grants are in addition to the rights you give the public under
 ## Authority and third-party material
 
 You confirm that you have the right to make these grants, including any
-permission required from an employer or client. If you sign for an
-organization, you confirm that you can bind it to this agreement.
+permission required from an employer or client.
 
 You agree to identify third-party material, its source and its license in
 the pull request and to preserve applicable notices. If you learn that you
