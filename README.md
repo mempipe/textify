@@ -196,6 +196,7 @@ console.log(JSON.stringify(topics(openEditor(module, text, 'mermaid').tree())))
 ```
 
 - **Read it again after an edit.** It takes about 0.1 ms for a mindmap of 100 topics, and 1 to 5 ms for 100,000 units. A screen of a long note takes less than 1 ms.
+- **Ask once for each visible range, not for each line.** Markdown reads a whole paragraph for any part of it, in `tree` and in `tokens`, because a mark can pair with one many lines away. In Rust on an Apple M4 Pro, the tree of 12 lines in a 500-line paragraph takes 0.08 ms in one call, and 0.9 ms in 12. To draw one line from the tree, keep what overlaps it or touches it. That is the same as asking for the tree of the line alone.
 - **A fence is one branch**, up to its closing line. A diagram inside it has the same branches as in a file of its own.
 - **Frontmatter has no branches.** Its lines are all directly under the document, or under the fence of its diagram.
 - **At the end of the text, an error for what a diagram never closes isn't in the tree**, such as a quoted label without its last quote. `diagnostics()` has it.
