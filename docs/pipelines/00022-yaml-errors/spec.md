@@ -13,8 +13,6 @@ bracket before it, and reads the line as an entry. The mistakes below it are sti
 
 ### D2 — Seven kinds of error
 
-Proposed: awaiting operator approval.
-
 Four have text: `Unexpected`, `Unquoted`, `WrongEscape` and `WrongIndent`. Three are places
 where something is missing: `MissingQuote`, `MissingBracket` and `MissingColon`. The
 [README](../../../README.md#yaml-errors) says what each is for.
@@ -29,12 +27,10 @@ where something is missing: `MissingQuote`, `MissingBracket` and `MissingColon`.
 
 ### D3 — Each line remembers which columns are open
 
-Proposed: awaiting operator approval.
-
 The state between lines is seven bytes: four for the open columns, and three for what the last
 line was in the middle of. A column up to the 15th has two bits, for names and for dashes.
 
-**This costs memory that the intent doesn't allow for.** In WebAssembly each line of Markdown and
+**This costs memory, and the intent asks for none. The operator accepted the cost.** In WebAssembly each line of Markdown and
 Mermaid takes 8 bytes more, also in a note without frontmatter. That is 4 KB for a note of 500
 lines, and 2 to 5% of the whole document. In Rust on a 64-bit computer a line of Markdown is as
 large as before, and one of Mermaid is 8 bytes larger. The numbers are in [the plan](plan.md).
@@ -54,11 +50,9 @@ Textify reports 95.3% with all columns, and 90.9% with one. Neither reports an e
 real files that are valid.
 
 A missed mistake leaves someone with a broken file and no hint. The memory is too little to
-notice. That is why this decision departs from the intent, if the operator agrees.
+notice.
 
 ### D4 — Below what isn't read, nothing is an error until a line that is surely outside it
-
-Proposed: awaiting operator approval.
 
 After a `?` key, an alias used as a key or a line indented with a tab, deeper lines are
 `Unknown` too. Reading starts again at an entry in a column that was open before.
@@ -68,8 +62,6 @@ After a `?` key, an alias used as a key or a line indented with a tab, deeper li
 - A tag or an anchor in front of a value doesn't do this. The value after it is read.
 
 ### D5 — A line without a colon is reported, also when the colon is on the next line
-
-Proposed: awaiting operator approval.
 
 ```yaml
 title: Plan
@@ -85,8 +77,6 @@ second exception to the intent's rule.
 - None of 7,318 real files has this. Of the 100,000 random typos, 25 made it.
 
 ### D6 — The form in the editor reads around a mistake
-
-Proposed: awaiting operator approval.
 
 Frontmatter with a mistake now has other tokens than before, so the Live Preview form had to
 follow. A property with a mistake is shown as it is written and can't be edited in a field. The
