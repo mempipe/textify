@@ -339,6 +339,11 @@ fn properties(s: &[u16]) -> usize {
     n
 }
 
+/// Whether `s` starts with a key, which an anchor or a tag can be before.
+fn keyed(s: &[u16]) -> bool {
+    key(&s[properties(s)..]).is_some()
+}
+
 /// Not generic over where its tokens go, so that every language that embeds
 /// this one shares the same code.
 struct Scan<'a> {
@@ -458,7 +463,7 @@ impl<'a> Scan<'a> {
         }
         // A quote or a bracket can close on any line, so only one that looks like
         // an entry shows that it was forgotten.
-        let entry = || indicator(text, b'-') || key(text).is_some();
+        let entry = || indicator(text, b'-') || keyed(text);
         let within = |min: u8| column >= min.into() || !entry();
         match self.state.mode {
             Mode::Block(min) | Mode::Text(min) if column >= min.into() => {
@@ -514,9 +519,8 @@ impl<'a> Scan<'a> {
         let text = &self.line[column..];
         let open = self.state.open;
         let last = open.last();
-        let skip = properties(text);
         let dash = indicator(text, b'-');
-        let entry = !dash && key(&text[skip..]).is_some();
+        let entry = !dash && keyed(text);
         let at = open.at(column);
         let outside = last.is_some_and(|last| column < last);
         let next = dash && at & SEQUENCE > 0 || entry && at & MAP > 0;
@@ -525,8 +529,10 @@ impl<'a> Scan<'a> {
             return self.unknown();
         }
         if tabs > 0 {
-            // YAML doesn't indent with tabs. After enough spaces they are only space.
-            if last.is_some_and(|last| column <= last) {
+            // YAML doesn't indent with tabs. They are only space in front of a value
+            // that has enough spaces.
+            let done = self.state.mode == Mode::Done;
+            if last.is_some_and(|last| column <= last || done) {
                 self.take(WrongIndent, column + tabs)
             } else {
                 self.take(Indent, column);
@@ -534,8 +540,8 @@ impl<'a> Scan<'a> {
                     // saphyr-parser reads this if it is the only entry.
                     self.state.open.open(0, MAP)
                 }
-                self.state.open.add(UNREAD)
             }
+            self.state.open.add(UNREAD);
             return self.unknown();
         }
         if self.state.mode == Mode::Start && text[0] == 37 {
@@ -758,6 +764,10 @@ impl<'a> Scan<'a> {
                 };
                 last = Quoted;
                 self.string(Quoted, n, c == 34)
+            } else if before != Scalar && (is(c, b"&!") || c == 63 && stop(1)) {
+                // The node after it is still read.
+                let end = (1..s.len()).find(|&i| stop(i));
+                self.take(Unknown, end.unwrap_or(s.len()))
             } else {
                 let end = (1..s.len())
                     .find(|&i| {
@@ -768,7 +778,7 @@ impl<'a> Scan<'a> {
                     .unwrap_or(s.len());
                 let kind = if before == Scalar {
                     Scalar
-                } else if is(c, b"&*!") {
+                } else if c == 42 {
                     Unknown
                 } else if is(c, b"@`%") {
                     Unquoted

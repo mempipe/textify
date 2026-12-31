@@ -321,7 +321,7 @@ fn a_line_is_split_into_its_parts() {
         ),
         (
             "[a b, c:d, &x e]",
-            "Open([) Scalar(a b) Comma(,) Space( ) Scalar(c:d) Comma(,) Space( ) Unknown(&x e) Close(])",
+            "Open([) Scalar(a b) Comma(,) Space( ) Scalar(c:d) Comma(,) Space( ) Unknown(&x) Space( ) Scalar(e) Close(])",
         ),
         ("   \t", "Indent(   ) Space(\t)"),
     ] {
@@ -443,7 +443,9 @@ fn a_mistake_has_a_kind_and_a_range() {
         ("a: 'b\n---\n", "MissingQuote |---"),
         ("- 'a\n- b\n", "MissingQuote |- b"),
         ("a: ['b, c]\nd: 1\n", "MissingQuote |d: 1"),
+        ("a: \"b\n&c d: 1\n", "MissingQuote |&c d: 1"),
         ("a: [b\nc: 1\n", "MissingBracket |c: 1"),
+        ("a: [b\n!c d: 1\n", "MissingBracket |!c d: 1"),
         ("a: {b: 1", "MissingBracket a: {b: 1|"),
         ("a: 1\n    b: 2\n", "WrongIndent     "),
         ("a:\n    b: 1\n  c: 2\n", "WrongIndent   "),
@@ -454,6 +456,10 @@ fn a_mistake_has_a_kind_and_a_range() {
         ("a: b\n  c: d\n", "WrongIndent   "),
         ("a:\n\tb: 1\n", "WrongIndent \t"),
         ("a:\n  b: 1\n \tc: 2\n", "WrongIndent  \t"),
+        ("a: 1\n \tb: 2\nc: 3\n", "WrongIndent  \t"),
+        ("a: [1]\n \tb\n", "WrongIndent  \t"),
+        ("a: 1\n\tb:\n  c: 2\nd: 3\n", "WrongIndent \t"),
+        ("a: [[[[[[[1\n]]]]]]] b\n", "Unexpected b"),
         ("a: 1\nb # c\nd: 2\n", "MissingColon b| # c"),
         ("a: 1\n\"b\"\nd: 2\n", "MissingColon \"b\"|"),
         ("a:b\nc: 1\n", "MissingColon |c: 1"),
@@ -494,6 +500,8 @@ n: 1
 }
 #[test]
 fn what_is_not_read_is_not_an_error() {
+    // More brackets than a line remembers.
+    assert!(errors("a: [[[[[[[[1\n]]]]]]]] b\n").is_empty());
     for source in [
         "a: &b\n  c: 1\nd: *b\ne:\n  <<: *b\n",
         "a: !!str 1\nb: !!map\n  c: 1\n",
@@ -504,6 +512,8 @@ fn what_is_not_read_is_not_an_error() {
         "- [a]: 1\n  b: 2\n- c\n",
         "&a b: 1\n*a : 2\nc: 3\n",
         "- &a b\n- *a : 1\n  c: 2\n",
+        "a: [&b \"c ] d\", !!str 'e, }', &f [g], {&h \"} \": 1}, &i\"j\", ? 'k ]']\nl: 1\n",
+        "a: [&b \"c\n  d ]\"]\ne: 1\n",
         "%YAML 1.2\n---\na: 1\n",
         "a:\n \tb\nc: 1\n",
         "a: [b\n  'c, d\n  @e]\nf: 1\n",

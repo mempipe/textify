@@ -109,6 +109,7 @@ test('a mistake is only shown, and the properties around it can be edited', () =
     expect(read(`a: ${text}\nb: 2`), text).toEqual([['a', 'yaml'], ['b', 'text']])
   for (const text of ['x: y', '@x', '"\\q"', '"x" y', '[x] y', '[x}', '1\n  c: 2', '|\n  x\n y'])
     expect(read(`a: ${text}\nb: 2`), text).toEqual([['a', 'yaml'], ['b', 'text']])
+  expect(read('a: "One\n&two b: 2')).toEqual([['a', 'yaml'], ['b', 'text']])
   // A quoted text can go on, so this is no mistake.
   expect(read('a: "One\n  b: 1"\nb: 2')).toEqual([['a', 'yaml'], ['b', 'text']])
 })

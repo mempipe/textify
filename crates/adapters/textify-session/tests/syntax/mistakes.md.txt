@@ -88,7 +88,9 @@
 195..196 yaml.Space < yaml.Entry < markdown.Document
 196..197 yaml.Open < yaml.Entry < markdown.Document
 197..198 yaml.Space < yaml.Entry < markdown.Document
-198..201 yaml.Scalar < yaml.Entry < markdown.Document
+198..199 yaml.Unknown < yaml.Entry < markdown.Document
+199..200 yaml.Space < yaml.Entry < markdown.Document
+200..201 yaml.Scalar < yaml.Entry < markdown.Document
 201..202 yaml.Space < yaml.Entry < markdown.Document
 202..203 yaml.Colon < yaml.Entry < markdown.Document
 203..204 yaml.Space < yaml.Entry < markdown.Document

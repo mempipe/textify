@@ -41,7 +41,7 @@ it misses are Helm templates, which aren't YAML until they are filled in.
 
 **Random typos:** 100,000 edits of one or a few characters in those files. All three parsers
 rejected 18,308 of the texts, and Textify reports 17,450 of these. Of the other 81,692, it reports
-an error in 41 that one or two of the parsers accept. D1 and D5 explain nearly all of them. None
+an error in 43 that one or two of the parsers accept. D1 and D5 explain nearly all of them. None
 of the texts that all three accept has an error.
 
 **Random text:** 54,974 documents made of pieces of YAML. All three rejected 48,310, and Textify

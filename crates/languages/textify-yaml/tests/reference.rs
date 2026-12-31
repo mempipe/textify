@@ -332,6 +332,8 @@ fn an_error_is_one_for_the_reference_too() {
         "\"", "'", "[", "]", "{", "}", ":", ": ", " ", "  ", "- ", "\n", "\n  ", "#", " #", ",",
         "@", "`", "|", ">", "\\", "&a ", "*", "%", "!", "? ", "x",
     ];
+    // The fixtures have nothing that Textify doesn't read.
+    const UNREAD: &str = "a: [&b \"c ] d\", !!str 'e, }']\n&f g: {&h 'i: }': *b}\n";
     let mut seed = 0x9e37_79b9_7f4a_7c15u64;
     let mut random = |below: usize| {
         seed ^= seed << 13;
@@ -341,7 +343,11 @@ fn an_error_is_one_for_the_reference_too() {
     };
     let mut found = 0;
     for _ in 0..40_000 {
-        let mut source: Vec<char> = FIXTURES[random(FIXTURES.len())].chars().collect();
+        let mut source: Vec<char> = FIXTURES
+            .get(random(FIXTURES.len() + 1))
+            .unwrap_or(&UNREAD)
+            .chars()
+            .collect();
         for _ in 0..=random(3) {
             let at = random(source.len() + 1);
             let end = (at + random(3)).min(source.len());

@@ -88,7 +88,9 @@
 195..196 yaml.Space < yaml.Entry < mermaid.Document
 196..197 yaml.Open < yaml.Entry < mermaid.Document
 197..198 yaml.Space < yaml.Entry < mermaid.Document
-198..201 yaml.Scalar < yaml.Entry < mermaid.Document
+198..199 yaml.Unknown < yaml.Entry < mermaid.Document
+199..200 yaml.Space < yaml.Entry < mermaid.Document
+200..201 yaml.Scalar < yaml.Entry < mermaid.Document
 201..202 yaml.Space < yaml.Entry < mermaid.Document
 202..203 yaml.Colon < yaml.Entry < mermaid.Document
 203..204 yaml.Space < yaml.Entry < mermaid.Document

@@ -333,8 +333,8 @@ No other crate depends on Yrs, and neither do the WebAssembly modules. Building 
 | `MissingColon` | A line that is neither an entry nor part of a value | `just text` between two entries |
 
 - **The last three have no width.** `MissingColon` is at the end of the text that lacks it, or before the next line if only that line shows it. The other two are before the line that shows the mistake: the next one that looks like an entry and is indented too little, or the end of the YAML.
-- **Two kinds of text are reported though one of the three parsers accepts them**, because Textify reads a line without the ones below it:
-  - Text in quotes or brackets that goes on with a line that looks like an entry and is indented too little. YAML doesn't allow it, but `js-yaml` often accepts it.
+- **Two kinds of text are reported though some of the three parsers accept them**, because Textify reads a line without the ones below it:
+  - Text in quotes or brackets that goes on with a line that looks like an entry and is indented too little. YAML doesn't allow it. `js-yaml` often accepts it, and so does Mermaid, which uses `js-yaml`. In a list, `saphyr-parser` can accept it too.
   - A key whose `:` is on the next line. `yaml` accepts it.
 
 These mistakes are not reported, though other parsers reject the text:
@@ -344,6 +344,7 @@ These mistakes are not reported, though other parsers reject the text:
 - an alias without its anchor, or a `*`, `&` or `!` without a name
 - a `?`, `:` or `%` line where none can be
 - an entry at a wrong column past the 15th, or below text that is `Unknown`
+- text after brackets, or the wrong closing bracket, when more than 7 brackets were open at the end of a line
 
 ## Language limitations
 
