@@ -12,11 +12,14 @@ You accept this agreement by posting the applicable [acceptance statement](CONTR
 from your GitHub account on a pull request to
 [mempipe/textify](https://github.com/mempipe/textify).
 
-Your contribution is the original work you intentionally submit for inclusion
-in Textify through that pull request, including revisions submitted before it
-closes or merges. For an organization, this covers work submitted on its behalf
-by the accounts its representative identifies. The grants below take effect
-on acceptance or submission of the work, whichever is later.
+Your contribution is the original work you authorize for inclusion in
+Textify through that pull request, regardless of who opens it or pushes
+the commits. For an organization, this covers work by the contributors
+its representative identifies.
+
+Acceptance covers revisions to the same pull request, including after it
+reopens. The grants below take effect for each contribution when you accept
+or when the work is submitted, whichever is later.
 
 This agreement excludes other pull requests, third-party material and items
 you explicitly mark as excluded when submitting them.
@@ -35,9 +38,10 @@ multiple levels.
   AGPL-3.0-only, other open source licenses or commercial terms, including
   proprietary terms that allow distribution without source code.
 - **Patents.** Mempipe may make, have made, use, offer for sale, sell, import
-  and otherwise transfer your contribution. This covers only patent claims
-  you can license that are necessarily infringed by your contribution alone
-  or by combining it with Textify as it exists when you submit the contribution.
+  and otherwise transfer your contribution alone or as part of Textify.
+  This covers only patent claims you can license that are necessarily
+  infringed by your contribution alone or by combining it with Textify
+  as it exists when the contribution is submitted.
 
 These grants are in addition to the rights you give the public under
 [AGPL-3.0-only](LICENSE). Mempipe may choose whether to use your contribution.

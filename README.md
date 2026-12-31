@@ -493,9 +493,7 @@ If it passes for you but fails in CI:
 ## Contributing
 
 Before submitting a pull request, read [how to contribute](CONTRIBUTING.md)
-and the [Textify Contributor License Agreement](CLA.md). You keep ownership
-of your work and allow Mempipe Pte. Ltd. to license it under both AGPLv3
-and commercial terms.
+and the [Textify Contributor License Agreement](CLA.md).
 
 ## License
 
