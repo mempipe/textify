@@ -19,10 +19,9 @@ its representative identifies.
 
 Acceptance covers revisions to the same pull request, including after it
 reopens. The grants below take effect for each contribution when you accept
-or when the work is submitted, whichever is later.
-
-This agreement excludes other pull requests, third-party material and items
-you explicitly mark as excluded when submitting them.
+or when the work is submitted, whichever is later. You may exclude specific
+items by identifying them as exclusions in the pull request by that time.
+This agreement does not cover other pull requests or third-party material.
 
 ## Ownership and licensing
 
@@ -38,7 +37,8 @@ multiple levels.
   AGPL-3.0-only, other open source licenses or commercial terms, including
   proprietary terms that allow distribution without source code.
 - **Patents.** Mempipe may make, have made, use, offer for sale, sell, import
-  and otherwise transfer your contribution alone or as part of Textify.
+  and otherwise transfer your contribution alone, in Textify or in products
+  incorporating any part of Textify.
   This covers only patent claims you can license that are necessarily
   infringed by your contribution alone or by combining it with Textify
   as it exists when the contribution is submitted.

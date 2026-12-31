@@ -16,8 +16,8 @@ Preserve the required notices.
 
 Read [version 1.0 of the CLA](CLA.md). After opening the pull request, post
 one of the statements below as a **new comment from your own GitHub account**.
-Mark any exclusions when submitting the work and list them in your comment.
-Identify new exclusions when you submit revisions.
+List any exclusions in your acceptance comment. For later revisions, flag
+any new exclusions in the pull request by the time the new work is submitted.
 The comment is public. Leave out private contact details.
 
 **If you own the rights**, post this statement.
