@@ -665,14 +665,16 @@ fn named(
         N::Mention
     };
     if s.get(end) == Some(&40) {
-        let known = |name: &Vec<Vec<u16>>| {
+        let known = |names: &Extensions| {
             let parts = out[found..].iter().filter(|e| e.0 == Kind::Token(Name));
-            parts.clone().count() == name.len()
-                && parts
-                    .zip(name)
-                    .all(|((_, r), known)| decoded(&s[r.clone()]).eq(known.iter().copied()))
+            let parts: Vec<&[u16]> = parts.map(|(_, r)| &s[r.clone()]).collect();
+            let same =
+                |(part, known): (&&[u16], &Vec<u16>)| decoded(part).eq(known.iter().copied());
+            names
+                .iter()
+                .any(|name| name.len() == parts.len() && parts.iter().zip(name).all(same))
         };
-        let extension = kind == N::Mention && extensions.is_some_and(|e| e.iter().any(known));
+        let extension = kind == N::Mention && extensions.is_some_and(known);
         if extension {
             kind = N::Extension
         }

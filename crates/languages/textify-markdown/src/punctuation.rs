@@ -1,6 +1,7 @@
-//! The characters in Unicode's categories P and S, up to U+1FFFF, from Unicode
-//! 16.0.0. A range can also hold code points that aren't assigned.
+//! Which characters are punctuation or symbols, and which are emoji.
 
+/// The characters in Unicode's categories P and S, up to U+1FFFF, from Unicode
+/// 16.0.0. A range can also hold code points that aren't assigned.
 const RANGES: &[(u32, u32)] = &[
     (0x21, 0x2f),
     (0x3a, 0x40),
