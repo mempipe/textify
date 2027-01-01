@@ -660,8 +660,9 @@ fn hashtags_and_mentions() {
                  Hashtag(# Name:2027 / Name:01) Text:  Hashtag(# Name:1.2)",
             ),
             (
-                "@2 @2.50 @1/2 @2027/plan @\"123\"",
-                "Text:@2 @2.50 @1/2  Mention(@ Name:2027 / Name:plan) Text:  Mention(@ Name:\"123\")",
+                "@2 @2.50 @1/2 @10-11 @2027/plan @\"123\"",
+                "Text:@2 @2.50 @1/2  Mention(@ Name:10-11) Text:  \
+                 Mention(@ Name:2027 / Name:plan) Text:  Mention(@ Name:\"123\")",
             ),
             // No part is empty.
             ("#. @ #/a @/ #\"\" #\" \"", "Text:#. @ #/a @/ #\"\" #\" \""),

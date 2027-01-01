@@ -119,9 +119,9 @@ the color of the tag, and the brackets of a link faintly.
 - **A `#` that is part of an emoji starts no name.** The keycap `#️⃣` is a `#` and two marks.
 - **A period is in a name if a letter or a digit comes right after it.** So `@john.doe` is whole, and `Ask @john.`
   ends before the period.
-
 - **Digits alone are a hashtag**, as in `#123`, `#2027/01` and `#2027-01-08`. An application can take `#123` for the
-  number of an issue. After `@` they are text, because `@2.50` is an amount. In quotes they are a mention.
+  number of an issue. After `@` they are text, also with `/` or `.` between them, because `@2.50` is an
+  amount. With a `-`, as in `@2027-01-08`, or in quotes, they are a mention.
 
 Two costs of the period are accepted. `Thanks @john.See you` has a mention of `john.See`, because a space is missing,
 which is rare. And `@example.com` is one mention.
