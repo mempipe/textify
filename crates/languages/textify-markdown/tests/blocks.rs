@@ -653,11 +653,15 @@ fn hashtags_and_mentions() {
             ),
             // A letter of two units, before and inside.
             ("𠮷 #𠮷/a𠮷b", "Text:𠮷  Hashtag(# Name:𠮷 / Name:a𠮷b)"),
-            // Numbers, which can be issues, amounts or dates.
-            ("#123 @2 #2027/01", "Text:#123 @2 #2027/01"),
+            // Only digits can be a hashtag. After `@` they are an amount.
             (
-                "#2027/plan #\"123\"",
-                "Hashtag(# Name:2027 / Name:plan) Text:  Hashtag(# Name:\"123\")",
+                "#123 #2027-01-08 #2027/01 #1.2",
+                "Hashtag(# Name:123) Text:  Hashtag(# Name:2027-01-08) Text:  \
+                 Hashtag(# Name:2027 / Name:01) Text:  Hashtag(# Name:1.2)",
+            ),
+            (
+                "@2 @2.50 @1/2 @2027/plan @\"123\"",
+                "Text:@2 @2.50 @1/2  Mention(@ Name:2027 / Name:plan) Text:  Mention(@ Name:\"123\")",
             ),
             // No part is empty.
             ("#. @ #/a @/ #\"\" #\" \"", "Text:#. @ #/a @/ #\"\" #\" \""),
@@ -667,7 +671,7 @@ fn hashtags_and_mentions() {
             // What ends a name.
             (
                 "@alex's #a, #1,000 #b→ #c™",
-                "Mention(@ Name:alex) Text:'s  Hashtag(# Name:a) Text:, #1,000  \
+                "Mention(@ Name:alex) Text:'s  Hashtag(# Name:a) Text:,  Hashtag(# Name:1) Text:,000  \
                  Hashtag(# Name:b) Text:→  Hashtag(# Name:c) Text:™",
             ),
             // So names can follow each other without a space.
@@ -683,7 +687,6 @@ fn hashtags_and_mentions() {
                  Hashtag(# Name:a) Text:.  Mention(@ Name:b) Text:...  \
                  Hashtag(# Name:c) Text:..d  Mention(@ Name:e) Text:.🎉 #.f",
             ),
-            ("@2.50 #1.2/3", "Text:@2.50 #1.2/3"),
             ("#a- #-b @_c", "Hashtag(# Name:a) Text:- #-b @_c"),
             (
                 "#a#b @c@d",
@@ -944,7 +947,10 @@ fn hashtags_with_a_value() {
                 "#a(#b(c)",
                 "Hashtag(# Name:a) Text:( Hashtag(# Name:b ( Value:c ))",
             ),
-            ("#123(a)", "Text:#123(a)"),
+            (
+                "#123(a) @1(b)",
+                "Hashtag(# Name:123 ( Value:a )) Text: @1(b)",
+            ),
         ],
     );
     assert!(!show("#a(b\nc)\n").contains("Value") && show("#a(b\nc)\n").contains("\"#a\""));

@@ -650,10 +650,12 @@ fn named(
         mark(out, Name, end + 1..next);
         end = next
     }
-    // `#123` is the number of an issue, and `@2.50` an amount.
+    if end == from {
+        return None;
+    }
+    // `@2.50` is an amount.
     let number = |c| matches!(c, Ok(c) if matches!(c, '/' | '.') || char::is_numeric(c));
-    let name = s.get(from + 1..end).unwrap_or_default();
-    if char::decode_utf16(name.iter().copied()).all(number) {
+    if s[from] == 64 && char::decode_utf16(s[from + 1..end].iter().copied()).all(number) {
         out.truncate(found);
         return None;
     }
