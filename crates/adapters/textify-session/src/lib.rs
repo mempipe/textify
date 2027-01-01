@@ -15,6 +15,13 @@ pub enum Session {
     Markdown(Snapshot<Document<Markdown>>),
     Json(Snapshot<textify_json::Document>),
 }
+fn open<S: Projection>(l: S::Language, s: &[u16], share: bool) -> Snapshot<S> {
+    if share {
+        Snapshot::open(l, s)
+    } else {
+        Snapshot::open_owned(l, s)
+    }
+}
 fn patch<S: Projection>(
     s: &mut Snapshot<S>,
     c: &[Change<'_>],
@@ -39,20 +46,17 @@ impl Session {
         Self::with_storage(kind, s, true)
     }
     pub fn with_storage(kind: usize, s: &[u16], share: bool) -> Option<Self> {
-        fn open<S: Projection>(l: S::Language, s: &[u16], shared: bool) -> Snapshot<S> {
-            if shared {
-                Snapshot::open(l, s)
-            } else {
-                Snapshot::open_owned(l, s)
-            }
-        }
         Some(match kind {
             0 => Self::Plain(open((), s, share)),
             1 => Self::Mermaid(open(Mermaid, s, share)),
-            2 => Self::Markdown(open(Markdown, s, share)),
+            2 => Self::markdown(Markdown, s, share),
             3 => Self::Json(open(textify_json::Json, s, share)),
             _ => return None,
         })
+    }
+    /// Markdown that can have extensions. See [`Markdown::with_extensions`].
+    pub fn markdown(language: Markdown, s: &[u16], share: bool) -> Self {
+        Self::Markdown(open(language, s, share))
     }
     pub fn version(&self) -> u64 {
         visit!(self, s, s.version())

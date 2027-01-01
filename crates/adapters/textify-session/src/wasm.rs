@@ -10,6 +10,8 @@ struct Host {
     /// Older versions that the host still has.
     kept: Vec<Option<Session>>,
     map: Option<ChangeSet>,
+    /// Markdown with the extensions that the host recognizes.
+    extended: Option<Markdown>,
     text: Vec<u16>,
     header: Vec<u32>,
     syntax: Vec<u32>,
@@ -31,11 +33,36 @@ pub extern "C" fn header(n: usize) -> *mut u32 {
         h.header.as_mut_ptr()
     })
 }
+/// Take the input as the names of extensions, for Markdown that is opened next. A
+/// line break is between two parts of a name, and two are between names.
+#[unsafe(no_mangle)]
+pub extern "C" fn extend() -> usize {
+    HOST.with_borrow_mut(|h| {
+        let Ok(text) = String::from_utf16(&h.text) else {
+            return BAD;
+        };
+        let mut names = vec![vec![]];
+        for part in text.split('\n') {
+            if part.is_empty() {
+                names.push(vec![])
+            } else {
+                names.last_mut().unwrap().push(part)
+            }
+        }
+        let names: Vec<_> = names.iter().map(|name| &name[..]).collect();
+        h.extended = Some(Markdown::with_extensions(&names));
+        0
+    })
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn open_editor(kind: usize, owned: bool) -> usize {
     HOST.with_borrow_mut(|h| {
-        let Some(d) = Session::with_storage(kind, &h.text, !owned) else {
-            return BAD;
+        let d = match h.extended {
+            Some(language) if kind == 2 => Session::markdown(language, &h.text, !owned),
+            _ => match Session::with_storage(kind, &h.text, !owned) {
+                Some(d) => d,
+                None => return BAD,
+            },
         };
         h.doc = Some(d);
         h.map = None;
@@ -165,6 +192,9 @@ fn number(kind: Kind<Token, Node>, host: u32) -> u32 {
                 MarkdownSyntax::Embed => 33,
                 MarkdownSyntax::Footnote => 34,
                 MarkdownSyntax::FootnoteReference => 35,
+                MarkdownSyntax::Hashtag => 36,
+                MarkdownSyntax::Mention => 37,
+                MarkdownSyntax::Extension => 38,
                 MarkdownSyntax::Guest(k) => return number(Kind::Node(k.into()), host),
                 MarkdownSyntax::Yaml(k) => return number(Kind::Node(k.into()), host),
             };

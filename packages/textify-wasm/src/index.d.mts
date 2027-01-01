@@ -55,7 +55,14 @@ export interface Version extends Queries {
 }
 export interface EditorOptions {
   storage?: 'shared' | 'owned'
+  /**
+   * The mentions that take a value in Markdown, as `@due(Friday)`. Each name is its parts, without
+   * quotes and backslashes: `[['due'], ['schedule', 'due date']]`.
+   */
+  mentionExtensions?: readonly (readonly string[])[]
 }
+/** What the text of a `Name` token says, without its quotes and backslashes. */
+export function nameOf(text: string): string
 export function openEditor(
   module: WebAssembly.Module,
   text: string,

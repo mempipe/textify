@@ -184,6 +184,20 @@
 384..385 markdown.Indent < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
 385..386 markdown.Text < markdown.Paragraph < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
 386..387 markdown.Eol < markdown.Paragraph < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
+387..388 markdown.Eol < markdown.Trivia < markdown.Item < markdown.List < markdown.Footnote < markdown.Branch < markdown.Document
+388..389 markdown.NameMark < markdown.Hashtag < markdown.Paragraph < markdown.Branch < markdown.Document
+389..393 markdown.Name < markdown.Hashtag < markdown.Paragraph < markdown.Branch < markdown.Document
+393..394 markdown.NameMark < markdown.Hashtag < markdown.Paragraph < markdown.Branch < markdown.Document
+394..410 markdown.Name < markdown.Hashtag < markdown.Paragraph < markdown.Branch < markdown.Document
+410..411 markdown.NameMark < markdown.Hashtag < markdown.Paragraph < markdown.Branch < markdown.Document
+411..412 markdown.Value < markdown.Hashtag < markdown.Paragraph < markdown.Branch < markdown.Document
+412..413 markdown.NameMark < markdown.Hashtag < markdown.Paragraph < markdown.Branch < markdown.Document
+413..418 markdown.Text < markdown.Paragraph < markdown.Branch < markdown.Document
+418..419 markdown.NameMark < markdown.Mention < markdown.Paragraph < markdown.Branch < markdown.Document
+419..422 markdown.Name < markdown.Mention < markdown.Paragraph < markdown.Branch < markdown.Document
+422..423 markdown.NameMark < markdown.Mention < markdown.Paragraph < markdown.Branch < markdown.Document
+423..429 markdown.Name < markdown.Mention < markdown.Paragraph < markdown.Branch < markdown.Document
+429..430 markdown.Eol < markdown.Paragraph < markdown.Branch < markdown.Document
 errors
 98..98 mermaid.MissingEnd
 138..138 mermaid.MissingClose
