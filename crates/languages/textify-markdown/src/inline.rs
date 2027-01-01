@@ -1,8 +1,8 @@
 //! The blocks in some lines of text and the inline syntax in them, read again
 //! each time they are asked for.
 use crate::{
-    Container, Markdown, MarkdownSyntax as N, MarkdownToken as T, MarkdownToken::*, Mode, Opened,
-    punctuation::punctuation,
+    Container, Extensions, Markdown, MarkdownSyntax as N, MarkdownToken as T, MarkdownToken::*,
+    Mode, Opened, punctuation::punctuation,
 };
 use std::ops::Range;
 use textify_syntax::{ElementKind, Kind, Line};
@@ -27,6 +27,13 @@ fn beside(c: Option<Result<char, std::char::DecodeUtf16Error>>) -> (bool, bool) 
         None => (true, false),
         Some(Ok(c)) => (c.is_whitespace(), punctuation(c)),
         Some(Err(_)) => (false, false),
+    }
+}
+/// The character that ends before an offset.
+fn before(s: &[u16], at: usize) -> Option<Result<char, std::char::DecodeUtf16Error>> {
+    match &s[at.saturating_sub(2)..at] {
+        [.., last] if !(0xdc00..0xe000).contains(last) => char::decode_utf16([*last]).next(),
+        near => char::decode_utf16(near.iter().copied()).last(),
     }
 }
 fn skip(s: &[u16], mut at: usize) -> usize {
@@ -463,6 +470,188 @@ fn entity(s: &[u16], from: usize) -> Option<usize> {
     ((1..=most).contains(&len) && rest.get(end) == Some(&59)).then_some(from + end + 2)
 }
 
+/// The width of a character that can be in a name as it is, without quotes or a
+/// backslash. Otherwise 0.
+fn plain(s: &[u16], at: usize) -> usize {
+    match char::decode_utf16(s[at..].iter().copied()).next() {
+        // A space with no width is often there to keep a name from being one.
+        Some(Ok(c))
+            if !(c.is_whitespace() || c.is_control() || c == '\u{200b}' || punctuation(c)) =>
+        {
+            c.len_utf16()
+        }
+        _ => 0,
+    }
+}
+/// Whether a name can start with the `#` or `@` here. It can't inside a word, a
+/// path or an assignment.
+fn starts(s: &[u16], from: usize) -> bool {
+    let joined = |c: &&u16| matches!(c, 45 | 95);
+    let at = from - s[..from].iter().rev().take_while(joined).count();
+    match before(s, at) {
+        None => true,
+        Some(Ok('/' | '#' | '@' | '&' | '=')) => false,
+        Some(Ok(c)) => c.is_whitespace() || punctuation(c),
+        Some(Err(_)) => false,
+    }
+}
+/// The end of one part of a name: `"in quotes"`, or without them.
+fn part(s: &[u16], from: usize) -> Option<usize> {
+    let close = match *s.get(from)? {
+        34 => 34,
+        // Smart quotes on a Mac put a closing one after `#`.
+        0x201c | 0x201d => 0x201d,
+        _ => return bare(s, from),
+    };
+    let mut any = false;
+    let mut at = from + 1;
+    loop {
+        match *s.get(at)? {
+            c if c == close => break,
+            10 => return None,
+            // So that many unfinished ones don't each read to the end of the line.
+            0x201c if close == 0x201d => return None,
+            92 if s.get(at + 1).is_some_and(|&c| ascii_punctuation(c)) => {
+                any = true;
+                at += 1
+            }
+            c => any |= !space(c),
+        }
+        at += 1
+    }
+    (any && plain(s, at + 1) == 0).then_some(at + 1)
+}
+/// A part without quotes starts with a plain character. So the backslash in `#\#`
+/// stays Markdown's.
+fn bare(s: &[u16], from: usize) -> Option<usize> {
+    let mut at = from + plain(s, from);
+    if at == from {
+        return None;
+    }
+    let mut end = at;
+    loop {
+        match s[at..] {
+            // These only join two characters of a name. So a `_` that can end
+            // emphasis is never in one.
+            [45 | 95, ..] => at += 1,
+            [92, 32, ..] => at += 2,
+            [92, c, ..] if ascii_punctuation(c) => {
+                at += 2;
+                end = at
+            }
+            _ => match plain(s, at) {
+                0 => return Some(end),
+                n => {
+                    at += n;
+                    end = at
+                }
+            },
+        }
+    }
+}
+/// What a part of a name says, without its quotes and backslashes.
+pub(crate) fn decoded(part: &[u16]) -> impl Iterator<Item = u16> {
+    let quoted = matches!(part, [34 | 0x201c | 0x201d, .., _]);
+    let inside = if quoted {
+        &part[1..part.len() - 1]
+    } else {
+        part
+    };
+    let mut rest = inside.iter().copied().peekable();
+    std::iter::from_fn(move || {
+        let c = rest.next()?;
+        if c == 92 {
+            rest.next_if(|&c| c == 32 || ascii_punctuation(c))
+                .or(Some(c))
+        } else {
+            Some(c)
+        }
+    })
+}
+/// Each `(` from an offset on, with the `)` that closes it on the same line, or 0.
+fn parentheses(s: &[u16], from: usize) -> Vec<(usize, usize)> {
+    let mut found: Vec<(usize, usize)> = vec![];
+    let mut open = vec![];
+    let mut at = from;
+    while at < s.len() {
+        match s[at] {
+            10 => open.clear(),
+            40 => {
+                open.push(found.len());
+                found.push((at, 0))
+            }
+            41 => {
+                if let Some(i) = open.pop() {
+                    found[i].1 = at
+                }
+            }
+            92 if s.get(at + 1).is_some_and(|&c| ascii_punctuation(c)) => at += 1,
+            _ => {}
+        }
+        at += 1
+    }
+    found
+}
+/// The end of `#a/name`, `#a/name(value)`, `@a/name` or `@extension(value)`.
+fn named(
+    s: &[u16],
+    from: usize,
+    extensions: Option<&Extensions>,
+    pairs: &mut Option<Vec<(usize, usize)>>,
+    out: &mut Out,
+) -> Option<usize> {
+    let found = out.len();
+    let mut end = from;
+    while (end == from || s.get(end) == Some(&47))
+        && let Some(next) = part(s, end + 1)
+    {
+        mark(out, NameMark, end..end + 1);
+        mark(out, Name, end + 1..next);
+        end = next
+    }
+    // `#123` is the number of an issue, and `@2` an amount.
+    let number = |c| matches!(c, Ok(c) if c == '/' || char::is_numeric(c));
+    let name = s.get(from + 1..end).unwrap_or_default();
+    if char::decode_utf16(name.iter().copied()).all(number) {
+        out.truncate(found);
+        return None;
+    }
+    let mut kind = if s[from] == 35 {
+        N::Hashtag
+    } else {
+        N::Mention
+    };
+    if s.get(end) == Some(&40) {
+        let known = |name: &Vec<Vec<u16>>| {
+            let parts = out[found..].iter().filter(|e| e.0 == Kind::Token(Name));
+            parts.clone().count() == name.len()
+                && parts
+                    .zip(name)
+                    .all(|((_, r), known)| decoded(&s[r.clone()]).eq(known.iter().copied()))
+        };
+        let extension = kind == N::Mention && extensions.is_some_and(|e| e.iter().any(known));
+        if extension {
+            kind = N::Extension
+        }
+        if extension || kind == N::Hashtag {
+            let pairs = pairs.get_or_insert_with(|| parentheses(s, end));
+            let pair = pairs.binary_search_by_key(&end, |p| p.0);
+            let close = pair.map_or(0, |i| pairs[i].1);
+            if close > 0 {
+                mark(out, NameMark, end..end + 1);
+                mark(out, Value, end + 1..close);
+                mark(out, NameMark, close..close + 1);
+                end = close + 1
+            } else if extension {
+                mark(out, NameMark, end..end + 1);
+                end += 1
+            }
+        }
+    }
+    out.push((Kind::Node(kind), from..end));
+    Some(end)
+}
+
 /// A link or an image, with where its text ends.
 struct Bracketed {
     start: usize,
@@ -471,7 +660,7 @@ struct Bracketed {
     image: bool,
 }
 /// The inline syntax of a text, in no order.
-fn scan(s: &[u16], out: &mut Out) {
+fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
     let mut runs: Vec<Run> = vec![];
     // Where each `[` is, whether it is an image's, and the links before it.
     let mut brackets: Vec<(usize, bool, usize)> = vec![];
@@ -485,6 +674,9 @@ fn scan(s: &[u16], out: &mut Out) {
     let mut ticks: Option<Vec<usize>> = None;
     // Which of the long sorts of HTML have no more ends.
     let mut endless = [false; LONG.len()];
+    // Where a bare address ends. A `#` or `@` in it starts no name.
+    let mut address = 0;
+    let mut pairs = None;
     let mut at = 0;
     while at < s.len() {
         let c = s[at];
@@ -505,6 +697,15 @@ fn scan(s: &[u16], out: &mut Out) {
                 if at - from > 1 && s.get(at).is_some_and(|&c| matches!(c, 10 | 13)) {
                     mark(out, HardBreak, from..at)
                 }
+            }
+            35 | 64 if from >= address && starts(s, from) => {
+                if let Some(end) = named(s, from, extensions, &mut pairs, out) {
+                    at = end
+                }
+            }
+            58 if from >= address && s.get(at..at + 2) == Some(&[47, 47]) => {
+                let ends = |&c: &u16| space(c) || c == 60;
+                address = s[at..].iter().position(ends).map_or(s.len(), |i| at + i)
             }
             38 => {
                 if let Some(end) = entity(s, from) {
@@ -578,14 +779,7 @@ fn scan(s: &[u16], out: &mut Out) {
                 if c == 126 && at - from > 2 {
                     continue;
                 }
-                let near = &s[from.saturating_sub(2)..from];
-                let before = match near {
-                    [.., last] if !(0xdc00..0xe000).contains(last) => {
-                        char::decode_utf16([*last]).next()
-                    }
-                    _ => char::decode_utf16(near.iter().copied()).last(),
-                };
-                let before = beside(before);
+                let before = beside(before(s, from));
                 let after = beside(char::decode_utf16(s[at..].iter().copied()).next());
                 let left = !after.0 && (!after.1 || before.0 || before.1);
                 let right = !before.0 && (!before.1 || after.0 || after.1);
@@ -724,9 +918,9 @@ impl Content {
             out.push((kind, self.place(start)..self.place(end - 1) + 1))
         }
     }
-    fn read(&self, from: usize, out: &mut Out) {
+    fn read(&self, from: usize, extensions: Option<&Extensions>, out: &mut Out) {
         let mut found = vec![];
-        scan(&self.text[from..], &mut found);
+        scan(&self.text[from..], extensions, &mut found);
         self.put(from, found, out)
     }
 }
@@ -759,6 +953,7 @@ impl Row<'_> {
     }
 }
 pub(crate) fn inside(
+    extensions: Option<&Extensions>,
     rows: &[(usize, &Line<Markdown>)],
     skip: usize,
     range: &Range<usize>,
@@ -784,19 +979,19 @@ pub(crate) fn inside(
         .map_or(rows.len(), |i| i - 1);
     let (text, table) = rows.split_at(table);
     if let [first, ..] = text {
-        prose(kind, first.at + first.skip, text, &mut out)
+        prose(kind, first.at + first.skip, text, extensions, &mut out)
     }
     if let [first, .., last] = table {
         out.push((Kind::Node(N::Table), first.at + first.skip..last.end()));
         for (i, row) in table.iter().enumerate() {
-            cut(i, row, range, &mut out)
+            cut(i, row, range, extensions, &mut out)
         }
     }
     finish(&rows, range, out, f);
     true
 }
 /// Definitions, then a paragraph or a heading.
-fn prose(kind: N, start: usize, rows: &[Row], out: &mut Out) {
+fn prose(kind: N, start: usize, rows: &[Row], extensions: Option<&Extensions>, out: &mut Out) {
     let mut content = Content::default();
     let end = rows[rows.len() - 1].end();
     let underline = rows[rows.len() - 1].line.syntax.kind == N::Underline;
@@ -846,7 +1041,7 @@ fn prose(kind: N, start: usize, rows: &[Row], out: &mut Out) {
         from = 3
     }
     if from < content.text.len() {
-        content.read(from, out)
+        content.read(from, extensions, out)
     }
 }
 /// Whether a line's block is the first in an item, on the line of its mark or
@@ -882,7 +1077,7 @@ fn heading(content: &mut Content, out: &mut Out) {
     }
 }
 /// A table's row, with its cells if it touches the range.
-fn cut(i: usize, row: &Row, range: &Range<usize>, out: &mut Out) {
+fn cut(i: usize, row: &Row, range: &Range<usize>, extensions: Option<&Extensions>, out: &mut Out) {
     let kind = match i {
         0 => N::TableHeader,
         1 => return,
@@ -902,7 +1097,7 @@ fn cut(i: usize, row: &Row, range: &Range<usize>, out: &mut Out) {
             if a < b {
                 let mut cell = Content::default();
                 cell.add(at + a, &text[a..b]);
-                cell.read(0, out)
+                cell.read(0, extensions, out)
             }
         });
     }
