@@ -45,6 +45,7 @@ import {
   linkLook,
   linkParts,
   type Look,
+  nameClass,
   wikiLook,
   wikiParts,
 } from './links'
@@ -135,6 +136,11 @@ function segmentsOf(state: EditorState, host: MarkdownHost, cell: SyntaxNode) {
           } else push(child.from, child.to)
           break
         }
+        case 'Hashtag':
+        case 'Mention':
+        case 'Extension':
+          push(child.from, child.to, inside(nameClass(child)))
+          break
         default:
           push(child.from, child.to)
       }

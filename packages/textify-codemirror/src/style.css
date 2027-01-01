@@ -707,6 +707,9 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.tx-markdown-editor :is(.md-hashtag, .md-mention, .md-extension) {
+  color: var(--_accent);
+}
 .tx-markdown-editor .cm-line.md-quote {
   background: linear-gradient(var(--_border), var(--_border)) var(--line-padding) 0 / 2px 100%
     no-repeat;

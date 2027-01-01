@@ -47,6 +47,9 @@ export function linkLook(host: MarkdownHost, url: string, revealed = false): Loo
   return { className: `md-link ${FOLLOW}${external}`, attributes: { 'data-link-url': url } }
 }
 
+/** The class of a hashtag, a mention or an extension. */
+export const nameClass = ({ kind }: SyntaxNode) => `md-${kind.toLowerCase()}`
+
 /** The parts of a wiki link or an embed. Each is where it is, or undefined. */
 export interface WikiParts {
   target: string

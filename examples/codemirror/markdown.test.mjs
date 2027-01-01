@@ -43,6 +43,15 @@ test('highlights a footnote, its references and their marks', () => {
     [7, 9, 'md-mark'], [9, 10, 'md-label'], [10, 12, 'md-mark'],
   ])
 })
+test('highlights a hashtag and its marks', () => {
+  const [state, syntax] = open('#a/b(1)')
+  const found = []
+  decorate(state.field(syntax), state.doc, [{from: 0, to: state.doc.length}])
+    .between(0, state.doc.length, (from, to, {spec}) => { found.push([from, to, spec.class]) })
+  assert.deepEqual(found, [
+    [0, 7, 'md-label'], [0, 1, 'md-mark'], [2, 3, 'md-mark'], [4, 5, 'md-mark'], [6, 7, 'md-mark'],
+  ])
+})
 test('a block above the visible text is not highlighted', () => {
   const [state, syntax] = open('# a\nb\n')
   assert.equal(decorate(state.field(syntax), state.doc, [{from: 4, to: 6}]).size, 0)

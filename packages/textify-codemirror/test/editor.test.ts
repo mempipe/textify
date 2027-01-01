@@ -1584,3 +1584,18 @@ test('a task keeps its box when the application refuses the change', () => {
   expect(box.checked).toBe(false)
   expect(view.state.doc.toString()).toBe('a\n\n- [ ] b')
 })
+
+test('hashtags, mentions and extensions have a look of their own, also in a table', () => {
+  const source = 'See #work/"a b"(3), @ana(x) and @due(Friday)\n\n| #c | @due(1) |\n| - | - |\n'
+  const editor = markdownEditor(module, { mentionExtensions: [['due']] })
+  const view = new EditorView({
+    parent: document.body,
+    state: EditorState.create({ doc: source, extensions: editor.extensions }),
+  })
+  onTestFinished(() => view.destroy())
+  const shown = (kind: string) =>
+    [...view.contentDOM.querySelectorAll(`.md-${kind}`)].map((element) => element.textContent)
+  expect(shown('hashtag')).toEqual(['#work/"a b"(3)', '#c'])
+  expect(shown('mention')).toEqual(['@ana'])
+  expect(shown('extension')).toEqual(['@due(Friday)', '@due(1)'])
+})

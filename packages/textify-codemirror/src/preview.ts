@@ -11,7 +11,16 @@ import { autolinkAddress } from './decode'
 import { userPlace } from './caret'
 import { isConcealed, lineTouches, refreshed } from './hidden-lines'
 import type { MarkdownHost } from './host'
-import { follow, linkLook, linkParts, type Look, type WikiParts, wikiLook, wikiParts } from './links'
+import {
+  follow,
+  linkLook,
+  linkParts,
+  type Look,
+  nameClass,
+  type WikiParts,
+  wikiLook,
+  wikiParts,
+} from './links'
 import {
   childOf,
   childrenOf,
@@ -202,6 +211,11 @@ export function decorations(
         }
         return false
       }
+      case 'Hashtag':
+      case 'Mention':
+      case 'Extension':
+        mark(from, to, nameClass(node))
+        return false
       case 'Image':
         image(node)
         return false

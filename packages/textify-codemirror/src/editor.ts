@@ -1,5 +1,6 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
+import type { EditorOptions } from '@mempipe/textify'
 import { drawSelection, EditorView, keymap, scrollPastEnd } from '@codemirror/view'
 import { userPlace } from './caret'
 import {
@@ -26,6 +27,11 @@ export interface MarkdownEditorOptions {
   scrollPastEnd?: boolean
   /** The editor's own undo. Turn it off when people share the text, and add an undo that knows. */
   history?: boolean
+  /**
+   * The mentions that take a value, as `@due(Friday)`. Each name is its parts:
+   * `[['due'], ['schedule', 'due date']]`.
+   */
+  mentionExtensions?: EditorOptions['mentionExtensions']
 }
 
 /**
@@ -39,6 +45,7 @@ export function markdownEditor(
     mode = 'live',
     scrollPastEnd: pastEnd = true,
     history: ownHistory = true,
+    mentionExtensions,
   }: MarkdownEditorOptions = {},
 ) {
   const modes = new Compartment()
@@ -54,7 +61,7 @@ export function markdownEditor(
     EditorView.editorAttributes.of({ class: 'live-preview' }),
   ]
   const extensions: Extension = [
-    markdownSyntax(module),
+    markdownSyntax(module, { mentionExtensions }),
     typing,
     // Plain Markdown has them too, for an undo there of a change in a cell.
     userPlace,
