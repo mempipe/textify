@@ -754,7 +754,7 @@ fn where_a_name_can_start() {
       Cell "@d"
         Mention "@d"
   Trivia "\n"
-  Indented "    #e\n"
+  Indented "#e\n"
 "##
     )
 }

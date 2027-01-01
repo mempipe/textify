@@ -292,8 +292,8 @@ pub enum MarkdownSyntax {
     Hashtag,
     /// `@a/name`
     Mention,
-    /// `@name(value)`, if the application recognizes the name. Without the last `)`
-    /// it ends after the first one, and what follows is read as usual.
+    /// `@name(value)`, if the application recognizes the name. Without a `)` it is
+    /// only `@name(`, and what follows is read as usual.
     Extension,
     #[cfg(feature = "mermaid")]
     Guest(MermaidSyntax),
