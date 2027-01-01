@@ -29,7 +29,7 @@ This is true when:
 - **A mention with a value is an extension only if the application recognizes its full name.**
   Any other mention stays one, and the parentheses after it are ordinary Markdown.
 - **An unfinished or empty value of a known extension can be told from an unknown name.**
-- **Existing Markdown is read as before.** `C#`, `a@b.com`, `url#frag`, `\#tag`, `#123`, code, HTML,
+- **Existing Markdown is read as before.** `C#`, `a@b.com`, `url#frag`, `\#tag`, code, HTML,
   link addresses, wiki links and frontmatter have no tags or mentions. What is unfinished never
   hides the Markdown after it.
 - After a stream of random edits that make and break these, the tree matches a fresh parse.

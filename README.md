@@ -312,7 +312,7 @@ Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Ru
 - **A period is part of it only right before a letter or a digit.** `@john.doe` and `#v1.2` are whole, and the period after `Ask @john.` isn't in the name. Without a space after a sentence, as in `@john.See`, it is.
 - **Anything else ends it**, such as a space, a comma or a `+`.
 - **A backslash adds a space or ASCII punctuation**, after the first character of a part. `#Product\ Design` and `#AC\/DC` each have one part.
-- **Only digits aren't a name.** `#123`, `#2027/01` and `@2.50` are text. `#2027-01-08` is a hashtag.
+- **Digits alone are a hashtag, but not a mention.** `#123` and `#2027-01-08` are hashtags, and `@2.50` is text. Your application decides whether `#123` is a tag or the number of an issue.
 
 **In quotes**, a part can hold anything on its line, with `\"` for a quote and `\\` for a backslash. The quotes are `"…"` or `“…”`. `”…”` works too, because that is what smart quotes on a Mac make after `#`. With white space right inside the quotes, or a letter or a digit right after them, the part isn't read.
 

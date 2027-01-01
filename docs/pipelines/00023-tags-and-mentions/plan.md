@@ -26,6 +26,7 @@ These were done once, and no test keeps them:
   character at a time is an extension from its `(` on.
 - **Real files:** 3,200 different Markdown files from npm and Rust packages, read by this and by `main`. Apart
   from the new elements, every tree is the same. 254 of the files have one: 5,682 mentions and 127 hashtags.
+  This was before digits alone were a hashtag.
 - **Emphasis:** 300,000 random texts of `#`, `@`, letters, emoji, `_`, `*`, `-`, `.` and backslashes have the same
   emphasis as on `main`. Before D3's rule for `_`, 75 of them didn't.
 - **Text made to be slow:** 344 texts, such as `#“a `, `#a(` and `#a_🎉` repeated, in 200,000 units.
@@ -47,6 +48,6 @@ takes the same time.
 **Memory** for the Markdown benchmark of 138,900 units, from 1.840 to 1.917 MiB natively and from 1.189 to
 1.227 MiB in WebAssembly. It has about 9,000 short lines, which is where D1's 8 bytes show most.
 
-**Size:** `editor.wasm` grows from 506,660 to 520,288 bytes.
+**Size:** `editor.wasm` grows from 506,660 to 520,341 bytes.
 
 Not verified: smart quotes on iOS, Android and Windows, and the editor on a phone.

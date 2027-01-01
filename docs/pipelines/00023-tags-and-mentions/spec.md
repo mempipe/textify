@@ -56,8 +56,6 @@ Proposed: awaiting operator approval.
   `_#a_🎉` keep theirs.
 - **A backslash before ASCII punctuation makes it part of the name**, also a comma, but not at the start of a part.
   CommonMark's example 76 has `#\##`, which has to stay text.
-- **A name with only digits is text.** That holds for `#123`, `#2027/01` and `@2.50`. In quotes it is a name.
-  `#2027-01-08` is one too, and so is `#12-15`.
 
 The `#` or `@` has to be at the start, or after something that can't be in a word. It is text after `/`, `#`, `@`,
 `&` or `=`, and after a `-` or `_` that ends a word, such as in `a_@b.com`. It is also text in an address
@@ -113,7 +111,7 @@ identity, and not a joined string.
 The marks around the parts are `NameMark`. They aren't `LinkMark`, because an editor usually shows the `#` in
 the color of the tag, and the brackets of a link faintly.
 
-### D7 — Emoji and periods can be in a name without quotes
+### D7 — Emoji, periods and digits alone can be a name without quotes
 
 - **An emoji can be anywhere in a name**, also alone, as in `#🎉`. That is a character that shows as one by
   itself, in Unicode's `Emoji_Presentation`, or a symbol with U+FE0F after it, as in `❤️`. Other symbols still end a
@@ -121,6 +119,9 @@ the color of the tag, and the brackets of a link faintly.
 - **A `#` that is part of an emoji starts no name.** The keycap `#️⃣` is a `#` and two marks.
 - **A period is in a name if a letter or a digit comes right after it.** So `@john.doe` is whole, and `Ask @john.`
   ends before the period.
+
+- **Digits alone are a hashtag**, as in `#123`, `#2027/01` and `#2027-01-08`. An application can take `#123` for the
+  number of an issue. After `@` they are text, because `@2.50` is an amount. In quotes they are a mention.
 
 Two costs of the period are accepted. `Thanks @john.See you` has a mention of `john.See`, because a space is missing,
 which is rare. And `@example.com` is one mention.
