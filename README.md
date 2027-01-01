@@ -306,12 +306,13 @@ console.log(read('Name').map(nameOf), read('Value'))
 
 Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Rust, `textify_markdown::name` does what `nameOf` does.
 
-**A name without quotes** holds letters, digits and combining marks of any script.
+**A name without quotes** holds letters, digits and combining marks of any script, and emoji. `#🎉` and `#party🎉` are hashtags.
 
-- **`-` and `_` are part of it only between two of those.** So `_#work_` is emphasis around a tag.
-- **Anything else ends it**, such as a space, a period or an emoji. `@john.doe` is a mention of `john`.
+- **`-` is part of it only between two of those**, and `_` only between two letters or digits. So `_#work_` is emphasis around a tag.
+- **A period is part of it only right before a letter or a digit.** `@john.doe` and `#v1.2` are whole, and the period after `Ask @john.` isn't in the name. Without a space after a sentence, as in `@john.See`, it is.
+- **Anything else ends it**, such as a space, a comma or a `+`.
 - **A backslash adds a space or ASCII punctuation**, after the first character of a part. `#Product\ Design` and `#AC\/DC` each have one part.
-- **Only digits aren't a name.** `#123`, `#2027/01` and `@2` are text.
+- **Only digits aren't a name.** `#123`, `#2027/01` and `@2.50` are text.
 
 **In quotes**, a part can hold anything on its line, with `\"` for a quote and `\\` for a backslash. The quotes are `"…"` or `“…”`. `”…”` works too, because that is what smart quotes on a Mac make after `#`. With a letter or a digit right after the last quote, the part isn't read.
 
@@ -323,6 +324,7 @@ Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Ru
 | `docs/#a`, `##a`, `@@a`, `&#a`, `x=#fff` | It is after `/`, `#`, `@`, `&` or `=`. |
 | `https://a.b/c,#d` | It is in an address with `://`, which goes on to the next space. |
 | `\#a`, `\@a` | The backslash is Markdown's. |
+| `#️⃣` | The `#` is part of the emoji. |
 | `#`, `#/a`, `#""` | It has no name. In `#a//b` only `#a` is a tag. |
 
 Nothing is read in code, HTML, frontmatter, wiki links, or the address and title of a link. A link's text can have them, so `[@ana](address)` is a link with a mention in it.

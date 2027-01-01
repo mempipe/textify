@@ -26,19 +26,20 @@ These were done once, and no test keeps them:
   character at a time is an extension from its `(` on.
 - **Real files:** 3,200 different Markdown files from npm and Rust packages, read by this and by `main`. Apart
   from the new elements, every tree is the same. 254 of the files have one: 5,682 mentions and 127 hashtags.
-- **Text made to be slow:** 400 texts, such as `#“a `, `#a(` and `@a/"b ` repeated. For 8 times the text,
-  reading took at most 9.7 times as long, and at most 5.3 ms for 200,000 units.
+- **Emphasis:** 300,000 random texts of `#`, `@`, letters, emoji, `_`, `*`, `-`, `.` and backslashes have the same
+  emphasis as on `main`. Before D3's rule for `_`, 75 of them didn't.
+- **Text made to be slow:** 344 texts, such as `#“a `, `#a(` and `#a_🎉` repeated. 200,000 units took at most
+  7 ms. Five of them were read at up to 1,600,000 units, and twice the text took twice as long.
 
 **Time**, in WebAssembly on a Mac, in notes of 100,000 units, taking turns with `main`. "A screen" is the 3,000
 units around the key.
 
 | Note | One key and a screen, median ms | Whole tree, ms |
 | --- | --- | --- |
-| Ordinary text | 0.070 → 0.069 | 2.01 → 2.02 |
-| Text without marks | 0.021 → 0.021 | 0.50 → 0.49 |
-| One tag on each line | 0.021 → 0.035 | 0.51 → 0.93 |
-| Only tags and mentions | 0.026 → 0.120 | 0.68 → 3.71 |
-| Only quotes and values | 0.023 → 0.107 | 0.56 → 3.22 |
+| Ordinary text | 0.066 → 0.067 | 1.89 → 1.90 |
+| One tag on each line | 0.020 → 0.035 | 0.48 → 0.92 |
+| Only tags and mentions | 0.024 → 0.130 | 0.62 → 3.99 |
+| Only quotes and values | 0.021 → 0.115 | 0.53 → 3.52 |
 
 `main` reads the last three as plain text, so this is the cost of elements that it doesn't have. Opening a note
 takes the same time.
@@ -46,6 +47,6 @@ takes the same time.
 **Memory** for the Markdown benchmark of 138,900 units, from 1.840 to 1.917 MiB natively and from 1.189 to
 1.227 MiB in WebAssembly. It has about 9,000 short lines, which is where D1's 8 bytes show most.
 
-**Size:** `editor.wasm` grows from 506,660 to 518,544 bytes.
+**Size:** `editor.wasm` grows from 506,660 to 519,796 bytes.
 
 Not verified: smart quotes on iOS, Android and Windows, and the editor on a phone.
