@@ -19,6 +19,10 @@ fn mark(out: &mut Out, kind: T, r: Range<usize>) {
 fn space(c: u16) -> bool {
     matches!(c, 9 | 10 | 13 | 32)
 }
+/// White space of any script.
+fn white(c: u16) -> bool {
+    char::from_u32(c.into()).is_some_and(char::is_whitespace)
+}
 fn ascii_punctuation(c: u16) -> bool {
     u8::try_from(c).is_ok_and(|c| c.is_ascii_punctuation())
 }
@@ -474,15 +478,20 @@ fn entity(s: &[u16], from: usize) -> Option<usize> {
 
 /// Shows the symbol before it as an emoji, as in `❤️`.
 const EMOJI_MARK: u16 = 0xfe0f;
-/// The width of a letter, a digit or a mark on one. Otherwise 0.
+/// Whether a character is a letter, a digit or a mark on one.
+fn wordy(c: char) -> bool {
+    // Nobody sees these, and some programs put them around a name. The two joiners
+    // before U+200E are part of words and emoji.
+    let hidden = matches!(
+        c,
+        '\u{ad}' | '\u{200b}' | '\u{200e}'..='\u{206f}' | '\u{feff}'
+    );
+    !(hidden || c.is_whitespace() || c.is_control() || punctuation(c))
+}
+/// The width of a character of a word. Otherwise 0.
 fn letter(s: &[u16], at: usize) -> usize {
     match char::decode_utf16(s[at..].iter().copied()).next() {
-        // A space with no width is often there to keep a name from being one.
-        Some(Ok(c))
-            if !(c.is_whitespace() || c.is_control() || c == '\u{200b}' || punctuation(c)) =>
-        {
-            c.len_utf16()
-        }
+        Some(Ok(c)) if wordy(c) => c.len_utf16(),
         _ => 0,
     }
 }
@@ -504,12 +513,16 @@ fn starts(s: &[u16], from: usize) -> bool {
     if matches!(s.get(from + 1), Some(&(EMOJI_MARK | 0x20e3))) {
         return false;
     }
+    // The sign itself is in quotes, as in `"#" and "@"`.
+    if from > 0 && s[from - 1] == 34 && s.get(from + 1) == Some(&34) {
+        return false;
+    }
     let joined = |c: &&u16| matches!(c, 45 | 95);
     let at = from - s[..from].iter().rev().take_while(joined).count();
     match before(s, at) {
         None | Some(Ok('\u{fe0f}' | '\u{20e3}')) => true,
         Some(Ok('/' | '#' | '@' | '&' | '=')) => false,
-        Some(Ok(c)) => c.is_whitespace() || punctuation(c),
+        Some(Ok(c)) => !wordy(c),
         Some(Err(_)) => false,
     }
 }
@@ -521,23 +534,22 @@ fn part(s: &[u16], from: usize) -> Option<usize> {
         0x201c | 0x201d => 0x201d,
         _ => return bare(s, from),
     };
-    let mut any = false;
-    let mut at = from + 1;
+    let start = from + 1;
+    let mut at = start;
     loop {
         match *s.get(at)? {
             c if c == close => break,
             10 => return None,
             // So that many unfinished ones don't each read to the end of the line.
             0x201c if close == 0x201d => return None,
-            92 if s.get(at + 1).is_some_and(|&c| ascii_punctuation(c)) => {
-                any = true;
-                at += 1
-            }
-            c => any |= !space(c),
+            92 if s.get(at + 1).is_some_and(|&c| ascii_punctuation(c)) => at += 1,
+            _ => {}
         }
         at += 1
     }
-    (any && letter(s, at + 1) == 0).then_some(at + 1)
+    // With white space beside it, a quote belongs to the text around the name.
+    let quoted = at > start && !white(s[start]) && !white(s[at - 1]);
+    (quoted && letter(s, at + 1) == 0).then_some(at + 1)
 }
 /// A part without quotes starts with a letter, a digit or an emoji. So the
 /// backslash in `#\#` stays Markdown's.
@@ -734,7 +746,7 @@ fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
                 }
             }
             58 if from >= address && s.get(at..at + 2) == Some(&[47, 47]) => {
-                let ends = |&c: &u16| space(c) || c == 60;
+                let ends = |&c: &u16| white(c) || c == 60;
                 address = s[at..].iter().position(ends).map_or(s.len(), |i| at + i)
             }
             38 => {

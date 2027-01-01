@@ -747,7 +747,9 @@ fn where_a_name_can_start() {
         "C# a@b.com url#frag a_@b.com x-#y é#a 𠮷@a",
         "docs/#a ##b @@c #@d &#e; x=#fff",
         "https://a.b/#c https://a.b/@c?d=(#e) x://y,@z",
-        "a @\u{200b}b",
+        "a @\u{200b}b a\u{200d}@b",
+        // The sign alone is in quotes, and the text after it isn't a name.
+        "\"#\" and \"@\", or \"#\"和\"@\"",
     ] {
         assert_eq!(line(text), format!("Text:{text}"))
     }
@@ -795,6 +797,15 @@ fn where_a_name_can_start() {
                  Link([ Mention(@ Name:smith04) Text:, p. 7 ])",
             ),
             ("https://a.b #c", "Text:https://a.b  Hashtag(# Name:c)"),
+            (
+                "https://a.b\u{3000}#c",
+                "Text:https://a.b\u{3000} Hashtag(# Name:c)",
+            ),
+            // Marks that nobody sees, which some programs put around a name.
+            (
+                "\u{2068}@a\u{2069} \u{feff}#b\u{ad}",
+                "Text:\u{2068} Mention(@ Name:a) Text:\u{2069} \u{feff} Hashtag(# Name:b) Text:\u{ad}",
+            ),
         ],
     );
     assert_eq!(
@@ -837,6 +848,7 @@ fn names_in_quotes_or_with_backslashes() {
             ),
             ("#\"AC/DC\"/b", "Hashtag(# Name:\"AC/DC\" / Name:b)"),
             ("#AC\\/DC", "Hashtag(# Name:AC\\/DC)"),
+            ("@a\\,b", "Mention(@ Name:a\\,b)"),
             (
                 "#\"The \\\"Good\\\" Parts\" x",
                 "Hashtag(# Name:\"The \\\"Good\\\" Parts\") Text: x",
@@ -855,6 +867,13 @@ fn names_in_quotes_or_with_backslashes() {
             ("#a/\"b c", "Hashtag(# Name:a) Text:/\"b c"),
             ("#a/\"b\"c", "Hashtag(# Name:a) Text:/\"b\"c"),
             ("#“a #“b”", "Text:#“a  Hashtag(# Name:“b”)"),
+            // White space beside a quote is outside what is quoted.
+            (
+                "\"a #\", *b* \"#c/\" \"d\"",
+                "Text:\"a #\",  Emphasis(EmphasisMark:* Text:b EmphasisMark:*) Text: \" \
+                 Hashtag(# Name:c) Text:/\" \"d\"",
+            ),
+            ("#\"a \" @“\u{3000}b”", "Text:#\"a \" @“\u{3000}b”"),
             // A space needs a character on both sides.
             ("#a\\  b", "Hashtag(# Name:a) Text:\\  b"),
             ("#a\\", "Hashtag(# Name:a) Text:\\"),
@@ -903,6 +922,11 @@ fn hashtags_with_a_value() {
             (
                 "#a( *b* (c) \\) )*",
                 "Hashtag(# Name:a ( Value: *b* (c) \\)  )) Text:*",
+            ),
+            // As in code, that counts before a link or emphasis does.
+            (
+                "([#a(b](c) *d*)",
+                "Text:([ Hashtag(# Name:a ( Value:b](c) *d* ))",
             ),
             ("#a()", "Hashtag(# Name:a ( ))"),
             ("#a (b)", "Hashtag(# Name:a) Text: (b)"),
