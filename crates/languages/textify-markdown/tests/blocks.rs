@@ -754,7 +754,7 @@ fn where_a_name_can_start() {
         "a @\u{200b}b a\u{200d}@b",
         // The sign alone is in quotes, and the text after it isn't a name.
         "\"#\" and \"@\", or \"#\"和\"@\"",
-        "“#” and “@”, or “#”和”",
+        "“#” and “@”, or “#”和”, “#”和“@”",
     ] {
         assert_eq!(line(text), format!("Text:{text}"))
     }
@@ -810,6 +810,12 @@ fn where_a_name_can_start() {
             (
                 "[https://a.b/#c](d),@e https://a.b,@f",
                 "Link([ Text:https://a.b/#c ] ( Url:d )) Text:, Mention(@ Name:e) Text: https://a.b,@f",
+            ),
+            // But one in an address doesn't end it.
+            (
+                "http://[::1]#a [http://[b]#c](d)#e",
+                "Text:http:// Link([ Text:::1 ]) Text:#a  \
+                 Link([ Text:http://[b]#c ] ( Url:d )) Hashtag(# Name:e)",
             ),
             // Marks that nobody sees, which some programs put around a name.
             (

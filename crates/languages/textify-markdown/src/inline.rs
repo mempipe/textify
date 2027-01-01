@@ -723,10 +723,10 @@ fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
     let mut ticks: Option<Vec<usize>> = None;
     // Which of the long sorts of HTML have no more ends.
     let mut endless = [false; LONG.len()];
-    // Where a bare address ends. A `#` or `@` in it starts no name.
-    let mut address = 0;
-    // Where the last one that was looked at would end without a link around it. So
-    // many in a row don't each read to there.
+    // The last bare address. A `#` or `@` in it starts no name.
+    let mut address = 0..0;
+    // Where it would end without a link around it. So many in a row don't each read
+    // to there.
     let mut gap = 0;
     let mut pairs = None;
     let mut at = 0;
@@ -750,17 +750,17 @@ fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
                     mark(out, HardBreak, from..at)
                 }
             }
-            35 | 64 if from >= address && starts(s, from) => {
+            35 | 64 if from >= address.end && starts(s, from) => {
                 if let Some(end) = named(s, from, extensions, &mut pairs, out) {
                     at = end
                 }
             }
-            58 if s.get(at..at + 2) == Some(&[47, 47]) => {
+            58 if from >= address.end && s.get(at..at + 2) == Some(&[47, 47]) => {
                 if gap < at {
                     let ends = |&c: &u16| white(c) || c == 60;
                     gap = s[at..].iter().position(ends).map_or(s.len(), |i| at + i)
                 }
-                address = gap
+                address = from..gap
             }
             38 => {
                 if let Some(end) = entity(s, from) {
@@ -899,7 +899,9 @@ fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
                     continue;
                 };
                 at = end;
-                address = address.min(at);
+                if start < address.start {
+                    address.end = address.end.min(at)
+                }
                 if !image && addressed {
                     let inner = links.split_off(before);
                     links.extend(inner.into_iter().filter(|link| link.image));
