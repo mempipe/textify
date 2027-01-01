@@ -874,6 +874,11 @@ fn names_in_quotes_or_with_backslashes() {
                  Hashtag(# Name:c) Text:/\" \"d\"",
             ),
             ("#\"a \" @“\u{3000}b”", "Text:#\"a \" @“\u{3000}b”"),
+            // After a quote, the next one ends what that quotes.
+            (
+                "\"@a/\",\"@b/\"",
+                "Text:\" Mention(@ Name:a) Text:/\",\" Mention(@ Name:b) Text:/\"",
+            ),
             // A space needs a character on both sides.
             ("#a\\  b", "Hashtag(# Name:a) Text:\\  b"),
             ("#a\\", "Hashtag(# Name:a) Text:\\"),

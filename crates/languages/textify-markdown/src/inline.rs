@@ -513,10 +513,6 @@ fn starts(s: &[u16], from: usize) -> bool {
     if matches!(s.get(from + 1), Some(&(EMOJI_MARK | 0x20e3))) {
         return false;
     }
-    // The sign itself is in quotes, as in `"#" and "@"`.
-    if from > 0 && s[from - 1] == 34 && s.get(from + 1) == Some(&34) {
-        return false;
-    }
     let joined = |c: &&u16| matches!(c, 45 | 95);
     let at = from - s[..from].iter().rev().take_while(joined).count();
     match before(s, at) {
@@ -644,7 +640,10 @@ fn named(
 ) -> Option<usize> {
     let found = out.len();
     let mut end = from;
+    // After a quote, the next one ends what that quotes, as in `"#" and "@"`.
+    let quoted = from > 0 && s[from - 1] == 34;
     while (end == from || s.get(end) == Some(&47))
+        && !(quoted && s.get(end + 1) == Some(&34))
         && let Some(next) = part(s, end + 1)
     {
         mark(out, NameMark, end..end + 1);
