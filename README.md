@@ -308,7 +308,7 @@ Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Ru
 
 **A name without quotes** holds letters, digits and combining marks of any script, and emoji. `#🎉` and `#party🎉` are hashtags.
 
-- **`-` is part of it only between two of those**, and `_` only between two letters or digits. So `_#work_` is emphasis around a tag.
+- **`-` is part of it only between two of those**, and `_` only between two letters, digits or marks. So `_#work_` is emphasis around a tag.
 - **A period is part of it only right before a letter or a digit.** `@john.doe` and `#v1.2` are whole, and the period after `Ask @john.` isn't in the name. Without a space after a sentence, as in `@john.See`, it is.
 - **Anything else ends it**, such as a space, a comma or a `+`.
 - **A backslash adds a space or ASCII punctuation**, after the first character of a part. `#Product\ Design` and `#AC\/DC` each have one part.
@@ -322,8 +322,8 @@ Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Ru
 | --- | --- |
 | `C#`, `a@b.com`, `url#frag`, `a_@b.com` | It is in a word. |
 | `docs/#a`, `##a`, `@@a`, `&#a`, `x=#fff` | It is after `/`, `#`, `@`, `&` or `=`. |
-| `https://a.b/c,#d` | It is in an address with `://`, which goes on to the next space. |
-| `"#" and "@"` | After a `"`, the next one ends that quotation. |
+| `https://a.b/c,#d` | It is in an address with `://`, which goes on to the next space or to the end of its link. |
+| `"#" and "@"`, `“#” and “@”` | After a quote, the one that closes it ends that quotation. |
 | `\#a`, `\@a` | The backslash is Markdown's. |
 | `#️⃣` | The `#` is part of the emoji. |
 | `#`, `#/a`, `#""` | It has no name. In `#a//b` only `#a` is a tag. |

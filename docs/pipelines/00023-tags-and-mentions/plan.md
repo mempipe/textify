@@ -48,6 +48,6 @@ takes the same time.
 **Memory** for the Markdown benchmark of 138,900 units, from 1.840 to 1.917 MiB natively and from 1.189 to
 1.227 MiB in WebAssembly. It has about 9,000 short lines, which is where D1's 8 bytes show most.
 
-**Size:** `editor.wasm` grows from 506,660 to 520,341 bytes.
+**Size:** `editor.wasm` grows from 506,660 to 521,657 bytes.
 
 Not verified: smart quotes on iOS, Android and Windows, and the editor on a phone.
