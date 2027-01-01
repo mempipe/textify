@@ -49,17 +49,19 @@ Not here. Quotes and backslashes cover names with spaces.
 Proposed: awaiting operator approval.
 
 - **Letters, digits and combining marks of any script.** White space, punctuation and symbols end it, by
-  the same table that decides where emphasis starts. D7 adds emoji and periods.
+  the same table that decides where emphasis starts. So do characters that nobody sees, such as the
+  direction marks that some programs put around a name. D7 adds emoji and periods.
 - **`-` and `\ ` only between two of those.**
 - **`_` only between two letters or digits.** There it can't be a mark of emphasis. So `_#work_`, `@_a_` and
   `_#a_🎉` keep theirs.
-- **A backslash before ASCII punctuation makes it part of the name**, but not at the start of a part.
+- **A backslash before ASCII punctuation makes it part of the name**, also a comma, but not at the start of a part.
   CommonMark's example 76 has `#\##`, which has to stay text.
 - **A name with only digits is text.** That holds for `#123`, `#2027/01` and `@2.50`. In quotes it is a name.
+  `#2027-01-08` is one too, and so is `#12-15`.
 
-The `#` or `@` has to be at the start, or after white space or punctuation. It is text after `/`, `#`, `@`,
+The `#` or `@` has to be at the start, or after something that can't be in a word. It is text after `/`, `#`, `@`,
 `&` or `=`, and after a `-` or `_` that ends a word, such as in `a_@b.com`. It is also text in an address
-with `://`, up to the next space.
+with `://`, up to the next white space.
 
 One cost of this is accepted: **`[[#Heading` is a tag until its `]]` is there.** That is only a color while
 someone types.
@@ -76,12 +78,20 @@ closing one. Keyboards on iOS, Android and Windows weren't checked.
 
 A backslash doesn't escape a smart quote. A name that holds one goes in straight quotes.
 
+Text can have a `#` or `@` in quotes of its own, as in `Press "#", then **hold** "*"`. Two rules keep the quote
+after the sign from starting a name there:
+
+- **White space can't be right inside the quotes of a name.** So `"a #" or "b"` has no name.
+- **A `"` on both sides of the sign quotes the sign.** So `"#"和"@"` has no name either.
+
 ### D5 — A value is what is written, up to the `)` that fits
 
 Proposed: awaiting operator approval.
 
 - Parentheses in it can nest. One with a backslash doesn't count.
 - It is on one line. In a table, a `|` needs a backslash, as anywhere in a cell.
+- It counts before links and emphasis, as code does. In `([#a(b](c) *d*)`, the value is `b](c) *d*`. Which of the two
+  `(` isn't finished can't be told from the text.
 - Nothing in it is Markdown, and its backslashes stay. An application that wants a literal `)` takes them
   out itself.
 - `#a()` has a value that is empty. It has both marks, and no `Value` token.

@@ -312,17 +312,18 @@ Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Ru
 - **A period is part of it only right before a letter or a digit.** `@john.doe` and `#v1.2` are whole, and the period after `Ask @john.` isn't in the name. Without a space after a sentence, as in `@john.See`, it is.
 - **Anything else ends it**, such as a space, a comma or a `+`.
 - **A backslash adds a space or ASCII punctuation**, after the first character of a part. `#Product\ Design` and `#AC\/DC` each have one part.
-- **Only digits aren't a name.** `#123`, `#2027/01` and `@2.50` are text.
+- **Only digits aren't a name.** `#123`, `#2027/01` and `@2.50` are text. `#2027-01-08` is a hashtag.
 
-**In quotes**, a part can hold anything on its line, with `\"` for a quote and `\\` for a backslash. The quotes are `"…"` or `“…”`. `”…”` works too, because that is what smart quotes on a Mac make after `#`. With a letter or a digit right after the last quote, the part isn't read.
+**In quotes**, a part can hold anything on its line, with `\"` for a quote and `\\` for a backslash. The quotes are `"…"` or `“…”`. `”…”` works too, because that is what smart quotes on a Mac make after `#`. With white space right inside the quotes, or a letter or a digit right after them, the part isn't read.
 
-**The `#` or `@` comes at the start of a line, or after a space or punctuation.** These stay text:
+**The `#` or `@` comes at the start of a line, or after a space or punctuation.** That also holds for scripts without spaces, so `你好#标签` has no hashtag. These stay text:
 
 | Text | Why |
 | --- | --- |
 | `C#`, `a@b.com`, `url#frag`, `a_@b.com` | It is in a word. |
 | `docs/#a`, `##a`, `@@a`, `&#a`, `x=#fff` | It is after `/`, `#`, `@`, `&` or `=`. |
 | `https://a.b/c,#d` | It is in an address with `://`, which goes on to the next space. |
+| `"#" and "@"` | The sign itself is in quotes. |
 | `\#a`, `\@a` | The backslash is Markdown's. |
 | `#️⃣` | The `#` is part of the emoji. |
 | `#`, `#/a`, `#""` | It has no name. In `#a//b` only `#a` is a tag. |
@@ -332,7 +333,7 @@ Nothing is read in code, HTML, frontmatter, wiki links, or the address and title
 **A hashtag can have a value**, in parentheses right after it. `#mood(8)` has the `Value` `8`.
 
 - **It ends at the `)` that fits**, so `#a(b (c))` has the value `b (c)`. A parenthesis with a backslash doesn't count.
-- **It is as it is written**, with its backslashes and spaces. Nothing in it is read as Markdown.
+- **It is as it is written**, with its backslashes and spaces. Nothing in it is read as Markdown, so it can take the mark of a link or of emphasis around it, as code can.
 - **It is on one line.** Without its `)`, `#a(b` is a tag and then text. `#a (b)` is too.
 - **`#a()` has no `Value`**, but it has the marks.
 
