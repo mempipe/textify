@@ -484,7 +484,7 @@ fn wordy(c: char) -> bool {
     // before U+200E are part of words and emoji.
     let hidden = matches!(
         c,
-        '\u{ad}' | '\u{200b}' | '\u{200e}'..='\u{206f}' | '\u{feff}'
+        '\u{ad}' | '\u{61c}' | '\u{200b}' | '\u{200e}'..='\u{206f}' | '\u{feff}'
     );
     !(hidden || c.is_whitespace() || c.is_control() || punctuation(c))
 }
@@ -640,10 +640,14 @@ fn named(
 ) -> Option<usize> {
     let found = out.len();
     let mut end = from;
-    // After a quote, the next one ends what that quotes, as in `"#" and "@"`.
-    let quoted = from > 0 && s[from - 1] == 34;
+    // After a quote, the one that closes it ends what it quotes, as in `"#" and "@"`.
+    let close = match s[..from] {
+        [.., 34] => Some(&34),
+        [.., 0x201c] => Some(&0x201d),
+        _ => None,
+    };
     while (end == from || s.get(end) == Some(&47))
-        && !(quoted && s.get(end + 1) == Some(&34))
+        && (close.is_none() || s.get(end + 1) != close)
         && let Some(next) = part(s, end + 1)
     {
         mark(out, NameMark, end..end + 1);
@@ -721,6 +725,9 @@ fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
     let mut endless = [false; LONG.len()];
     // Where a bare address ends. A `#` or `@` in it starts no name.
     let mut address = 0;
+    // Where the last one that was looked at would end without a link around it. So
+    // many in a row don't each read to there.
+    let mut gap = 0;
     let mut pairs = None;
     let mut at = 0;
     while at < s.len() {
@@ -748,9 +755,12 @@ fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
                     at = end
                 }
             }
-            58 if from >= address && s.get(at..at + 2) == Some(&[47, 47]) => {
-                let ends = |&c: &u16| white(c) || c == 60;
-                address = s[at..].iter().position(ends).map_or(s.len(), |i| at + i)
+            58 if s.get(at..at + 2) == Some(&[47, 47]) => {
+                if gap < at {
+                    let ends = |&c: &u16| white(c) || c == 60;
+                    gap = s[at..].iter().position(ends).map_or(s.len(), |i| at + i)
+                }
+                address = gap
             }
             38 => {
                 if let Some(end) = entity(s, from) {
@@ -889,6 +899,7 @@ fn scan(s: &[u16], extensions: Option<&Extensions>, out: &mut Out) {
                     continue;
                 };
                 at = end;
+                address = address.min(at);
                 if !image && addressed {
                     let inner = links.split_off(before);
                     links.extend(inner.into_iter().filter(|link| link.image));

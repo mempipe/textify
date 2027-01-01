@@ -754,6 +754,7 @@ fn where_a_name_can_start() {
         "a @\u{200b}b a\u{200d}@b",
         // The sign alone is in quotes, and the text after it isn't a name.
         "\"#\" and \"@\", or \"#\"和\"@\"",
+        "“#” and “@”, or “#”和”",
     ] {
         assert_eq!(line(text), format!("Text:{text}"))
     }
@@ -805,10 +806,16 @@ fn where_a_name_can_start() {
                 "https://a.b\u{3000}#c",
                 "Text:https://a.b\u{3000} Hashtag(# Name:c)",
             ),
+            // An address in the text of a link ends with the link.
+            (
+                "[https://a.b/#c](d),@e https://a.b,@f",
+                "Link([ Text:https://a.b/#c ] ( Url:d )) Text:, Mention(@ Name:e) Text: https://a.b,@f",
+            ),
             // Marks that nobody sees, which some programs put around a name.
             (
-                "\u{2068}@a\u{2069} \u{feff}#b\u{ad}",
-                "Text:\u{2068} Mention(@ Name:a) Text:\u{2069} \u{feff} Hashtag(# Name:b) Text:\u{ad}",
+                "\u{2068}@a\u{2069} \u{feff}#b\u{ad} \u{61c}#c\u{61c}",
+                "Text:\u{2068} Mention(@ Name:a) Text:\u{2069} \u{feff} Hashtag(# Name:b) \
+                 Text:\u{ad} \u{61c} Hashtag(# Name:c) Text:\u{61c}",
             ),
         ],
     );
@@ -879,6 +886,10 @@ fn names_in_quotes_or_with_backslashes() {
             ),
             ("#\"a \" @“\u{3000}b”", "Text:#\"a \" @“\u{3000}b”"),
             // After a quote, the next one ends what that quotes.
+            (
+                "“@”, *b* #”c d”",
+                "Text:“@”,  Emphasis(EmphasisMark:* Text:b EmphasisMark:*) Text:  Hashtag(# Name:”c d”)",
+            ),
             (
                 "\"@a/\",\"@b/\"",
                 "Text:\" Mention(@ Name:a) Text:/\",\" Mention(@ Name:b) Text:/\"",
