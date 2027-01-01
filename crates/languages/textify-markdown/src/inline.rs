@@ -1,8 +1,10 @@
 //! The blocks in some lines of text and the inline syntax in them, read again
 //! each time they are asked for.
 use crate::{
-    Container, Extensions, Markdown, MarkdownSyntax as N, MarkdownToken as T, MarkdownToken::*,
-    Mode, Opened, punctuation::punctuation,
+    Container, Extensions, Markdown, MarkdownSyntax as N, MarkdownToken as T,
+    MarkdownToken::*,
+    Mode, Opened,
+    punctuation::{emoji, punctuation},
 };
 use std::ops::Range;
 use textify_syntax::{ElementKind, Kind, Line};
@@ -470,9 +472,10 @@ fn entity(s: &[u16], from: usize) -> Option<usize> {
     ((1..=most).contains(&len) && rest.get(end) == Some(&59)).then_some(from + end + 2)
 }
 
-/// The width of a character that can be in a name as it is, without quotes or a
-/// backslash. Otherwise 0.
-fn plain(s: &[u16], at: usize) -> usize {
+/// Shows the symbol before it as an emoji, as in `❤️`.
+const EMOJI_MARK: u16 = 0xfe0f;
+/// The width of a letter, a digit or a mark on one. Otherwise 0.
+fn letter(s: &[u16], at: usize) -> usize {
     match char::decode_utf16(s[at..].iter().copied()).next() {
         // A space with no width is often there to keep a name from being one.
         Some(Ok(c))
@@ -483,13 +486,28 @@ fn plain(s: &[u16], at: usize) -> usize {
         _ => 0,
     }
 }
+/// The width of an emoji, or of the first part of one. Otherwise 0.
+fn pictured(s: &[u16], at: usize) -> usize {
+    match char::decode_utf16(s[at..].iter().copied()).next() {
+        Some(Ok(c)) if !c.is_ascii() => {
+            let n = c.len_utf16();
+            let marked = punctuation(c) && s.get(at + n) == Some(&EMOJI_MARK);
+            if marked || emoji(c) { n } else { 0 }
+        }
+        _ => 0,
+    }
+}
 /// Whether a name can start with the `#` or `@` here. It can't inside a word, a
 /// path or an assignment.
 fn starts(s: &[u16], from: usize) -> bool {
+    // These make one emoji of the `#`.
+    if matches!(s.get(from + 1), Some(&(EMOJI_MARK | 0x20e3))) {
+        return false;
+    }
     let joined = |c: &&u16| matches!(c, 45 | 95);
     let at = from - s[..from].iter().rev().take_while(joined).count();
     match before(s, at) {
-        None => true,
+        None | Some(Ok('\u{fe0f}' | '\u{20e3}')) => true,
         Some(Ok('/' | '#' | '@' | '&' | '=')) => false,
         Some(Ok(c)) => c.is_whitespace() || punctuation(c),
         Some(Err(_)) => false,
@@ -519,34 +537,46 @@ fn part(s: &[u16], from: usize) -> Option<usize> {
         }
         at += 1
     }
-    (any && plain(s, at + 1) == 0).then_some(at + 1)
+    (any && letter(s, at + 1) == 0).then_some(at + 1)
 }
-/// A part without quotes starts with a plain character. So the backslash in `#\#`
-/// stays Markdown's.
+/// A part without quotes starts with a letter, a digit or an emoji. So the
+/// backslash in `#\#` stays Markdown's.
 fn bare(s: &[u16], from: usize) -> Option<usize> {
-    let mut at = from + plain(s, from);
-    if at == from {
-        return None;
-    }
-    let mut end = at;
+    let (mut at, mut end) = (from, from);
+    // Whether the last character is a letter or a digit.
+    let mut word = false;
     loop {
-        match s[at..] {
-            // These only join two characters of a name. So a `_` that can end
-            // emphasis is never in one.
-            [45 | 95, ..] => at += 1,
-            [92, 32, ..] => at += 2,
+        // What only joins two characters isn't the end of a name.
+        let join = match s[at..] {
+            _ if end == from => 0,
+            [45, ..] => 1,
+            [92, 32, ..] => 2,
             [92, c, ..] if ascii_punctuation(c) => {
                 at += 2;
-                end = at
+                end = at;
+                word = false;
+                continue;
             }
-            _ => match plain(s, at) {
-                0 => return Some(end),
-                n => {
-                    at += n;
-                    end = at
-                }
-            },
+            [46, ..] if at == end && letter(s, at + 1) > 0 => 1,
+            // Between two letters it can't be a mark of emphasis.
+            [95, ..] if at == end && word => {
+                let run = s[at..].iter().take_while(|&&c| c == 95).count();
+                if letter(s, at + run) > 0 { run } else { 0 }
+            }
+            _ => 0,
+        };
+        if join > 0 {
+            at += join;
+            continue;
         }
+        let n = letter(s, at);
+        word = n > 0;
+        let n = if word { n } else { pictured(s, at) };
+        if n == 0 {
+            return (end > from).then_some(end);
+        }
+        at += n;
+        end = at
     }
 }
 /// What a part of a name says, without its quotes and backslashes.
@@ -609,8 +639,8 @@ fn named(
         mark(out, Name, end + 1..next);
         end = next
     }
-    // `#123` is the number of an issue, and `@2` an amount.
-    let number = |c| matches!(c, Ok(c) if c == '/' || char::is_numeric(c));
+    // `#123` is the number of an issue, and `@2.50` an amount.
+    let number = |c| matches!(c, Ok(c) if matches!(c, '/' | '.') || char::is_numeric(c));
     let name = s.get(from + 1..end).unwrap_or_default();
     if char::decode_utf16(name.iter().copied()).all(number) {
         out.truncate(found);

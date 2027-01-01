@@ -666,13 +666,71 @@ fn hashtags_and_mentions() {
             ("#a/\"\"/b", "Hashtag(# Name:a) Text:/\"\"/b"),
             // What ends a name.
             (
-                "@alex's #v1.2, #a🎉",
-                "Mention(@ Name:alex) Text:'s  Hashtag(# Name:v1) Text:.2,  Hashtag(# Name:a) Text:🎉",
+                "@alex's #a, #1,000 #b→ #c™",
+                "Mention(@ Name:alex) Text:'s  Hashtag(# Name:a) Text:, #1,000  \
+                 Hashtag(# Name:b) Text:→  Hashtag(# Name:c) Text:™",
             ),
+            // A period does too, unless a letter or a digit comes right after it.
+            (
+                "@john.doe #v1.2 #a. @b... #c..d @e.🎉 #.f",
+                "Mention(@ Name:john.doe) Text:  Hashtag(# Name:v1.2) Text:  \
+                 Hashtag(# Name:a) Text:.  Mention(@ Name:b) Text:...  \
+                 Hashtag(# Name:c) Text:..d  Mention(@ Name:e) Text:.🎉 #.f",
+            ),
+            ("@2.50 #1.2/3", "Text:@2.50 #1.2/3"),
             ("#a- #-b @_c", "Hashtag(# Name:a) Text:- #-b @_c"),
             (
                 "#a#b @c@d",
                 "Hashtag(# Name:a) Text:#b  Mention(@ Name:c) Text:@d",
+            ),
+        ],
+    )
+}
+#[test]
+fn names_with_emoji() {
+    for name in [
+        "🎉",
+        "party🎉",
+        "🎉party",
+        "a/🦊",
+        "❤️",
+        "👩‍👩‍👧",
+        "👍🏽",
+        "🇸🇬",
+        "1️⃣",
+        "🤷‍♀️x",
+        "🎉-a",
+    ] {
+        let parts = name.replace('/', " / Name:");
+        assert_eq!(
+            line(&format!("#{name}")),
+            format!("Hashtag(# Name:{parts})")
+        );
+        assert_eq!(
+            line(&format!("@{name}.")),
+            format!("Mention(@ Name:{parts}) Text:.")
+        )
+    }
+    reads(
+        Markdown,
+        &[
+            // The `#` of a keycap is part of the emoji.
+            ("#️⃣ #⃣ a #️⃣b #️", "Text:#️⃣ #⃣ a #️⃣b #️"),
+            ("#a#️⃣", "Hashtag(# Name:a) Text:#️⃣"),
+            (
+                "#️⃣#a 🎉#b ❤️@c",
+                "Text:#️⃣ Hashtag(# Name:a) Text: 🎉 Hashtag(# Name:b) Text: ❤️ Mention(@ Name:c)",
+            ),
+            ("#\"a\"🎉", "Hashtag(# Name:\"a\") Text:🎉"),
+            // A `_` beside an emoji can be a mark of emphasis.
+            (
+                "_#a_🎉",
+                "Emphasis(EmphasisMark:_ Hashtag(# Name:a) EmphasisMark:_) Text:🎉",
+            ),
+            (
+                "#🎉_a_ #a-_b_",
+                "Hashtag(# Name:🎉) Emphasis(EmphasisMark:_ Text:a EmphasisMark:_) Text:  \
+                 Hashtag(# Name:a) Text:- Emphasis(EmphasisMark:_ Text:b EmphasisMark:_)",
             ),
         ],
     )
@@ -974,6 +1032,9 @@ const PIECES: &[&str] = &[
     "\\ ",
     "(",
     "𠮷",
+    "🎉",
+    "❤️",
+    ".",
     "://",
     "[^",
     "]:",
