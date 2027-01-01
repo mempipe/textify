@@ -82,7 +82,8 @@ Text can have a `#` or `@` in quotes of its own, as in `Press "#", then **hold**
 after the sign from starting a name there:
 
 - **White space can't be right inside the quotes of a name.** So `"a #" or "b"` has no name.
-- **A `"` on both sides of the sign quotes the sign.** So `"#"和"@"` has no name either.
+- **After a `"` right before the sign, the next `"` ends that quotation.** So `"#"和"@"` has no name either, and
+  `"@a/","@b/"` has the names `a` and `b`.
 
 ### D5 — A value is what is written, up to the `)` that fits
 
@@ -124,4 +125,4 @@ the color of the tag, and the brackets of a link faintly.
 Two costs of the period are accepted. `Thanks @john.See you` has a mention of `john.See`, because a space is missing,
 which is rare. And `@example.com` is one mention.
 
-A comma always ends a name. Between two words it nearly always separates them, as in `@john,@ana`.
+A comma without a backslash always ends a name. Between two words it nearly always separates them, as in `@john,@ana`.

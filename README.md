@@ -323,7 +323,7 @@ Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Ru
 | `C#`, `a@b.com`, `url#frag`, `a_@b.com` | It is in a word. |
 | `docs/#a`, `##a`, `@@a`, `&#a`, `x=#fff` | It is after `/`, `#`, `@`, `&` or `=`. |
 | `https://a.b/c,#d` | It is in an address with `://`, which goes on to the next space. |
-| `"#" and "@"` | The sign itself is in quotes. |
+| `"#" and "@"` | After a `"`, the next one ends that quotation. |
 | `\#a`, `\@a` | The backslash is Markdown's. |
 | `#️⃣` | The `#` is part of the emoji. |
 | `#`, `#/a`, `#""` | It has no name. In `#a//b` only `#a` is a tag. |

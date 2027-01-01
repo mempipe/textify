@@ -28,8 +28,8 @@ These were done once, and no test keeps them:
   from the new elements, every tree is the same. 254 of the files have one: 5,682 mentions and 127 hashtags.
 - **Emphasis:** 300,000 random texts of `#`, `@`, letters, emoji, `_`, `*`, `-`, `.` and backslashes have the same
   emphasis as on `main`. Before D3's rule for `_`, 75 of them didn't.
-- **Text made to be slow:** 344 texts, such as `#“a `, `#a(` and `#a_🎉` repeated. 200,000 units took at most
-  7 ms. Five of them were read at up to 1,600,000 units, and twice the text took twice as long.
+- **Text made to be slow:** 344 texts, such as `#“a `, `#a(` and `#a_🎉` repeated, in 200,000 units.
+  None stood out. Five of them were read at up to 1,600,000 units, and twice the text took twice as long.
 
 **Time**, in WebAssembly on a Mac, in notes of 100,000 units, taking turns with `main`. "A screen" is the 3,000
 units around the key.
@@ -47,6 +47,6 @@ takes the same time.
 **Memory** for the Markdown benchmark of 138,900 units, from 1.840 to 1.917 MiB natively and from 1.189 to
 1.227 MiB in WebAssembly. It has about 9,000 short lines, which is where D1's 8 bytes show most.
 
-**Size:** `editor.wasm` grows from 506,660 to 520,341 bytes.
+**Size:** `editor.wasm` grows from 506,660 to 520,288 bytes.
 
 Not verified: smart quotes on iOS, Android and Windows, and the editor on a phone.
