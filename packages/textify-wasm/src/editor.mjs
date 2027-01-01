@@ -19,9 +19,10 @@ export function copyEdits(changes){
 export const nameOf=text=>text.replace(/^["“”]([^]*)["”]$/,'$1').replace(/\\([ -/:-@[-`{-~])/g,'$1')
 function copyNames(names){
   const valid=part=>typeof part==='string'&&part!==''&&!part.includes('\n')
-  if(!Array.isArray(names)||!names.every(name=>Array.isArray(name)&&name.length&&name.every(valid)))
-    throw TypeError('Invalid extensions')
-  return names.map(name=>name.join('\n')).join('\n\n')
+  // A copy has no holes, which `every` would skip.
+  const copied=Array.isArray(names)?Array.from(names,name=>Array.isArray(name)?Array.from(name):[]):[[]]
+  if(!copied.every(name=>name.length&&name.every(valid)))throw TypeError('Invalid extensions')
+  return copied.map(name=>name.join('\n')).join('\n\n')
 }
 export function openEditor(module,initial,language='plain',{storage='shared',mentionExtensions=[]}={}){
   if(!['shared','owned'].includes(storage))throw TypeError('Unknown storage mode')

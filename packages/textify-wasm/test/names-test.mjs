@@ -37,7 +37,7 @@ test('every version keeps the extensions, and an edit can finish one',()=>{
   assert.deepEqual(closed.pathAt(8).map(e=>e.kind),['NameMark','Extension','Paragraph','Document'])
 })
 test('names that no mention can have are refused',()=>{
-  for(const wrong of ['due',['due'],[[]],[['']],[['a\nb']],[[1]],[['\ud800']]])
+  for(const wrong of ['due',['due'],[[]],[['']],[['a\nb']],[[1]],[['\ud800']],[['a',,'b']],[,['a']]])
     assert.throws(()=>openEditor(module,'','markdown',{mentionExtensions:wrong}),/Invalid/)
 })
 test('a name says the same in quotes and with backslashes',()=>{
