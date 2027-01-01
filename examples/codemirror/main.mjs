@@ -28,6 +28,7 @@ Move the caret into **bold text**, a [link](https://example.com) or \`code\` to 
 - [x] ~~Name it~~, see [[Names#Shortlist|the shortlist]]
 - [ ] Write to <team@example.com>[^1]
   - Ask what they need
+- [ ] Book the room with @ana for #work/"Launch party"(40) @due(2027-01-15)
 - Go to [[#Dates]] or to a [[page that is missing]]
 
 1. Press Enter here to go on with the list
@@ -129,6 +130,7 @@ const files = fileListHost([
   {path: 'Ana.md'},
 ])
 const live = markdownEditor(module, {
+  mentionExtensions: [['due']],
   host: {
     ...files,
     imageSource: url => url === 'sketch.svg' ? sketch : null,
