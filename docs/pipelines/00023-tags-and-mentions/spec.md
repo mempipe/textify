@@ -55,7 +55,8 @@ Proposed: awaiting operator approval.
 
 The `#` or `@` has to be at the start, or after something that can't be in a word. It is text after `/`, `#`, `@`,
 `&` or `=`, and after a `-` or `_` that ends a word, such as in `a_@b.com`. It is also text in an address
-with `://`, up to the next white space or the end of the link that the address is in.
+with `://`, up to the next white space or the end of the link that has the
+address in its text.
 
 One cost of this is accepted: **`[[#Heading` is a tag until its `]]` is there.** That is only a color while
 someone types.
@@ -76,7 +77,7 @@ Text can have a `#` or `@` in quotes of its own, as in `Press "#", then **hold**
 after the sign from starting a name there:
 
 - **White space can't be right inside the quotes of a name.** So `"a #" or "b"` has no name.
-- **After a `"` or `“` right before the sign, the quote that closes it ends that quotation.** So `"#"和"@"` and `“#”和”`
+- **After a `"` or `“` right before the sign, the quote that closes it ends that quotation.** So `"#"和"@"` and `“#”和“@”`
   have no name either, and `"@a/","@b/"` has the names `a` and `b`.
 
 ### D5 — A value is what is written, up to the `)` that fits
