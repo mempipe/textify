@@ -17,9 +17,13 @@
   `textify-wasm`.
 - **The editor:** `moon run textify-codemirror:test`.
 - **The official examples:** 642 of 652 pass, as before.
+- **Every check in the repository:** `moon check --all`.
+- **The minimum Rust version:** `cargo +1.88 test --workspace --exclude textify-yrs --locked`.
 
 These were done once, and no test keeps them:
 
+- **The example in headless Chromium:** the built page shows the three elements, and `@due(*a*)` typed one
+  character at a time is an extension from its `(` on.
 - **Real files:** 3,200 different Markdown files from npm and Rust packages, read by this and by `main`. Apart
   from the new elements, every tree is the same. 254 of the files have one: 5,682 mentions and 127 hashtags.
 - **Text made to be slow:** 400 texts, such as `#“a `, `#a(` and `@a/"b ` repeated. For 8 times the text,
@@ -43,3 +47,5 @@ takes the same time.
 1.227 MiB in WebAssembly. It has about 9,000 short lines, which is where D1's 8 bytes show most.
 
 **Size:** `editor.wasm` grows from 506,660 to 518,544 bytes.
+
+Not verified: smart quotes on iOS, Android and Windows, and the editor on a phone.
