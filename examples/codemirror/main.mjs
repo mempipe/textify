@@ -129,8 +129,9 @@ const files = fileListHost([
   {path: 'Names.md', text: 'Textify, Weave, Loom'},
   {path: 'Ana.md'},
 ])
+const names = {mentionExtensions: [['due']]}
 const live = markdownEditor(module, {
-  mentionExtensions: [['due']],
+  ...names,
   host: {
     ...files,
     imageSource: url => url === 'sketch.svg' ? sketch : null,
@@ -145,7 +146,7 @@ const open = language => EditorState.create({
     lineNumbers(),
     history(),
     keymap.of([...defaultKeymap, ...historyKeymap]),
-    language === 'markdown' ? markdown(module) : textify(module, language),
+    language === 'markdown' ? markdown(module, names) : textify(module, language),
   ],
 })
 const get = id => document.querySelector(id)

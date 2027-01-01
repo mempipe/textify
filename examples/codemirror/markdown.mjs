@@ -37,9 +37,9 @@ export function decorate(version, doc, ranges) {
   return Decoration.set(marks, true)
 }
 
-export function markdown(module) {
+export function markdown(module, options) {
   const syntax = StateField.define({
-    create: state => openVersions(module, state.doc.toString(), 'markdown'),
+    create: state => openVersions(module, state.doc.toString(), 'markdown', options),
     update(version, {docChanged, changes}) {
       if (!docChanged) return version
       const edits = []
