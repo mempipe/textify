@@ -670,6 +670,12 @@ fn hashtags_and_mentions() {
                 "Mention(@ Name:alex) Text:'s  Hashtag(# Name:a) Text:, #1,000  \
                  Hashtag(# Name:b) Text:→  Hashtag(# Name:c) Text:™",
             ),
+            // So names can follow each other without a space.
+            (
+                "@john,@ana @john.doe,#v1.2",
+                "Mention(@ Name:john) Text:, Mention(@ Name:ana) Text:  \
+                 Mention(@ Name:john.doe) Text:, Hashtag(# Name:v1.2)",
+            ),
             // A period does too, unless a letter or a digit comes right after it.
             (
                 "@john.doe #v1.2 #a. @b... #c..d @e.🎉 #.f",
