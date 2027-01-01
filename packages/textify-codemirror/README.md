@@ -36,6 +36,7 @@ These are the options, all optional:
 - **`mode`** is `live`, or `source` to show plain Markdown.
 - **`scrollPastEnd`** lets the last line scroll to the top.
 - **`history`** is the editor's own undo.
+- **`mentionExtensions`** lists the mentions that take a value, such as `[['due']]` for `@due(Friday)`. The [main README](../../README.md#hashtags-and-mentions) says how they are read.
 
 `editor` also has functions that change the view later:
 
@@ -107,6 +108,7 @@ Another person's change leaves your caret, the Markdown that it shows, and the f
 ## What it shows
 
 - **Formatted:** headings, emphasis, strikethrough, code, quotes, lists, links, images, wiki links, embeds and footnotes. A task has a checkbox that changes the text. A table is drawn, and [edited in its cells](#tables).
+- **In color, as they are written:** hashtags, mentions and extensions. Their classes are `md-hashtag`, `md-mention` and `md-extension`.
 - **As fields:** frontmatter, under the name [Properties](#properties).
 - **As text:** HTML and the definitions of links.
 - **`[text]` and `[^1]` are a link and a footnote only when the note defines them.** The [main README](../../README.md#markdown) says how Textify reads Markdown, and where it differs from CommonMark.
