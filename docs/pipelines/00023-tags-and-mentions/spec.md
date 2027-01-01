@@ -2,8 +2,6 @@
 
 ### D1 — The application lists the names of its extensions when it opens a text
 
-Proposed: awaiting operator approval.
-
 > Leave the mechanism for selecting recognized names open. (#127)
 
 The list is part of the language: `Markdown::with_extensions(&[&["due"], &["schedule", "due date"]])`
@@ -28,8 +26,6 @@ Rejected:
 
 ### D2 — Hashtags and mentions are always read
 
-Proposed: awaiting operator approval.
-
 > Decide whether recognition should be configurable for strict Markdown consumers (#125)
 
 > Decide how applications enable mention recognition and what happens to forms like `[@smith04, p. 7]`. (#126)
@@ -45,8 +41,6 @@ that has citations finds both in the tree.
 Not here. Quotes and backslashes cover names with spaces.
 
 ### D3 — What a name without quotes can hold
-
-Proposed: awaiting operator approval.
 
 - **Letters, digits and combining marks of any script.** White space, punctuation and symbols end it, by
   the same table that decides where emphasis starts. So do characters that nobody sees, such as the
@@ -66,8 +60,6 @@ someone types.
 
 ### D4 — Three pairs of quotes
 
-Proposed: awaiting operator approval.
-
 > Check what smart keyboards insert after `#`, `@` and `/` before accepting other quote pairings. (#125)
 
 `"a b"`, `“a b”` and `”a b”` are read. macOS 27 was asked through `NSSpellChecker`, which does this for
@@ -85,8 +77,6 @@ after the sign from starting a name there:
 
 ### D5 — A value is what is written, up to the `)` that fits
 
-Proposed: awaiting operator approval.
-
 - Parentheses in it can nest. One with a backslash doesn't count.
 - It is on one line. In a table, a `|` needs a backslash, as anywhere in a cell.
 - It counts before links and emphasis, as code does. In `([#a(b](c) *d*)`, the value is `b](c) *d*`. Which of the two
@@ -101,8 +91,6 @@ The parentheses of a paragraph are paired once, when the first name needs it. So
 each read on to the end.
 
 ### D6 — A part of a name is one token, as it is written
-
-Proposed: awaiting operator approval.
 
 `Name` holds the quotes and backslashes, as a `Title` and a `Url` do. `textify_markdown::name` and `nameOf` in
 JavaScript take them out. Two names are the same if each of their parts is, so a list of parts is the
