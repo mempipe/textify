@@ -42,8 +42,6 @@ Not here. Quotes and backslashes cover names with spaces.
 
 ### D3 — What a name without quotes can hold
 
-Proposed: awaiting operator approval.
-
 - **Letters, digits and combining marks of any script.** White space, punctuation and symbols end it, by
   the same table that decides where emphasis starts. So do characters that nobody sees, such as the
   direction marks that some programs put around a name. D7 adds emoji and periods.
@@ -62,8 +60,6 @@ One cost of this is accepted: **`[[#Heading` is a tag until its `]]` is there.**
 someone types.
 
 ### D4 — Three pairs of quotes
-
-Proposed: awaiting operator approval.
 
 > Check what smart keyboards insert after `#`, `@` and `/` before accepting other quote pairings. (#125)
 
