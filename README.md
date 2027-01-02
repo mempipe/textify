@@ -226,10 +226,10 @@ moon run codemirror:start
 
 ### Markdown
 
-Textify reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), and tables, task lists and strikethrough as [GFM](https://github.github.com/gfm/) does. It reads [wiki links](#wiki-links) as Obsidian does, and [footnotes](#footnotes) as GitHub does. The tree has an element for each of these:
+Textify reads [CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/), and tables, task lists and strikethrough as [GFM](https://github.github.com/gfm/) does. It reads [wiki links](#wiki-links) as Obsidian does, and [footnotes](#footnotes) as GitHub does. It also reads [hashtags and mentions](#hashtags-and-mentions). The tree has an element for each of these:
 
 - **Blocks:** `Heading`, `SetextHeading`, `Paragraph`, `Quote`, `List`, `OrderedList`, `Item`, `Table`, `HtmlBlock`, `Rule`, `Definition` and `Footnote`. A fence is a `Branch`. Each line of indented code is an `Indented`.
-- **Inside a line:** `Strong`, `Emphasis`, `Strikethrough`, `CodeSpan`, `Link`, `Image`, `Autolink`, `WikiLink`, `Embed` and `FootnoteReference`.
+- **Inside a line:** `Strong`, `Emphasis`, `Strikethrough`, `CodeSpan`, `Link`, `Image`, `Autolink`, `WikiLink`, `Embed`, `FootnoteReference`, `Hashtag`, `Mention` and `Extension`.
 - **Marks and other parts are tokens**, such as `EmphasisMark`, `Url`, `TaskMark` and `HardBreak`.
 
 ```js
@@ -243,7 +243,7 @@ An element holds all of its text, with its marks and its line break. So a paragr
 These differ from CommonMark:
 
 - **`[text]` is always a link**, whether or not the note defines it. Look for the `Definition` with the same `Label` in the tree to find its address. This also makes a link of `a[0]`. Inside a link with an address it is text, so `[see a[0]](address)` is one link.
-- **`[[Page]]` is a wiki link, and `[^1]` is a footnote's.** The next sections say more.
+- **`[[Page]]` is a wiki link, `[^1]` is a footnote's, and `#work` and `@ana` are a hashtag and a mention.** The next sections say more.
 - **At most 64 quotes, list items and footnotes can be open at once.** Deeper marks are text.
 - **A tab belongs to one element.** When it is partly the space after an item's mark, all of it goes there.
 - **`&name;` is an `Entity` with any name.** Textify has no list of the names that exist.
@@ -289,6 +289,70 @@ console.log(footnote.children.filter(e => e.kind === 'Paragraph').length) // 2
 - **A blank line with spaces in it, or in a quote, doesn't end a footnote.** On GitHub it does, and what is indented below it becomes code.
 
 Textify doesn't number footnotes, and doesn't read `^[a note in the text]`.
+
+#### Hashtags and mentions
+
+`#work/design` is a `Hashtag`, and `@org/design` is a `Mention`. Each part of the name is a `Name`. `nameOf` gives what a part says:
+
+```js
+import {nameOf} from '@mempipe/textify'
+
+const tagged = openEditor(module, 'Plan #work/"Product Design"(3).', 'markdown')
+const tag = tagged.tree().children[0].children.find(e => e.kind === 'Hashtag')
+const read = kind => tag.children.filter(e => e.kind === kind).map(e => tagged.slice(e.from, e.to))
+console.log(read('Name').map(nameOf), read('Value'))
+// [ 'work', 'Product Design' ] [ '3' ]
+```
+
+Compare names part by part. `#"AC/DC"` has one part, and `#AC/DC` has two. In Rust, `textify_markdown::name` does what `nameOf` does.
+
+**A name without quotes** holds letters, digits and combining marks of any script, and emoji. `#🎉` and `#party🎉` are hashtags.
+
+- **`-` is part of it only between two of those**, and `_` only between two letters, digits or marks. So `_#work_` is emphasis around a tag.
+- **A period is part of it only right before a letter or a digit.** `@john.doe` and `#v1.2` are whole, and the period after `Ask @john.` isn't in the name. Without a space after a sentence, as in `@john.See`, it is.
+- **Anything else ends it**, such as a space, a comma or a `+`.
+- **A backslash adds a space or ASCII punctuation**, after the first character of a part. `#Product\ Design` and `#AC\/DC` each have one part.
+- **Digits alone are a hashtag, but not a mention.** `#123` and `#2027-01-08` are hashtags, and `@2` and `@2.50` are text. With a `-`, as in `@2027-01-08`, they are a mention. Your application decides whether `#123` is a tag or the number of an issue.
+
+**In quotes**, a part can hold anything on its line, with `\"` for a quote and `\\` for a backslash. The quotes are `"…"` or `“…”`. `”…”` works too, because that is what smart quotes on a Mac make after `#`. With white space right inside the quotes, or a letter or a digit right after them, the part isn't read.
+
+**The `#` or `@` comes at the start of a line, or after a space or punctuation.** That also holds for scripts without spaces, so `你好#标签` has no hashtag. These stay text:
+
+| Text | Why |
+| --- | --- |
+| `C#`, `a@b.com`, `url#frag`, `a_@b.com` | It is in a word. |
+| `docs/#a`, `##a`, `@@a`, `&#a`, `x=#fff` | It is after `/`, `#`, `@`, `&` or `=`. |
+| `https://a.b/c,#d` | It is in an address with `://`, which goes on to the next space or to the end of its link. |
+| `"#" and "@"`, `“#” and “@”` | After a quote, the one that closes it ends that quotation. |
+| `\#a`, `\@a` | The backslash is Markdown's. |
+| `#️⃣` | The `#` is part of the emoji. |
+| `#`, `#/a`, `#""` | It has no name. In `#a//b` only `#a` is a tag. |
+
+Nothing is read in code, HTML, frontmatter, wiki links, or the address and title of a link. A link's text can have them, so `[@ana](address)` is a link with a mention in it.
+
+**A hashtag can have a value**, in parentheses right after it. `#mood(8)` has the `Value` `8`.
+
+- **It ends at the `)` that fits**, so `#a(b (c))` has the value `b (c)`. A parenthesis with a backslash doesn't count.
+- **It is as it is written**, with its backslashes and spaces. Nothing in it is read as Markdown, so it can take the mark of a link or of emphasis around it, as code can.
+- **It is on one line.** Without its `)`, `#a(b` is a tag and then text. `#a (b)` is too.
+- **`#a()` has no `Value`**, but it has the marks.
+
+**A mention has a value only if your application recognizes its whole name.** It is an `Extension` then. Give the names when you open the text, each as its parts:
+
+```js
+const options = {mentionExtensions: [['due'], ['schedule', 'due date']]}
+const text = '@due(Friday) @schedule/"due date"(x) @ana(**lead**) @due'
+const planned = openEditor(module, text, 'markdown', options)
+console.log(planned.tree().children[0].children.filter(e => e.kind !== 'Text').map(e => e.kind))
+// [ 'Extension', 'Extension', 'Mention', 'Strong', 'Mention' ]
+```
+
+- **After any other name, the parentheses are ordinary Markdown.** Upper and lower case count.
+- **An `Extension` without its `)` is still being typed.** It ends after its `(`, and the text after that is read as usual. An empty one has both marks and no `Value`.
+- **Textify doesn't check a value.** `@due(2027-02-30)` is an `Extension`, and your application says that there is no such day.
+- **The names are for as long as the text is open.** To change them, open it again.
+
+In Rust, `Markdown::with_extensions` gives a language with such names. Call it once, and use the result for every document.
 
 ### Keep older versions
 
@@ -351,7 +415,7 @@ These mistakes are not reported, though other parsers reject the text:
 ## Language limitations
 
 - **JSON:** objects, arrays and values, with recovery from errors. Containers nest up to 128 deep, and a document reports up to 128 problems. It doesn't check for duplicate keys. Most edits stay local, even at the error itself. Some parse the whole document again, such as typing a quote that no later quote or line break ends, or a `[` in a JSON Lines record. The [spec](docs/pipelines/00008-local-damage-edits/spec.md#what-still-parses-the-whole-document) lists them. JSON Lines is read record by record, though each missing comma is an error. A closing bracket that doesn't fit is usually an error of its own. Text after the outermost value is an error too, but it keeps its syntax.
-- **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough, GitHub's footnotes, and Obsidian's wiki links. [Markdown](#markdown) lists the differences. A fence holds a diagram when the first word after its marks is `mermaid`, in lower case and before a space, a tab or the end of the line. With more than 127 marks, a fence is always code. The fence and frontmatter report the same errors as the diagram or the YAML alone.
+- **Markdown:** CommonMark, with GFM's tables, task lists and strikethrough, GitHub's footnotes, Obsidian's wiki links, and hashtags and mentions. [Markdown](#markdown) lists the differences. A fence holds a diagram when the first word after its marks is `mermaid`, in lower case and before a space, a tab or the end of the line. With more than 127 marks, a fence is always code. The fence and frontmatter report the same errors as the diagram or the YAML alone.
   - A file may start with frontmatter between two `---` lines, read as YAML. It opens on the first line only.
   - Without a line that closes it, there is no frontmatter, and the first `---` is a `Rule`.
 - **YAML:** a subset, in the `textify-yaml` crate. Markdown and Mermaid use it for frontmatter. It isn't a language of its own in the editor session or the WebAssembly modules yet.

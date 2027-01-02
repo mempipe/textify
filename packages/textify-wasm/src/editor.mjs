@@ -15,11 +15,22 @@ export function copyEdits(changes){
   if(!Array.isArray(changes))throw TypeError('Invalid transaction')
   return Array.from(changes,({from,to,insert})=>({from,to,insert}))
 }
-export function openEditor(module,initial,language='plain',{storage='shared'}={}){
+// What a `Name` says, without its quotes and backslashes. Rust's `name` does the same.
+export const nameOf=text=>text.replace(/^["“”]([^]*)["”]$/,'$1').replace(/\\([ -/:-@[-`{-~])/g,'$1')
+function copyNames(names){
+  const valid=part=>typeof part==='string'&&part!==''&&!part.includes('\n')
+  // A copy has no holes, which `every` would skip.
+  const copied=Array.isArray(names)?Array.from(names,name=>Array.isArray(name)?Array.from(name):[]):[[]]
+  if(!copied.every(name=>name.length&&name.every(valid)))throw TypeError('Invalid extensions')
+  return copied.map(name=>name.join('\n')).join('\n\n')
+}
+export function openEditor(module,initial,language='plain',{storage='shared',mentionExtensions=[]}={}){
   if(!['shared','owned'].includes(storage))throw TypeError('Unknown storage mode')
   if(typeof initial!=='string'||!languages.includes(language))throw TypeError('Invalid editor options')
+  const names=copyNames(mentionExtensions)
   const w=new WebAssembly.Instance(module).exports
   const input=n=>{const ptr=w.input(n);return new Uint16Array(w.memory.buffer,ptr,n)}
+  if(names){copy(names,input(names.length));checked(w.extend())}
   copy(initial,input(initial.length))
   checked(w.open_editor(languages.indexOf(language),storage==='owned'))
   let length=initial.length,version=0,prior

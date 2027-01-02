@@ -1,6 +1,7 @@
 //! The tree of quotes, lists, tables, headings and what is in them. After every
 //! edit, everything must equal a fresh parse.
-use textify_markdown::{Markdown, MarkdownToken};
+use std::sync::LazyLock;
+use textify_markdown::{Markdown, MarkdownToken, name};
 use textify_syntax::{Document, Green, Kind};
 
 fn u(s: &str) -> Vec<u16> {
@@ -164,12 +165,20 @@ fn any_text_in_brackets_is_a_link() {
     );
 }
 
-/// What is in a paragraph of one line. A link's marks are shown as their text.
+/// Markdown that recognizes `@due(` and `@schedule/"due date"(`.
+static EXTENDED: LazyLock<Markdown> =
+    LazyLock::new(|| Markdown::with_extensions(&[&["due"], &["schedule", "due date"]]));
+
+/// What is in a paragraph of one line. The marks of links and names are shown as
+/// their text.
 fn line(source: &str) -> String {
+    line_in(Markdown, source)
+}
+fn line_in(language: Markdown, source: &str) -> String {
     let text = u(source);
     let mut out = String::new();
     let mut open = 2;
-    let tree = tree(&Document::new(Markdown, &text), 0..text.len());
+    let tree = tree(&Document::new(language, &text), 0..text.len());
     check_shape(&tree, text.len());
     for (name, range, depth) in tree {
         if depth < 2 {
@@ -182,7 +191,7 @@ fn line(source: &str) -> String {
         let text = String::from_utf16(&text[range]).unwrap();
         open = depth;
         out += &match name.strip_prefix('\'') {
-            Some("LinkMark") => text,
+            Some("LinkMark" | "NameMark") => text,
             Some(name) => format!("{name}:{text}"),
             None => {
                 open += 1;
@@ -614,6 +623,400 @@ fn what_a_diagram_never_closes_is_before_the_next_block() {
     }
 }
 
+/// Checks that each text is read as the one below it.
+fn reads(language: Markdown, cases: &[(&str, &str)]) {
+    for (source, expected) in cases {
+        assert_eq!(&line_in(language, source), expected, "{source}")
+    }
+}
+#[test]
+fn hashtags_and_mentions() {
+    reads(
+        Markdown,
+        &[
+            ("#work", "Hashtag(# Name:work)"),
+            (
+                "#work/design/mobile",
+                "Hashtag(# Name:work / Name:design / Name:mobile)",
+            ),
+            (
+                "Ask @org/design/mobile.",
+                "Text:Ask  Mention(@ Name:org / Name:design / Name:mobile) Text:.",
+            ),
+            (
+                "#journal/2027/01",
+                "Hashtag(# Name:journal / Name:2027 / Name:01)",
+            ),
+            (
+                "#Größe-2_x #标签 @नमस्ते",
+                "Hashtag(# Name:Größe-2_x) Text:  Hashtag(# Name:标签) Text:  Mention(@ Name:नमस्ते)",
+            ),
+            // A letter of two units, before and inside.
+            ("𠮷 #𠮷/a𠮷b", "Text:𠮷  Hashtag(# Name:𠮷 / Name:a𠮷b)"),
+            // Only digits can be a hashtag. After `@` they are an amount.
+            (
+                "#123 #2027-01-08 #2027/01 #1.2",
+                "Hashtag(# Name:123) Text:  Hashtag(# Name:2027-01-08) Text:  \
+                 Hashtag(# Name:2027 / Name:01) Text:  Hashtag(# Name:1.2)",
+            ),
+            (
+                "@2 @2.50 @1/2 @10-11 @2027/plan @\"123\"",
+                "Text:@2 @2.50 @1/2  Mention(@ Name:10-11) Text:  \
+                 Mention(@ Name:2027 / Name:plan) Text:  Mention(@ Name:\"123\")",
+            ),
+            // No part is empty.
+            ("#. @ #/a @/ #\"\" #\" \"", "Text:#. @ #/a @/ #\"\" #\" \""),
+            ("#work/", "Hashtag(# Name:work) Text:/"),
+            ("@org//design", "Mention(@ Name:org) Text://design"),
+            ("#a/\"\"/b", "Hashtag(# Name:a) Text:/\"\"/b"),
+            // What ends a name.
+            (
+                "@alex's #a, #1,000 #b→ #c™",
+                "Mention(@ Name:alex) Text:'s  Hashtag(# Name:a) Text:,  Hashtag(# Name:1) Text:,000  \
+                 Hashtag(# Name:b) Text:→  Hashtag(# Name:c) Text:™",
+            ),
+            // So names can follow each other without a space.
+            (
+                "@john,@ana @john.doe,#v1.2",
+                "Mention(@ Name:john) Text:, Mention(@ Name:ana) Text:  \
+                 Mention(@ Name:john.doe) Text:, Hashtag(# Name:v1.2)",
+            ),
+            // A period does too, unless a letter or a digit comes right after it.
+            (
+                "@john.doe #v1.2 #a. @b... #c..d @e.🎉 #.f",
+                "Mention(@ Name:john.doe) Text:  Hashtag(# Name:v1.2) Text:  \
+                 Hashtag(# Name:a) Text:.  Mention(@ Name:b) Text:...  \
+                 Hashtag(# Name:c) Text:..d  Mention(@ Name:e) Text:.🎉 #.f",
+            ),
+            ("#a- #-b @_c", "Hashtag(# Name:a) Text:- #-b @_c"),
+            (
+                "#a#b @c@d",
+                "Hashtag(# Name:a) Text:#b  Mention(@ Name:c) Text:@d",
+            ),
+        ],
+    )
+}
+#[test]
+fn names_with_emoji() {
+    for name in [
+        "🎉",
+        "party🎉",
+        "🎉party",
+        "a/🦊",
+        "❤️",
+        "👩‍👩‍👧",
+        "👍🏽",
+        "🇸🇬",
+        "1️⃣",
+        "🤷‍♀️x",
+        "🎉-a",
+    ] {
+        let parts = name.replace('/', " / Name:");
+        assert_eq!(
+            line(&format!("#{name}")),
+            format!("Hashtag(# Name:{parts})")
+        );
+        assert_eq!(
+            line(&format!("@{name}.")),
+            format!("Mention(@ Name:{parts}) Text:.")
+        )
+    }
+    reads(
+        Markdown,
+        &[
+            // The `#` of a keycap is part of the emoji.
+            ("#️⃣ #⃣ a #️⃣b #️", "Text:#️⃣ #⃣ a #️⃣b #️"),
+            ("#a#️⃣", "Hashtag(# Name:a) Text:#️⃣"),
+            (
+                "#️⃣#a 🎉#b ❤️@c",
+                "Text:#️⃣ Hashtag(# Name:a) Text: 🎉 Hashtag(# Name:b) Text: ❤️ Mention(@ Name:c)",
+            ),
+            ("#\"a\"🎉", "Hashtag(# Name:\"a\") Text:🎉"),
+            // A `_` beside an emoji can be a mark of emphasis.
+            (
+                "_#a_🎉",
+                "Emphasis(EmphasisMark:_ Hashtag(# Name:a) EmphasisMark:_) Text:🎉",
+            ),
+            (
+                "#🎉_a_ #a-_b_",
+                "Hashtag(# Name:🎉) Emphasis(EmphasisMark:_ Text:a EmphasisMark:_) Text:  \
+                 Hashtag(# Name:a) Text:- Emphasis(EmphasisMark:_ Text:b EmphasisMark:_)",
+            ),
+        ],
+    )
+}
+#[test]
+fn where_a_name_can_start() {
+    for text in [
+        "C# a@b.com url#frag a_@b.com x-#y é#a 𠮷@a",
+        "docs/#a ##b @@c #@d &#e; x=#fff",
+        "https://a.b/#c https://a.b/@c?d=(#e) x://y,@z",
+        "a @\u{200b}b a\u{200d}@b",
+        // The sign alone is in quotes, and the text after it isn't a name.
+        "\"#\" and \"@\", or \"#\"和\"@\"",
+        "“#” and “@”, or “#”和”, “#”和“@”",
+    ] {
+        assert_eq!(line(text), format!("Text:{text}"))
+    }
+    reads(
+        Markdown,
+        &[
+            ("\\#a \\@b", "Escape:\\# Text:a  Escape:\\@ Text:b"),
+            ("`#a`", "CodeSpan(CodeMark:` Text:#a CodeMark:`)"),
+            ("a <!-- #a -->", "Text:a  Html:<!-- #a -->"),
+            (
+                "<a b=\"#c\"> <a@b.c>",
+                "Html:<a b=\"#c\"> Text:  Autolink(< Url:a@b.c >)",
+            ),
+            (
+                "[a](#b \"@c\")",
+                "Link([ Text:a ] ( Url:#b Text:  Title:\"@c\" ))",
+            ),
+            (
+                "[[a#b]] [[@c]]",
+                "WikiLink([[ Target:a # Fragment:b ]]) Text:  WikiLink([[ Target:@c ]])",
+            ),
+            // Beside other marks, which stay what they are.
+            (
+                "(#a) \"@b\" —#c",
+                "Text:( Hashtag(# Name:a) Text:) \" Mention(@ Name:b) Text:\" — Hashtag(# Name:c)",
+            ),
+            (
+                "**#a** _@b_ _#c_d_ ~~#e~~",
+                "Strong(EmphasisMark:** Hashtag(# Name:a) EmphasisMark:**) Text:  \
+                 Emphasis(EmphasisMark:_ Mention(@ Name:b) EmphasisMark:_) Text:  \
+                 Emphasis(EmphasisMark:_ Hashtag(# Name:c_d) EmphasisMark:_) Text:  \
+                 Strikethrough(StrikeMark:~~ Hashtag(# Name:e) StrikeMark:~~)",
+            ),
+            (
+                "@_a_",
+                "Text:@ Emphasis(EmphasisMark:_ Text:a EmphasisMark:_)",
+            ),
+            (
+                "#a/_b_",
+                "Hashtag(# Name:a) Text:/ Emphasis(EmphasisMark:_ Text:b EmphasisMark:_)",
+            ),
+            (
+                "[see #a](b) [@smith04, p. 7]",
+                "Link([ Text:see  Hashtag(# Name:a) ] ( Url:b )) Text:  \
+                 Link([ Mention(@ Name:smith04) Text:, p. 7 ])",
+            ),
+            ("https://a.b #c", "Text:https://a.b  Hashtag(# Name:c)"),
+            (
+                "https://a.b\u{3000}#c",
+                "Text:https://a.b\u{3000} Hashtag(# Name:c)",
+            ),
+            // An address in the text of a link ends with the link.
+            (
+                "[https://a.b/#c](d),@e https://a.b,@f",
+                "Link([ Text:https://a.b/#c ] ( Url:d )) Text:, Mention(@ Name:e) Text: https://a.b,@f",
+            ),
+            // But one in an address doesn't end it.
+            (
+                "http://[::1]#a [http://[b]#c](d)#e",
+                "Text:http:// Link([ Text:::1 ]) Text:#a  \
+                 Link([ Text:http://[b]#c ] ( Url:d )) Hashtag(# Name:e)",
+            ),
+            // Marks that nobody sees, which some programs put around a name.
+            (
+                "\u{2068}@a\u{2069} \u{feff}#b\u{ad} \u{61c}#c\u{61c}",
+                "Text:\u{2068} Mention(@ Name:a) Text:\u{2069} \u{feff} Hashtag(# Name:b) \
+                 Text:\u{ad} \u{61c} Hashtag(# Name:c) Text:\u{61c}",
+            ),
+        ],
+    );
+    assert_eq!(
+        show("# Plan #work/ios.\n- [ ] #a\n> @b\n\n| #c | \n| - |\n| @d |\n\n    #e\n"),
+        r##"Branch "# Plan #work/ios.\n- [ ] #a\n> @b\n\n| #c | \n| - |\n| @d |\n\n    #e\n"
+  Heading "# Plan #work/ios.\n"
+    Hashtag "#work/ios"
+  List "- [ ] #a\n"
+    Item "- [ ] #a\n"
+      Paragraph "[ ] #a\n"
+        Hashtag "#a"
+  Quote "> @b\n"
+    Paragraph "@b\n"
+      Mention "@b"
+  Trivia "\n"
+  Table "| #c | \n| - |\n| @d |\n"
+    TableHeader "| #c | \n"
+      Cell "#c"
+        Hashtag "#c"
+    TableRow "| @d |\n"
+      Cell "@d"
+        Mention "@d"
+  Trivia "\n"
+  Indented "#e\n"
+"##
+    )
+}
+#[test]
+fn names_in_quotes_or_with_backslashes() {
+    reads(
+        Markdown,
+        &[
+            (
+                "#work/\"Product Design\".",
+                "Hashtag(# Name:work / Name:\"Product Design\") Text:.",
+            ),
+            (
+                "@org/Design\\ Team x",
+                "Mention(@ Name:org / Name:Design\\ Team) Text: x",
+            ),
+            ("#\"AC/DC\"/b", "Hashtag(# Name:\"AC/DC\" / Name:b)"),
+            ("#AC\\/DC", "Hashtag(# Name:AC\\/DC)"),
+            ("@a\\,b", "Mention(@ Name:a\\,b)"),
+            (
+                "#\"The \\\"Good\\\" Parts\" x",
+                "Hashtag(# Name:\"The \\\"Good\\\" Parts\") Text: x",
+            ),
+            // Smart quotes, also as a Mac puts them after `#`.
+            (
+                "#“a b” @“c d” #”e f” #\"g “h”\"",
+                "Hashtag(# Name:“a b”) Text:  Mention(@ Name:“c d”) Text:  \
+                 Hashtag(# Name:”e f”) Text:  Hashtag(# Name:\"g “h”\")",
+            ),
+            // A quote that isn't finished, or has more right after it.
+            (
+                "#\"a *b*",
+                "Text:#\"a  Emphasis(EmphasisMark:* Text:b EmphasisMark:*)",
+            ),
+            ("#a/\"b c", "Hashtag(# Name:a) Text:/\"b c"),
+            ("#a/\"b\"c", "Hashtag(# Name:a) Text:/\"b\"c"),
+            ("#“a #“b”", "Text:#“a  Hashtag(# Name:“b”)"),
+            // White space beside a quote is outside what is quoted.
+            (
+                "\"a #\", *b* \"#c/\" \"d\"",
+                "Text:\"a #\",  Emphasis(EmphasisMark:* Text:b EmphasisMark:*) Text: \" \
+                 Hashtag(# Name:c) Text:/\" \"d\"",
+            ),
+            ("#\"a \" @“\u{3000}b”", "Text:#\"a \" @“\u{3000}b”"),
+            // After a quote, the next one ends what that quotes.
+            (
+                "“@”, *b* #”c d”",
+                "Text:“@”,  Emphasis(EmphasisMark:* Text:b EmphasisMark:*) Text:  Hashtag(# Name:”c d”)",
+            ),
+            (
+                "\"@a/\",\"@b/\"",
+                "Text:\" Mention(@ Name:a) Text:/\",\" Mention(@ Name:b) Text:/\"",
+            ),
+            // A space needs a character on both sides.
+            ("#a\\  b", "Hashtag(# Name:a) Text:\\  b"),
+            ("#a\\", "Hashtag(# Name:a) Text:\\"),
+            ("#\\ a", "Text:#\\ a"),
+            ("#\\# @\\_a", "Text:# Escape:\\# Text: @ Escape:\\_ Text:a"),
+            ("#a\\ (b)", "Hashtag(# Name:a) Text:\\ (b)"),
+        ],
+    );
+    // A backslash at the end of a line is still a line break, and no quote goes on.
+    let breaks = tree(&Document::new(Markdown, &u("#a\\\n@\"b\nc\"\n")), 0..11);
+    assert_eq!(breaks[2], ("Hashtag".into(), 0..2, 2));
+    assert_eq!(breaks[5], ("'HardBreak".into(), 2..3, 2));
+    assert!(breaks.iter().all(|e| e.0 != "Mention"));
+
+    for (written, said) in [
+        ("a-b_c", "a-b_c"),
+        ("\"Product Design\"", "Product Design"),
+        ("Product\\ Design", "Product Design"),
+        ("“Product Design”", "Product Design"),
+        ("”Product Design”", "Product Design"),
+        ("\"The \\\"Good\\\" Parts\"", "The \"Good\" Parts"),
+        ("The\\ \\\"Good\\\"\\ Parts", "The \"Good\" Parts"),
+        ("AC\\/DC", "AC/DC"),
+        ("\"a\\\\b\\c (d)\"", "a\\b\\c (d)"),
+        ("a\\(𠮷\\)", "a(𠮷)"),
+    ] {
+        assert_eq!(name(&u(written)), u(said), "{written}")
+    }
+}
+#[test]
+fn hashtags_with_a_value() {
+    reads(
+        Markdown,
+        &[
+            ("#mood(8).", "Hashtag(# Name:mood ( Value:8 )) Text:."),
+            (
+                "#health/\"body weight\"(72.5)",
+                "Hashtag(# Name:health / Name:\"body weight\" ( Value:72.5 ))",
+            ),
+            (
+                "#\"rate (hourly)\"(50) #a\\(b\\)(c)",
+                "Hashtag(# Name:\"rate (hourly)\" ( Value:50 )) Text:  \
+                 Hashtag(# Name:a\\(b\\) ( Value:c ))",
+            ),
+            // It is as it is written, up to the `)` that fits.
+            (
+                "#a( *b* (c) \\) )*",
+                "Hashtag(# Name:a ( Value: *b* (c) \\)  )) Text:*",
+            ),
+            // As in code, that counts before a link or emphasis does.
+            (
+                "([#a(b](c) *d*)",
+                "Text:([ Hashtag(# Name:a ( Value:b](c) *d* ))",
+            ),
+            ("#a()", "Hashtag(# Name:a ( ))"),
+            ("#a (b)", "Hashtag(# Name:a) Text: (b)"),
+            // Without that, it is ordinary text.
+            (
+                "#a(*b* (c)",
+                "Hashtag(# Name:a) Text:( Emphasis(EmphasisMark:* Text:b EmphasisMark:*) Text: (c)",
+            ),
+            (
+                "#a(#b(c)",
+                "Hashtag(# Name:a) Text:( Hashtag(# Name:b ( Value:c ))",
+            ),
+            (
+                "#123(a) @1(b)",
+                "Hashtag(# Name:123 ( Value:a )) Text: @1(b)",
+            ),
+        ],
+    );
+    assert!(!show("#a(b\nc)\n").contains("Value") && show("#a(b\nc)\n").contains("\"#a\""));
+}
+#[test]
+fn a_mention_is_an_extension_only_with_a_known_name() {
+    let link = "Mention(@ Name:due) Text:( Link([ Text:a ] ( Url:b )) Text:)";
+    reads(Markdown, &[("@due([a](b))", link)]);
+    reads(
+        *EXTENDED,
+        &[
+            ("@due([a](b))", "Extension(@ Name:due ( Value:[a](b) ))"),
+            (
+                "@schedule/\"due date\"(2027-01-08 09:00)",
+                "Extension(@ Name:schedule / Name:\"due date\" ( Value:2027-01-08 09:00 ))",
+            ),
+            (
+                "@schedule/due\\ date(x)",
+                "Extension(@ Name:schedule / Name:due\\ date ( Value:x ))",
+            ),
+            // The whole name has to be known, in these letters.
+            (
+                "@\"schedule/due date\"(x)",
+                "Mention(@ Name:\"schedule/due date\") Text:(x)",
+            ),
+            (
+                "@a/due(x) @Due(x)",
+                "Mention(@ Name:a / Name:due) Text:(x)  Mention(@ Name:Due) Text:(x)",
+            ),
+            (
+                "@alex(**lead**)",
+                "Mention(@ Name:alex) Text:( Strong(EmphasisMark:** Text:lead EmphasisMark:**) Text:)",
+            ),
+            (
+                "@due @due (x)",
+                "Mention(@ Name:due) Text:  Mention(@ Name:due) Text: (x)",
+            ),
+            ("#due(x)", "Hashtag(# Name:due ( Value:x ))"),
+            // Known, with a value that is empty or not finished.
+            ("@due()", "Extension(@ Name:due ( ))"),
+            (
+                "@due(a *b*",
+                "Extension(@ Name:due () Text:a  Emphasis(EmphasisMark:* Text:b EmphasisMark:*)",
+            ),
+        ],
+    );
+}
+
 fn same_tree(a: &Green<Markdown>, b: &Green<Markdown>) {
     assert_eq!((a.kind(), a.width()), (b.kind(), b.width()));
     assert_eq!(a.child_count(), b.child_count());
@@ -624,7 +1027,7 @@ fn same_tree(a: &Green<Markdown>, b: &Green<Markdown>) {
     }
 }
 fn verify(d: &Document<Markdown>, source: &[u16]) -> Tree {
-    let fresh = Document::new(Markdown, source);
+    let fresh = Document::new(*EXTENDED, source);
     assert_eq!(d.line_count(), fresh.line_count());
     for i in 0..d.line_count() {
         let ((p, x), (q, y)) = (d.line(i).unwrap(), fresh.line(i).unwrap());
@@ -676,8 +1079,22 @@ const SOURCES: &[&str] = &[
     "> [[a#b|c]] *![[d]]*\n> [e\n> [f] `g` [h][i]](j)\n\n| [[k\\|l]] | [m [n]](o) |\n| - | - |\n| [[p|q]] |\n",
     "- [ ] a ~~b~~  \n  c\\\n  d\n- [x] <https://a.b> <a@b.c>\n\n\t- e\n\n\t\tf\n\n### g ##\n<pre>\n\n</pre>\n~~~ js\n\t h\n~~~\n",
     "a[^1]\n[^1]: b[^2][^3](c)\n\n    - d\n\n    [^2]: e\n    f\n[^3]:\n\n\t```\n\tg\n\t```\n    # h\n\n    i\n> - [^4]: j\n>\n>       k\n",
+    "# 𠮷 #a/\"b c\"/d(1) #\n@due(2 (3)) @schedule/due\\ date(4\n> *#e\\ f* [@g](h) `#i\n> @j` #“k l”(m)\n\n| @due(n\\|o) | #p |\n| - | - |\n| @q(**r**) |\n",
 ];
 const PIECES: &[&str] = &[
+    "#a",
+    "@due(",
+    "/",
+    "\"",
+    "“",
+    "”",
+    "\\ ",
+    "(",
+    "𠮷",
+    "🎉",
+    "❤️",
+    ".",
+    "://",
     "[^",
     "]:",
     "[^1]: ",
@@ -748,7 +1165,7 @@ fn streams_of_edits() {
                 let mut random = Random(0x9e37_79b9_7f4a_7c15 + n as u64);
                 for _ in 0..200 {
                     let mut text = u(source);
-                    let mut d = Document::new(Markdown, &text);
+                    let mut d = Document::new(*EXTENDED, &text);
                     let mut old = verify(&d, &text);
                     for _ in 0..120 {
                         let from = random.below(text.len() + 1);

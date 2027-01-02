@@ -1,5 +1,5 @@
 import { type EditorState, StateField, type Text } from '@codemirror/state'
-import { openVersions, type SyntaxNode, type Version } from '@mempipe/textify'
+import { type EditorOptions, openVersions, type SyntaxNode, type Version } from '@mempipe/textify'
 import { decodeEntity, destination } from './decode'
 
 export type { SyntaxNode }
@@ -45,8 +45,10 @@ export const syntaxField = StateField.define<Syntax>({
   },
 })
 
-export const markdownSyntax = (module: WebAssembly.Module) =>
-  syntaxField.init(({ doc }) => new Syntax(openVersions(module, doc.toString(), 'markdown'), doc))
+export const markdownSyntax = (module: WebAssembly.Module, options?: EditorOptions) =>
+  syntaxField.init(
+    ({ doc }) => new Syntax(openVersions(module, doc.toString(), 'markdown', options), doc),
+  )
 
 export const noteOf = (state: EditorState) => state.field(syntaxField).note
 

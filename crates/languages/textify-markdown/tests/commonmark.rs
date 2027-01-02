@@ -429,7 +429,9 @@ impl Writer<'_> {
                     *out += &format!("<a href=\"{mail}{}\">{}</a>", address(&url), escape(&url))
                 }
                 Link | Image => self.link(n, out),
-                WikiLink | Embed => *out += &escape(&self.text(n.range.clone())),
+                WikiLink | Embed | Hashtag | Mention => {
+                    *out += &escape(&self.text(n.range.clone()))
+                }
                 kind => unreachable!("{kind:?} is not in a line"),
             }
         }

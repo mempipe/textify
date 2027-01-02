@@ -1,5 +1,5 @@
-//! CommonMark, GFM's tables, task lists and strikethrough, GitHub's footnotes, and
-//! Obsidian's wiki links, with optional guest parsing.
+//! CommonMark, GFM's tables, task lists and strikethrough, GitHub's footnotes,
+//! Obsidian's wiki links, and hashtags and mentions, with optional guest parsing.
 //!
 //! A line is read with the quotes, items and footnotes that are open before it.
 //! What is in a paragraph, a heading or a table isn't kept. [`Language::inside`]
@@ -11,6 +11,8 @@
 //!   link with an address is it text.
 //! - `[[text]]` is a wiki link.
 //! - `[^text]` is always a reference to a footnote.
+//! - `#name` and `@name` are a hashtag and a mention, also with a value, as in
+//!   `#name(value)`. Nothing in them is read as Markdown.
 //! - At most 64 quotes, items and footnotes can be open. Deeper marks are text.
 //! - An element starts and ends between two units. So a tab that is partly the
 //!   space of an item's mark is all of it.
@@ -89,13 +91,20 @@ pub enum MarkdownToken {
     Target,
     /// What a wiki link has after its first `#`.
     Fragment,
+    /// The `#`, `@`, `/`, `(` and `)` around the parts of a hashtag, a mention or an
+    /// extension.
+    NameMark,
+    /// One part of their name, as it is written. [`name`] reads it.
+    Name,
+    /// What is in their parentheses, as it is written.
+    Value,
     #[cfg(feature = "mermaid")]
     Guest(M),
     #[cfg(feature = "yaml")]
     Yaml(Y),
 }
 use MarkdownToken::*;
-const PLAIN: [MarkdownToken; 32] = [
+const PLAIN: [MarkdownToken; 35] = [
     Text,
     Hashes,
     Eol,
@@ -128,6 +137,9 @@ const PLAIN: [MarkdownToken; 32] = [
     CellMark,
     Target,
     Fragment,
+    NameMark,
+    Name,
+    Value,
 ];
 #[cfg(feature = "mermaid")]
 const GUEST: usize = M::ALL.len();
@@ -198,6 +210,9 @@ impl TokenKind for MarkdownToken {
             CellMark => 29,
             Target => 30,
             Fragment => 31,
+            NameMark => 32,
+            Name => 33,
+            Value => 34,
             #[cfg(feature = "mermaid")]
             Guest(k) => PLAIN.len() as u16 + k.id(),
             #[cfg(feature = "yaml")]
@@ -273,6 +288,13 @@ pub enum MarkdownSyntax {
     Footnote,
     /// `[^label]`, whether or not there is a footnote with that label.
     FootnoteReference,
+    /// `#a/name` or `#a/name(value)`.
+    Hashtag,
+    /// `@a/name`
+    Mention,
+    /// `@name(value)`, if the application recognizes the name. Without a `)` it is
+    /// only `@name(`, and what follows is read as usual.
+    Extension,
     #[cfg(feature = "mermaid")]
     Guest(MermaidSyntax),
     /// A line of frontmatter.
@@ -367,8 +389,38 @@ enum Lead {
     #[cfg_attr(not(feature = "mermaid"), allow(unused))]
     End,
 }
+/// The parts of each name that makes a mention an extension.
+type Extensions = Vec<Vec<Vec<u16>>>;
 #[derive(Clone, Copy)]
-pub struct Markdown;
+pub struct Markdown {
+    // Each line has a copy, so this is one pointer.
+    extensions: Option<&'static Extensions>,
+}
+/// Markdown without extensions.
+#[allow(non_upper_case_globals)]
+pub const Markdown: Markdown = Markdown { extensions: None };
+impl Markdown {
+    /// Markdown where `@name(` starts an extension, for each of these names. A name
+    /// is its parts without quotes and backslashes, such as `["schedule", "due date"]`.
+    ///
+    /// The names stay in memory until the program ends. So call this once, and use
+    /// the result for every document.
+    pub fn with_extensions(names: &[&[&str]]) -> Self {
+        let part = |part: &&str| part.encode_utf16().collect();
+        let names: Extensions = names
+            .iter()
+            .map(|name| name.iter().map(part).collect())
+            .collect();
+        Self {
+            extensions: Some(Box::leak(Box::new(names))),
+        }
+    }
+}
+/// What a [`Name`] says, without its quotes and backslashes. Two names are the same
+/// if each of their parts is. A `/` in a part doesn't divide it.
+pub fn name(part: &[u16]) -> Vec<u16> {
+    inline::decoded(part).collect()
+}
 impl Language for Markdown {
     type Token = MarkdownToken;
     type Syntax = MarkdownSyntax;
@@ -637,7 +689,7 @@ impl Language for Markdown {
         range: &Range<usize>,
         f: &mut dyn FnMut(ElementKind<Self>, Range<usize>, usize),
     ) -> bool {
-        inline::inside(rows, skip, range, f)
+        inline::inside(self.extensions, rows, skip, range, f)
     }
 }
 /// Whether a token is the first of a quote's, an item's or a footnote's marks.
